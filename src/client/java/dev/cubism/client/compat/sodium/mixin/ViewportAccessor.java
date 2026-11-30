@@ -1,4 +1,4 @@
-package dev.cubism.client.compat.voxy.mixin;
+package dev.cubism.client.compat.sodium.mixin;
 
 import net.caffeinemc.mods.sodium.client.render.viewport.Viewport;
 import net.caffeinemc.mods.sodium.client.render.viewport.frustum.Frustum;

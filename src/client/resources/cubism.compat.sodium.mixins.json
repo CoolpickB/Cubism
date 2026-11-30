@@ -9,7 +9,8 @@
 		"LevelSliceMixin",
 		"ShaderChunkRendererMixin",
 		"ShaderManagerMixin",
-		"SodiumWorldRendererMixin"
+		"SodiumWorldRendererMixin",
+		"ViewportAccessor"
 	],
 	"injectors": {
 		"defaultRequire": 1

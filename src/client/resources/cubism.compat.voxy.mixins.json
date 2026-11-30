@@ -4,7 +4,6 @@
 	"plugin": "dev.cubism.compat.CompatMixinPlugin",
 	"compatibilityLevel": "JAVA_25",
 	"client": [
-		"ViewportAccessor",
 		"VoxyBoundStoreMixin",
 		"VoxyIngestMixin",
 		"VoxyLightMapHelperMixin",
