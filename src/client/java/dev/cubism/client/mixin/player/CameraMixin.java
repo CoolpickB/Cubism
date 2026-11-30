@@ -132,7 +132,7 @@ public abstract class CameraMixin {
 		this.cubism$lastTime = now;
 		this.cubism$frameRotation.set(this.cubism$smoothedCorrection(now).mul(airTurn));
 		this.cubism$eyeFrame.set(this.cubism$smoothedCorrection(now));
-		SeamClient.lightFrame.set(this.cubism$smoothedCorrection(now).mul(this.cubism$view));
+		SeamClient.lightFrame.set(this.cubism$smoothedCorrection(now).mul(this.cubism$view).mul(cubism$lightTwist(this.entity, this.cubism$view, partialTicks)));
 	}
 
 	@Unique
@@ -193,6 +193,67 @@ public abstract class CameraMixin {
 	 * Starts a seam turn when the entity moved to another face region at the place where the face motion puts its
 	 * last position. A teleport by command also changes the region, but lands elsewhere, and gets no turn.
 	 */
+	/**
+	 * A turn about the up of the view frame for the lights of entities and held items. The frames of two faces share
+	 * the up on a diagonal, but differ by a turn about it of 0, 90 or 180 degrees, as they come from other storage axes.
+	 * The lights lean to the side, so at a crossing they came from another side at once and the held item went lighter
+	 * or darker. Each face turns its lights by half that difference times the tilt toward the edge over 45 degrees. The
+	 * tilt on one side is 90 degrees less the tilt on the other, so the lights of the two faces agree over the whole
+	 * turn of the view, and over the flat part of a face they are the lights of vanilla.
+	 */
+	@Unique
+	private static Quaternionf cubism$lightTwist(Entity entity, Quaternionf view, float partialTicks) {
+		SeamLayout layout = SeamLayout.of(entity.level());
+		Vec3 position = entity.getPosition(partialTicks);
+		int region = layout == null ? -1 : SeamInteraction.regionFace(layout, position.x, position.z);
+		if (region < 0 || region == SeamLayout.SPACE) {
+			return new Quaternionf();
+		}
+		Vector3f up = view.transform(new Vector3f(0.0F, 1.0F, 0.0F));
+		float tiltX = (float) Math.atan2(up.x, up.y);
+		float tiltZ = (float) Math.atan2(up.z, up.y);
+		float twist = cubism$edgeTwist(layout, region, new Vector3f(Math.signum(tiltX), 0.0F, 0.0F)) * Math.abs(tiltX)
+			+ cubism$edgeTwist(layout, region, new Vector3f(0.0F, 0.0F, Math.signum(tiltZ))) * Math.abs(tiltZ);
+		return new Quaternionf().rotationY(-twist / Mth.HALF_PI);
+	}
+
+	/**
+	 * The turn about the up between the view frames of a region and of the face across its edge {@code edge} (a storage
+	 * direction), on the diagonal. Of a 180 degree turn either sign is right, so it comes from the face of the lower
+	 * index and the other face takes the negative: the two sides must turn half of it each in opposite ways.
+	 */
+	@Unique
+	private static float cubism$edgeTwist(SeamLayout layout, int region, Vector3f edge) {
+		if (edge.lengthSquared() == 0.0F) {
+			return 0.0F;
+		}
+		int[] r = layout.rotation(region);
+		net.minecraft.core.Direction across = net.minecraft.core.Direction.getApproximateNearest(
+			r[0] * edge.x + r[1] * edge.y + r[2] * edge.z, r[3] * edge.x + r[4] * edge.y + r[5] * edge.z, r[6] * edge.x + r[7] * edge.y + r[8] * edge.z);
+		int other = SeamLayout.indexOf(across);
+		if (other < region) {
+			// The edge seen from the other face points where the up of this face goes.
+			Vector3f back = cubism$motionRotation(layout.motion(region, other)).transform(new Vector3f(0.0F, 1.0F, 0.0F));
+			return -cubism$edgeTwist(layout, other, region, back);
+		}
+		return cubism$edgeTwist(layout, region, other, edge);
+	}
+
+	@Unique
+	private static float cubism$edgeTwist(SeamLayout layout, int region, int other, Vector3f edge) {
+		Quaternionf motion = cubism$motionRotation(layout.motion(region, other));
+		Vector3f up = new Vector3f(edge).add(0.0F, 1.0F, 0.0F).normalize();
+		Quaternionf here = new Quaternionf().rotationTo(new Vector3f(0.0F, 1.0F, 0.0F), up);
+		Quaternionf there = new Quaternionf().rotationTo(new Vector3f(0.0F, 1.0F, 0.0F), motion.transform(new Vector3f(up)));
+		Vector3f side = there.conjugate().mul(motion).mul(here).transform(new Vector3f(1.0F, 0.0F, 0.0F));
+		return (float) Math.atan2(-side.z, side.x);
+	}
+
+	@Unique
+	private static Quaternionf cubism$motionRotation(int[] m) {
+		return new Quaternionf().setFromNormalized(new Matrix3f(m[0], m[3], m[6], m[1], m[4], m[7], m[2], m[5], m[8]));
+	}
+
 	@Unique
 	private void cubism$turnAcrossSeam(float partialTicks, float now, Quaternionf airTurn) {
 		SeamLayout layout = SeamLayout.of(this.entity.level());
