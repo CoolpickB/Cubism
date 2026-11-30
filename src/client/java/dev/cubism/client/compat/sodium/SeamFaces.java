@@ -9,6 +9,9 @@ import com.mojang.renderpearl.api.textures.GpuSampler;
 import dev.cubism.client.SeamClient;
 import dev.cubism.client.compat.sodium.mixin.ViewportAccessor;
 import dev.cubism.cube.SeamLayout;
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
 import java.util.function.Consumer;
 import net.caffeinemc.mods.sodium.client.render.chunk.ChunkRenderMatrices;
 import net.caffeinemc.mods.sodium.client.render.chunk.RenderSectionManager;
@@ -57,6 +60,11 @@ public final class SeamFaces {
 	private static final Vector3d[][] seen = new Vector3d[2][FACES];
 	private static final Matrix4f[][] lastCull = new Matrix4f[2][FACES];
 	private static final float[][] lastFog = new float[2][FACES];
+	/**
+	 * Sodium 0.9.4 added the camera to {@code UniformBufferManager.update}, and the builds before it take only the
+	 * matrices and the fog. The jar is compiled against one of them, so the call goes through the one that exists.
+	 */
+	private static final MethodHandle UPDATE_UNIFORMS = updateUniforms();
 
 	private static @Nullable ClientLevel level;
 	private static int renderDistance;
@@ -269,6 +277,32 @@ public final class SeamFaces {
 		}
 	}
 
+	private static MethodHandle updateUniforms() {
+		MethodHandles.Lookup lookup = MethodHandles.publicLookup();
+		try {
+			return lookup.findVirtual(UniformBufferManager.class, "update",
+				MethodType.methodType(void.class, ChunkRenderMatrices.class, FogParameters.class, CameraTransform.class));
+		} catch (NoSuchMethodException e) {
+			try {
+				MethodHandle update = lookup.findVirtual(UniformBufferManager.class, "update",
+					MethodType.methodType(void.class, ChunkRenderMatrices.class, FogParameters.class));
+				return MethodHandles.dropArguments(update, 3, CameraTransform.class);
+			} catch (ReflectiveOperationException e2) {
+				throw new IllegalStateException("No UniformBufferManager.update that Cubism knows in this Sodium", e2);
+			}
+		} catch (IllegalAccessException e) {
+			throw new IllegalStateException(e);
+		}
+	}
+
+	private static void updateUniforms(UniformBufferManager ubm, ChunkRenderMatrices matrices, FogParameters fog, Vector3d camera) {
+		try {
+			UPDATE_UNIFORMS.invokeExact(ubm, matrices, fog, new CameraTransform(camera.x, camera.y, camera.z));
+		} catch (Throwable e) {
+			throw new IllegalStateException(e);
+		}
+	}
+
 	public static void draw(RenderPass renderPass, ChunkSectionLayerGroup group, ChunkRenderMatrices matrices, GpuSampler sampler,
 		@Nullable OitStage stage, FogParameters fog, boolean sorting) {
 		// The shadow pass needs them too: the pack lays the water caustics out on the world x and z of each shadow vertex.
@@ -285,7 +319,7 @@ public final class SeamFaces {
 			Vector3d p = position[f];
 			RenderSectionManager manager = managers[f];
 			UniformBufferManager ubm = uniforms[f];
-			ubm.update(turned, fog);
+			updateUniforms(ubm, turned, fog, p);
 			if (group == ChunkSectionLayerGroup.OPAQUE) {
 				drawPass(manager, ubm, turned, DefaultTerrainRenderPasses.SOLID, p, fog, sorting, renderPass, sampler, stage);
 				drawPass(manager, ubm, turned, DefaultTerrainRenderPasses.CUTOUT, p, fog, sorting, renderPass, sampler, stage);
