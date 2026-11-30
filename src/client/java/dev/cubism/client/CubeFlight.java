@@ -437,6 +437,13 @@ public final class CubeFlight {
 		String line = String.format(Locale.ROOT, "  tick pos=%.3f %.3f %.3f vel=%.3f %.3f %.3f yaw=%.1f pitch=%.1f ground=%b tilt=%.1f",
 			player.getX(), player.getY(), player.getZ(), delta.x, delta.y, delta.z, player.getYRot(), player.getXRot(),
 			player.onGround(), Math.toDegrees(view.angle()));
+		// The server crosses a vehicle that the player does not steer, so no client crossing starts the tick lines.
+		Entity vehicle = player.getVehicle();
+		if (vehicle != null) {
+			LoadTrace.event(line + String.format(Locale.ROOT, " vehicle=%d %.3f %.3f %.3f interpolating=%b",
+				vehicle.getId(), vehicle.getX(), vehicle.getY(), vehicle.getZ(), vehicle.isInterpolating()));
+			return;
+		}
 		if (traceTicksLeft > 0) {
 			traceTicksLeft--;
 			LoadTrace.event(line);

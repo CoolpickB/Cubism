@@ -39,6 +39,20 @@ public abstract class ClientPacketListenerMixin {
 		LoadTraceClient.CHUNK_PACKETS.incrementAndGet();
 	}
 
+	@Inject(method = "handleMovePlayer", at = @At(value = "INVOKE", target = "Lnet/minecraft/network/protocol/PacketUtils;ensureRunningOnSameThread(Lnet/minecraft/network/protocol/Packet;Lnet/minecraft/network/PacketListener;Lnet/minecraft/network/PacketProcessor;)V", shift = At.Shift.AFTER))
+	private void cubism$traceMovePlayer(net.minecraft.network.protocol.game.ClientboundPlayerPositionPacket packet, CallbackInfo ci) {
+		if (LoadTrace.active()) {
+			LoadTrace.event("client: player position packet " + packet.change().position() + " passenger=" + net.minecraft.client.Minecraft.getInstance().player.isPassenger());
+		}
+	}
+
+	@Inject(method = "handleTeleportEntity", at = @At(value = "INVOKE", target = "Lnet/minecraft/network/protocol/PacketUtils;ensureRunningOnSameThread(Lnet/minecraft/network/protocol/Packet;Lnet/minecraft/network/PacketListener;Lnet/minecraft/network/PacketProcessor;)V", shift = At.Shift.AFTER))
+	private void cubism$traceTeleportEntity(net.minecraft.network.protocol.game.ClientboundTeleportEntityPacket packet, CallbackInfo ci) {
+		if (LoadTrace.active()) {
+			LoadTrace.event("client: teleport entity " + packet.id() + " to " + packet.change().position());
+		}
+	}
+
 	@WrapOperation(method = "setValuesFromPositionPacket", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;setPos(Lnet/minecraft/world/phys/Vec3;)V"))
 	private static void cubism$carryOldPosition(Entity entity, Vec3 pos, Operation<Void> original) {
 		Vec3 before = entity.position();
@@ -69,6 +83,11 @@ public abstract class ClientPacketListenerMixin {
 	private static @Nullable Vec3 cubism$carried(Entity entity, Vec3 before, Vec3 oldBefore) {
 		SeamLayout layout = SeamLayout.of(entity.level());
 		int[] m = layout == null ? null : SeamInteraction.regionMotion(layout, before.x, before.z, entity.getX(), entity.getZ());
+		// A minecart eases to the positions the server sent over the next ticks, and the teleport does not stop that.
+		// The cart then went on to a target in the old region: back to it, or on a line through the void between them.
+		if (m != null) {
+			entity.getInterpolation().cancel();
+		}
 		double maxSqr = MAX_CROSSING_JUMP * MAX_CROSSING_JUMP;
 		// A new entity has no old position yet: it is at the origin.
 		if (m == null || SeamInteraction.move(m, before).distanceToSqr(entity.position()) > maxSqr || oldBefore.distanceToSqr(before) > maxSqr) {

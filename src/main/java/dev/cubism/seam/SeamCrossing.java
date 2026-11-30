@@ -123,6 +123,10 @@ public final class SeamCrossing {
 			List<TeleportTransition> passengerTransitions = new ArrayList<>();
 			for (Entity passenger : passengers) {
 				passengerTransitions.add(transition(level, layout, passenger, toFace).transitionAsPassenger());
+				if (dev.cubism.debug.LoadTrace.active()) {
+					dev.cubism.debug.LoadTrace.event(String.format(java.util.Locale.ROOT, "server: vehicle %d crosses %s -> %s, passenger %d %s -> %s",
+						entity.getId(), entity.position(), to, passenger.getId(), passenger.position(), passengerTransitions.getLast().position()));
+				}
 			}
 			stopPath(entity.teleport(transitions.get(i)));
 			for (int j = 0; j < passengers.size(); j++) {
