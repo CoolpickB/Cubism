@@ -9,6 +9,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
@@ -90,6 +91,13 @@ public abstract class PlayerMixin extends LivingEntity {
 		SeamLayout layout = SeamLayout.of(level);
 		Vec3 center = box.getCenter();
 		return layout == null ? original.call(level, type, box) : SeamInteraction.acrossSeams(layout, center.x, center.z, box, area -> original.call(level, type, area));
+	}
+
+	// A player picks up items and XP that show next to it across a seam.
+	@WrapOperation(method = "aiStep", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/Level;getEntities(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/world/phys/AABB;)Ljava/util/List;"))
+	private List<Entity> cubism$pickUpAcrossSeams(Level level, Entity except, AABB box, Operation<List<Entity>> original) {
+		SeamLayout layout = SeamLayout.of(level);
+		return layout == null ? original.call(level, except, box) : SeamInteraction.acrossSeams(layout, this.getX(), this.getZ(), box, area -> original.call(level, except, area));
 	}
 
 	// The sweep pushes along the look of the player, a direction of the player region.

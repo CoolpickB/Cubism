@@ -34,7 +34,6 @@ public abstract class HopperContainerMixin {
 		if (!(container instanceof WorldlyContainer sided)) {
 			return container;
 		}
-		SeamLayout layout = SeamLayout.of(level);
-		return new TurnedContainer(sided, layout.motion(layout.faceIndexAt(pos.getX()), layout.faceIndexAt(owner.getX())));
+		return new TurnedContainer(sided, SeamLayout.of(level).motionBetween(pos.getX(), owner.getX()));
 	}
 }

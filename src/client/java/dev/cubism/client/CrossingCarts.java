@@ -8,6 +8,7 @@ import java.util.WeakHashMap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.entity.state.MinecartRenderState;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.vehicle.minecart.AbstractMinecart;
 import net.minecraft.world.entity.vehicle.minecart.NewMinecartBehavior;
@@ -172,13 +173,16 @@ public final class CrossingCarts {
 		private void point(Vec3 way) {
 			this.way = way;
 			this.yRot = (float) Math.toDegrees(Math.atan2(way.z, way.x));
-			this.xRot = (float) (Math.atan(way.y) * 73.0);
+			// Vanilla takes atan(y) * 73, which is close to the true angle up to the 45 degrees of a rail and stops at 57.
+			// Over the curve the way gets upright, and a cart there lay 33 degrees off the face it was on.
+			this.xRot = (float) Math.toDegrees(Math.asin(Mth.clamp(way.y, -1.0, 1.0)));
 		}
 	}
 
 	/** Starts the pose of a crossing cart along {@code way}, the rail it left turned into the new region, if known. */
 	public static void easing(AbstractMinecart cart, @Nullable Vec3 way) {
 		Easing easing = new Easing(cart.tickCount);
+		way = way == null ? null : acrossEdge(cart, way);
 		if (way != null && way.lengthSqr() >= 1.0E-6) {
 			easing.point(way.normalize());
 		}
@@ -242,8 +246,56 @@ public final class CrossingCarts {
 		}
 	}
 
+	/**
+	 * The way of a cart over the curve of an edge: straight across the edge and along the curve, to the side the cart
+	 * goes. A pose has a yaw and a pitch but no roll, so it lies on the curve only while it points straight across the
+	 * edge. A cart that came off a corner rail at the edge also went along the edge, and it was drawn on its side. The
+	 * server also moves the cart steeper than the curve there, and a pose along that move stood the cart on its end.
+	 */
+	private static Vec3 acrossEdge(AbstractMinecart cart, Vec3 way) {
+		SeamLayout layout = SeamLayout.of(cart.level());
+		Vec3 middle = cart.getBoundingBox().getCenter();
+		int region = layout == null ? -1 : SeamInteraction.regionFace(layout, middle.x, middle.z);
+		Vec3 gravity = region < 0 || region == SeamLayout.SPACE ? null : layout.gravity.airGravity(middle.x, middle.y, middle.z, layout.edgeRounding());
+		Vec3 along = gravity == null ? Vec3.ZERO : gravity.cross(new Vec3(0.0, 1.0, 0.0));
+		if (along.lengthSqr() < 1.0E-4) {
+			return way;
+		}
+		Vec3 across = along.cross(gravity).normalize();
+		double side = way.dot(across);
+		if (Math.abs(side) < 1.0E-4) {
+			return way;
+		}
+		across = across.scale(Math.signum(side));
+		// Past the diagonal the curve stands upright in this region, and a yaw from a way straight up or down is noise:
+		// the cart turned along the edge, onto its side. It leans the way the curve comes from, down the way gravity pulls.
+		Vec3 lean = new Vec3(gravity.x, 0.0, gravity.z).normalize().scale(-Math.signum(across.y));
+		return across.add(lean.scale(1.0E-3));
+	}
+
+	/**
+	 * Vanilla finds the rail of a drawn cart in the block of the cart and the block below. A cart that came up the
+	 * curve of an edge onto a slope is drawn a little below the rail at the top of the slope, in the block below
+	 * that rail, and for a frame it was drawn with no rail: flat and turned around.
+	 */
+	private static void railBelowTop(AbstractMinecart cart, MinecartRenderState state) {
+		if (state.posOnRail != null || !(cart.getBehavior() instanceof OldMinecartBehavior behavior) || SeamLayout.of(cart.level()) == null) {
+			return;
+		}
+		double y = state.y + 0.125;
+		Vec3 pos = behavior.getPos(state.x, y, state.z);
+		if (pos != null) {
+			Vec3 front = behavior.getPosOffs(state.x, y, state.z, 0.3F);
+			Vec3 back = behavior.getPosOffs(state.x, y, state.z, -0.3F);
+			state.posOnRail = pos;
+			state.frontPos = front == null ? pos : front;
+			state.backPos = back == null ? pos : back;
+		}
+	}
+
 	/** Points a cart of the old physics that crossed, until it is on a rail again, along its way; vanilla tilts it on a rail the same. */
 	public static void pose(AbstractMinecart cart, MinecartRenderState state) {
+		railBelowTop(cart, state);
 		endOfRail(state);
 		Easing easing = EASING.get(cart);
 		if (easing == null) {
@@ -255,7 +307,7 @@ public final class CrossingCarts {
 		if (easing.onRail || cart.tickCount - easing.since > MAX_TICKS) {
 			return;
 		}
-		Vec3 way = cart.position().subtract(cart.oldPosition());
+		Vec3 way = acrossEdge(cart, cart.position().subtract(cart.oldPosition()));
 		// A tick without a move, while the client waits for the server, keeps the last pose. Vanilla drew it flat.
 		if (way.lengthSqr() >= 1.0E-6) {
 			way = way.normalize();

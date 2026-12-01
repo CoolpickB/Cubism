@@ -2,6 +2,7 @@ package dev.cubism.mixin.block;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import dev.cubism.seam.SeamContact;
 import dev.cubism.seam.SeamInteraction;
 import dev.cubism.seam.SeamStates;
 import dev.cubism.cube.SeamLayout;
@@ -9,6 +10,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.piston.PistonBaseBlock;
 import net.minecraft.world.level.block.piston.PistonStructureResolver;
 import net.minecraft.world.level.block.state.BlockState;
@@ -45,5 +47,19 @@ public abstract class PistonStructureResolverMixin {
 			return true;
 		}
 		return owner != null && !SeamStates.unturnable(layout, state, layout.faceIndexAt(destination.getX()), layout.faceIndexAt(owner.getX()));
+	}
+
+	/**
+	 * A block across a seam that cannot turn reads as air, so the piston moved the line into it, the move across the
+	 * seam was refused, and the moved block was lost. The piston sees it as an immovable block. A block that would pop
+	 * in vanilla blocks the piston too: popping it from the other face is not done.
+	 */
+	@WrapOperation(
+		method = "*",
+		at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/Level;getBlockState(Lnet/minecraft/core/BlockPos;)Lnet/minecraft/world/level/block/state/BlockState;")
+	)
+	private BlockState cubism$unturnableBlocks(Level level, BlockPos pos, Operation<BlockState> original) {
+		BlockState read = original.call(level, pos);
+		return read.isAir() && !SeamContact.touched(level, pos, read).isAir() ? Blocks.OBSIDIAN.defaultBlockState() : read;
 	}
 }

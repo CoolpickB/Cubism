@@ -110,7 +110,7 @@ public final class SeamInteraction {
 		if (layout.insideWedge(pos.getX(), pos.getY(), pos.getZ()) || !layout.ownerStorage(pos.getX(), pos.getY(), pos.getZ(), owner)) {
 			return hit;
 		}
-		int[] m = layout.motion(layout.faceIndexAt(pos.getX()), layout.faceIndexAt(owner[0]));
+		int[] m = layout.motionBetween(pos.getX(), owner[0]);
 		Vec3 location = move(m, block.getLocation());
 		Vec3 normal = rotate(m, Vec3.atLowerCornerOf(block.getDirection().getUnitVec3i()));
 		Direction direction = Direction.getApproximateNearest(normal.x, normal.y, normal.z);
@@ -146,11 +146,31 @@ public final class SeamInteraction {
 	}
 
 	/** The owner position of a storage position when the chunk of the owner is loaded, else null. */
-	public static @Nullable BlockPos loadedOwner(ServerLevel level, SeamLayout layout, BlockPos pos) {
+	public static @Nullable BlockPos loadedOwner(Level level, SeamLayout layout, BlockPos pos) {
 		BlockPos owner = owner(layout, pos);
 		return owner == pos || level.getChunkSource().getChunkNow(SectionPos.blockToSectionCoord(owner.getX()), SectionPos.blockToSectionCoord(owner.getZ())) != null
 			? owner
 			: null;
+	}
+
+	/**
+	 * True when a block in {@code box} lies past the wedge and the chunk of its owner is not loaded. That block reads
+	 * as cleared air, with no collision and no support, until the chunk loads. Vanilla never ticks next to a chunk
+	 * that is not loaded, and the chunks across a seam are not part of that rule.
+	 */
+	public static boolean ownerMissing(Level level, SeamLayout layout, AABB box) {
+		Vec3 center = box.getCenter();
+		int face = regionFace(layout, center.x, center.z);
+		double size = Math.max(box.getXsize(), Math.max(box.getYsize(), box.getZsize()));
+		if (face < 0 || face == SeamLayout.SPACE || layout.pastWedge(face, center.x, center.y, center.z) < -size - 1.0) {
+			return false;
+		}
+		for (BlockPos pos : BlockPos.betweenClosed(BlockPos.containing(box.minX, box.minY, box.minZ), BlockPos.containing(box.maxX, box.maxY, box.maxZ))) {
+			if (loadedOwner(level, layout, pos) == null) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**
@@ -286,8 +306,8 @@ public final class SeamInteraction {
 		int regions = layout.hasSpace() ? SeamLayout.SPACE + 1 : SeamLayout.FACES.length;
 		for (int other = 0; other < regions; other++) {
 			int[] m = layout.motion(face, other);
-			// The opposite face shares no seam. Space shares the air with every face.
-			if (other != face && (m[4] != -1 || face == SeamLayout.SPACE || other == SeamLayout.SPACE)) {
+			// Space shares the air with every face.
+			if (layout.sharesSeam(face, other) || other != face && (face == SeamLayout.SPACE || other == SeamLayout.SPACE)) {
 				all.addAll(search.apply(new AABB(move(m, box.getMinPosition()), move(m, box.getMaxPosition()))));
 			}
 		}

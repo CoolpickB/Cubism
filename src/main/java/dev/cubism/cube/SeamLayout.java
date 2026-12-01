@@ -427,6 +427,24 @@ public final class SeamLayout {
 		return this.motions[fromFace][toFace];
 	}
 
+	/** The motion from the face region of storage X {@code fromX} to that of {@code toX}. */
+	public int[] motionBetween(int fromX, int toX) {
+		return this.motions[this.faceIndexAt(fromX)][this.faceIndexAt(toX)];
+	}
+
+	/** True when two faces meet at an edge: they differ and are not opposite. */
+	public boolean sharesSeam(int face, int other) {
+		return other != face && this.motions[face][other][4] != -1;
+	}
+
+	/**
+	 * How far a continuous storage position lies past the wedge of the given face, along the face, measured from the
+	 * diagonal: negative inside the wedge. The center of the cube is the center of a block, as in the wedge test.
+	 */
+	public double pastWedge(int face, double x, double y, double z) {
+		return Math.max(Math.abs(x - this.offsetX(face) - 0.5), Math.abs(z - 0.5)) - (y - this.centerY - 0.5);
+	}
+
 	private int[] computeMotion(int fromFace, int toFace) {
 		int[] a = this.rotations[toFace];
 		int[] b = this.rotations[fromFace];
@@ -467,12 +485,12 @@ public final class SeamLayout {
 		}
 		int face = this.faceIndexAt(bx);
 		// Relative to the center of the cube, which is the center of a block in the integer wedge test.
+		if (this.pastWedge(face, x, y, z) <= margin) {
+			return -1;
+		}
 		double cx = x - this.offsetX(face) - 0.5;
 		double cy = y - this.centerY - 0.5;
 		double cz = z - 0.5;
-		if (Math.max(Math.abs(cx), Math.abs(cz)) - cy <= margin) {
-			return -1;
-		}
 		int[] m = this.rotations[face];
 		int owner = dominantFace(
 			m[0] * cx + m[1] * cy + m[2] * cz,

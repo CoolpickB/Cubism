@@ -3,6 +3,7 @@ package dev.cubism.mixin.block;
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import dev.cubism.seam.SeamContact;
 import dev.cubism.seam.SeamInteraction;
 import dev.cubism.cube.SeamLayout;
 import net.minecraft.core.BlockPos;
@@ -82,8 +83,7 @@ public abstract class FlowingFluidMixin {
 		if (fluid.isEmpty() || fluid.equals(ownerState.getFluidState())) {
 			return;
 		}
-		Direction turned = SeamInteraction.rotate(layout.motion(layout.faceIndexAt(pos.getX()), layout.faceIndexAt(owner.getX())), direction);
-		this.spreadTo(level, owner, ownerState, turned, fluid);
+		this.spreadTo(level, owner, ownerState, SeamContact.turned(serverLevel, pos, owner, direction), fluid);
 	}
 
 	/**

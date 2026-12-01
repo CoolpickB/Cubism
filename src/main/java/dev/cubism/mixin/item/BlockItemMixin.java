@@ -40,10 +40,10 @@ public abstract class BlockItemMixin {
 		}
 		int face = layout.faceIndexAt(pos.getX());
 		for (int other = 0; other < SeamLayout.FACES.length; other++) {
-			int[] m = layout.motion(face, other);
-			if (other == face || m[4] == -1) {
+			if (!layout.sharesSeam(face, other)) {
 				continue;
 			}
+			int[] m = layout.motion(face, other);
 			VoxelShape moved = Shapes.empty();
 			for (AABB box : shape.move(pos).toAabbs()) {
 				moved = Shapes.or(moved, Shapes.create(new AABB(SeamInteraction.move(m, box.getMinPosition()), SeamInteraction.move(m, box.getMaxPosition()))));

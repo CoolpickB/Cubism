@@ -327,8 +327,7 @@ public abstract class LevelMixin implements CubeTimeLevel, BlockAndLightGetter, 
 		if (!layout.inRegion(pos.getX(), pos.getZ())) {
 			return true;
 		}
-		int up = pos.getY() - layout.centerY;
-		return up > Math.abs(pos.getX() - layout.offsetX(layout.faceIndexAt(pos.getX()))) && up > Math.abs(pos.getZ());
+		return layout.pastWedge(layout.faceIndexAt(pos.getX()), pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5) < 0.0;
 	}
 
 	/** True inside a wedge when a piston line of 12 blocks can reach across a seam. */
@@ -338,8 +337,7 @@ public abstract class LevelMixin implements CubeTimeLevel, BlockAndLightGetter, 
 		if (!layout.inRegion(pos.getX(), pos.getZ())) {
 			return false;
 		}
-		int up = pos.getY() - layout.centerY;
-		return up - Math.max(Math.abs(pos.getX() - layout.offsetX(layout.faceIndexAt(pos.getX()))), Math.abs(pos.getZ())) <= 14;
+		return layout.pastWedge(layout.faceIndexAt(pos.getX()), pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5) >= -14.0;
 	}
 
 	@Unique
