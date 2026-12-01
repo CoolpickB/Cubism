@@ -14,7 +14,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Vec3i;
 import net.minecraft.network.protocol.game.ClientboundMoveMinecartPacket;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.level.block.BaseRailBlock;
@@ -41,8 +40,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class ClientPacketListenerMixin {
 	/** A seam crossing moves the entity less than this far from where the face motion puts it, in blocks. */
 	@Unique private static final double MAX_CROSSING_JUMP = 8.0;
-	/** The carried place, old position and rail way (see cubism$turnedRail), from the {@code setPos} call to the {@code setOldPosAndRot} call that follows it. */
-	@Unique private static Vec3 @Nullable [] cubism$crossed;
+	/** The carried positions, from the {@code setPos} call to the {@code setOldPosAndRot} call that follows it. */
+	@Unique private static CrossingCarts.@Nullable Carried cubism$crossed;
 	/** Whether the vehicle of the player just crossed and turned the player with it, until vanilla places the rider. */
 	@Unique private static boolean cubism$riderCarried;
 
@@ -94,7 +93,7 @@ public abstract class ClientPacketListenerMixin {
 		Vec3 before = entity.position();
 		Vec3 oldBefore = entity.oldPosition();
 		original.call(entity, pos, yRot, xRot);
-		Vec3[] carried = cubism$carried(entity, before, oldBefore);
+		CrossingCarts.Carried carried = cubism$carried(entity, before, oldBefore);
 		if (carried != null) {
 			cubism$easeFrom(entity, carried, yRot, xRot);
 		}
@@ -106,21 +105,21 @@ public abstract class ClientPacketListenerMixin {
 	 * the curve, and its client lags behind the server: the snap moved the rider and turned the edge camera at once.
 	 */
 	@Unique
-	private static void cubism$easeFrom(Entity entity, Vec3[] carried, float yRot, float xRot) {
+	private static void cubism$easeFrom(Entity entity, CrossingCarts.Carried carried, float yRot, float xRot) {
 		if (entity == Minecraft.getInstance().player || entity.isLocalInstanceAuthoritative()) {
-			entity.setOldPosAndRot(carried[1], yRot, xRot);
+			entity.setOldPosAndRot(carried.old(), yRot, xRot);
 			return;
 		}
 		Vec3 target = entity.position();
-		entity.setPos(carried[0]);
-		entity.setOldPosAndRot(carried[1], yRot, xRot);
+		entity.setPos(carried.position());
+		entity.setOldPosAndRot(carried.old(), yRot, xRot);
 		// The experimental minecart physics eases on through its steps, and the steps the server sends next end where
 		// it put the cart. Eased to that place, the cart went back a block on the steps that were left, and the rider bobbed.
 		if (entity instanceof AbstractMinecart cart) {
 			if (cart.getBehavior() instanceof NewMinecartBehavior) {
 				return;
 			}
-			CrossingCarts.easing(cart, carried[2]);
+			CrossingCarts.easing(cart, carried.railWay());
 		}
 		entity.moveOrInterpolateTo(target, entity.getYRot(), entity.getXRot());
 	}
@@ -188,7 +187,7 @@ public abstract class ClientPacketListenerMixin {
 	 * {@code before} is no seam crossing.
 	 */
 	@Unique
-	private static Vec3 @Nullable [] cubism$carried(Entity entity, Vec3 before, Vec3 oldBefore) {
+	private static CrossingCarts.@Nullable Carried cubism$carried(Entity entity, Vec3 before, Vec3 oldBefore) {
 		SeamLayout layout = SeamLayout.of(entity.level());
 		int[] m = layout == null ? null : SeamInteraction.regionMotion(layout, before.x, before.z, entity.getX(), entity.getZ());
 		// A minecart eases to the positions the server sent over the next ticks, and the teleport does not stop that.
@@ -202,7 +201,7 @@ public abstract class ClientPacketListenerMixin {
 				CrossingCarts.holdCrossing(cart, SeamInteraction.regionFace(layout, before.x, before.z), SeamInteraction.regionFace(layout, entity.getX(), entity.getZ()));
 				// Vanilla puts the last position of the rider on its place now, and the camera stood still for a tick.
 				cubism$riderCarried = entity.hasIndirectPassenger(Minecraft.getInstance().player);
-				return new Vec3[] {before, oldBefore, null};
+				return new CrossingCarts.Carried(before, oldBefore, null);
 			}
 			cubism$carryRider(entity, SeamInteraction.regionFace(layout, before.x, before.z), SeamInteraction.regionFace(layout, entity.getX(), entity.getZ()), before.y + entity.getBbHeight() / 2.0);
 		}
@@ -212,7 +211,7 @@ public abstract class ClientPacketListenerMixin {
 		if (turned == null || turned.distanceToSqr(entity.position()) > maxSqr || oldBefore.distanceToSqr(before) > maxSqr) {
 			return null;
 		}
-		return new Vec3[] {turned, SeamCrossing.turnedFeet(m, entity, oldBefore), cubism$turnedRail(m, entity, before)};
+		return new CrossingCarts.Carried(turned, SeamCrossing.turnedFeet(m, entity, oldBefore), cubism$turnedRail(m, entity, before));
 	}
 
 	/**
@@ -230,9 +229,6 @@ public abstract class ClientPacketListenerMixin {
 		if (!BaseRailBlock.isRail(state)) {
 			return null;
 		}
-		var exits = AbstractMinecart.exits(SeamCrossing.railShape(state));
-		Vec3i span = exits.getFirst().subtract(exits.getSecond());
-		Vec3 flat = new Vec3(span.getX(), 0.0, span.getZ()).normalize();
-		return SeamInteraction.rotate(m, flat.add(0.0, Math.signum(span.getY()), 0.0));
+		return SeamInteraction.rotate(m, SeamCrossing.railWay(SeamCrossing.railShape(state)));
 	}
 }

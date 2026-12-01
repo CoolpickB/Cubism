@@ -71,7 +71,8 @@ public final class CubeFlight {
 	/**
 	 * Where the view frame of the player is taken, as an offset from the player. The turn over an edge depends on the
 	 * height, so a step of a stair or a slab tilted the view by a few degrees in one tick, and a jump bobbed it. On foot
-	 * the point eases after the ground, and a jump does not raise it. In flight and in a vehicle it is at the player.
+	 * the point eases after the ground, and a jump does not raise it. In a vehicle it is at the player. A glide eases it
+	 * to the player, and creative flight holds it until the view has blended into the flight frame (see freeViewFrame).
 	 */
 	private static Vec3 viewOffset = Vec3.ZERO;
 	private static Vec3 viewOffsetO = Vec3.ZERO;
@@ -104,17 +105,15 @@ public final class CubeFlight {
 		if (player.onGround()) {
 			groundY = y;
 		}
-		// Once creative flight has blended the ground frame out, the point goes to the player. Held at the ground of the
-		// take-off, a flight that ends high up would blend the view back in from a point far below.
-		boolean flown = flies && wideWeightO >= 1.0F && weightO >= 1.0F;
+		// Held at the ground of the take-off, a flight that ends high up would blend the view back in from a point far below.
+		boolean flown = flies && wideWeightO >= 1.0F;
 		if (player.isPassenger() || face < 0 || viewFace < 0 || flown) {
 			viewOffset = Vec3.ZERO;
 			viewOffsetO = Vec3.ZERO;
 			groundY = y;
 		} else if (player.isFallFlying()) {
 			// A glide starts in the air, where the point was held at the ground. Set to the player at once, it moved up
-			// to a block in one tick and the tilt jumped. Creative flight keeps the point of the ground frame, which the
-			// view blends out (see freeViewFrame).
+			// to a block in one tick and the tilt jumped.
 			viewOffset = viewOffset.scale(1.0 - VIEW_EASE);
 			groundY = y;
 		} else {

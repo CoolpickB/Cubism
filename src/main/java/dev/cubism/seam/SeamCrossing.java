@@ -12,6 +12,7 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 import dev.cubism.gravity.GravityEntityAccess;
 import dev.cubism.gravity.GravityLock;
 import dev.cubism.cube.SeamLayout;
+import dev.cubism.debug.LoadTrace;
 import net.minecraft.core.Direction;
 import net.minecraft.core.SectionPos;
 import net.minecraft.server.level.ServerLevel;
@@ -30,6 +31,7 @@ import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.WeakHashMap;
 
@@ -132,8 +134,8 @@ public final class SeamCrossing {
 				double step = cart.position().distanceTo(new Vec3(cart.xo, cart.yo, cart.zo));
 				double horizontal = cart.getDeltaMovement().horizontalDistance();
 				GUIDED.put(cart, new Guide(onRail, step, step > 1.0E-4 ? horizontal / step : 1.0));
-				if (dev.cubism.debug.LoadTrace.active()) {
-					dev.cubism.debug.LoadTrace.event("cart " + cart.getId() + " guided to " + onRail.position() + " from step " + step + " velocity " + horizontal);
+				if (LoadTrace.active()) {
+					LoadTrace.event("cart " + cart.getId() + " guided to " + onRail.position() + " from step " + step + " velocity " + horizontal);
 				}
 				crossing.add(entity);
 				// The speed along the rail goes on along the rail across. Turned with the body it pointed up or down, and
@@ -144,8 +146,8 @@ public final class SeamCrossing {
 				continue;
 			}
 			Vec3 center = entity.getBoundingBox().getCenter();
-			if (dev.cubism.debug.LoadTrace.active() && !(entity instanceof Player) && SeamInteraction.regionFace(layout, center.x, center.z) < 0) {
-				dev.cubism.debug.LoadTrace.event("entity outside every face: " + entity);
+			if (LoadTrace.active() && !(entity instanceof Player) && SeamInteraction.regionFace(layout, center.x, center.z) < 0) {
+				LoadTrace.event("entity outside every face: " + entity);
 			}
 			boolean spectator = entity.isSpectator();
 			int face = layout.crossingFace(center.x, center.y, center.z, spectator ? SPECTATOR_MARGIN : entity instanceof ServerPlayer || ridden(entity) != null ? PLAYER_BACKUP_MARGIN : MARGIN);
@@ -173,8 +175,8 @@ public final class SeamCrossing {
 			List<TeleportTransition> passengerTransitions = new ArrayList<>();
 			for (Entity passenger : passengers) {
 				passengerTransitions.add(transition(level, layout, passenger, toFace).transitionAsPassenger());
-				if (dev.cubism.debug.LoadTrace.active()) {
-					dev.cubism.debug.LoadTrace.event(String.format(java.util.Locale.ROOT, "server: vehicle %d crosses %s -> %s, passenger %d %s -> %s",
+				if (LoadTrace.active()) {
+					LoadTrace.event(String.format(Locale.ROOT, "server: vehicle %d crosses %s -> %s, passenger %d %s -> %s",
 						entity.getId(), entity.position(), to, passenger.getId(), passenger.position(), passengerTransitions.getLast().position()));
 				}
 			}
@@ -240,7 +242,7 @@ public final class SeamCrossing {
 		}
 		// The pitch is the one of the turned facing. The pitch of a rail is at most 45 degrees, but a turned one is up
 		// to 90: held to 45, the cart lay flatter than its way near the edge and then tipped over at the crossing.
-		float yRotTurned = 180.0F - (float) Math.toDegrees(Math.atan2(heading.z, heading.x));
+		float yRotTurned = stepYaw(heading);
 		float xRotTurned = (float) Math.toDegrees(Math.asin(Math.clamp(facing.y, -1.0, 1.0)));
 		return new NewMinecartBehavior.MinecartStep(turnedFeet(m, cart, step.position()), SeamInteraction.rotate(m, step.movement()),
 			flipped ? yRotTurned + 180.0F : yRotTurned, flipped ? -xRotTurned : xRotTurned, step.weight());
@@ -252,9 +254,14 @@ public final class SeamCrossing {
 		return SeamInteraction.move(m, feet.add(0.0, halfHeight, 0.0)).subtract(0.0, halfHeight, 0.0);
 	}
 
+	/** The yaw of the experimental minecart physics for a cart that moves along {@code direction}. */
+	private static float stepYaw(Vec3 direction) {
+		return 180.0F - (float) Math.toDegrees(Math.atan2(direction.z, direction.x));
+	}
+
 	/** The yaw and pitch of the experimental minecart physics for a cart that moves along {@code direction}. */
 	private static float[] stepRotation(Vec3 direction, boolean flipped) {
-		float yRot = 180.0F - (float) Math.toDegrees(Math.atan2(direction.z, direction.x));
+		float yRot = stepYaw(direction);
 		float xRot = Math.clamp((float) Math.toDegrees(Math.atan2(direction.y, direction.horizontalDistance())), -45.0F, 45.0F);
 		return flipped ? new float[] {yRot + 180.0F, -xRot} : new float[] {yRot, xRot};
 	}
@@ -364,6 +371,16 @@ public final class SeamCrossing {
 		return rail.getValue(((BaseRailBlock) rail.getBlock()).getShapeProperty());
 	}
 
+	/**
+	 * The way along a rail of {@code shape}, from its first exit to its second: a level unit way, and on an ascending
+	 * rail 1 up or down, as it rises one block over one block though its exits are two blocks apart.
+	 */
+	public static Vec3 railWay(RailShape shape) {
+		Pair<Vec3i, Vec3i> exits = AbstractMinecart.exits(shape);
+		Vec3i span = exits.getFirst().subtract(exits.getSecond());
+		return new Vec3(span.getX(), 0.0, span.getZ()).normalize().add(0.0, Math.signum(span.getY()), 0.0);
+	}
+
 	/** How high a cart stands on a rail of {@code shape} above the bottom of the rail, at a place within the block. */
 	private static double railHeight(RailShape shape, double x, double z) {
 		return switch (shape) {
@@ -397,11 +414,9 @@ public final class SeamCrossing {
 		if (gravity == null) {
 			return null;
 		}
-		Pair<Vec3i, Vec3i> exits = AbstractMinecart.exits(shape);
-		Vec3i span = exits.getSecond().subtract(exits.getFirst());
-		Vec3 flat = new Vec3(span.getX(), 0.0, span.getZ()).normalize();
-		// An ascending rail rises one block over one block, though its exits are two blocks apart.
-		Vec3 along = flat.add(0.0, Math.signum(span.getY()), 0.0).normalize();
+		Vec3 way = railWay(shape);
+		Vec3 flat = way.horizontal().normalize();
+		Vec3 along = way.normalize();
 		// On a 45 degree rail under straight gravity this is the horizontal slideSpeed of vanilla.
 		double pull = gravity.dot(along) * 2.0 * slideSpeed;
 		// The level part of gravity points away from the edge.

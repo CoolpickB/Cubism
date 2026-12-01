@@ -21,6 +21,12 @@ import org.jspecify.annotations.Nullable;
  * of the experimental physics crosses on the client when it gets to the diagonal, see {@link #crossWhenThere}.
  */
 public final class CrossingCarts {
+	/**
+	 * An entity that crossed on the server, carried into the new region: where it was, its old position, and for a
+	 * cart of the old physics the way along the rail it left, turned (see {@link #easing}).
+	 */
+	public record Carried(Vec3 position, Vec3 old, @Nullable Vec3 railWay) {}
+
 	/** The carts that crossed, with the tick of the crossing and the last pose, yaw and pitch. */
 	private static final Map<AbstractMinecart, Easing> EASING = new WeakHashMap<>();
 	/**
