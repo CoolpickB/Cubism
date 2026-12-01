@@ -1,4 +1,4 @@
-# Cubism: goals
+# Cubism: design
 
 ## What the mod is
 
@@ -18,7 +18,7 @@ Every system in the mod obeys these rules:
 8. **Server authority.** The server crosses all entities other than players. A player crosses on its own client, and the server follows with the next movement. The server crosses a player only 4 blocks past the diagonal.
 9. **New entities.** A new entity starts upright in the wedge where it spawns. An item that a player drops gets the gravity of that player.
 
-## Version 1
+## Features
 
 ### Overworld
 

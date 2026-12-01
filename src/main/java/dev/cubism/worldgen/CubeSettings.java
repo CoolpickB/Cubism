@@ -18,7 +18,7 @@ import java.util.Arrays;
  * @param pregen what to generate before the first player joins
  * @param temperature a shift of the temperature of the climate, in hundredths of its range: 100 is a full range hotter
  * @param humidity a shift of the humidity of the climate, in hundredths of its range
- * @param extraItemSources whether trades, gifts and drops give the items that a finite cube may lack, see {@code GOALS.md}
+ * @param extraItemSources whether trades, gifts and drops give the items that a finite cube may lack, see {@code DESIGN.md}
  */
 public record CubeSettings(
 	int diameterChunks, int edgeRounding, Direction spawnFace, Pregen pregen, int temperature, int humidity, boolean extraItemSources

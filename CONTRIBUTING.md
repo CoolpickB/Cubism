@@ -1,6 +1,6 @@
 # Contributing to Cubism
 
-We accept pull requests, mostly for support of other mods and shader packs. Read [GOALS.md](GOALS.md) first. It gives the core model of the cube that every system obeys.
+We accept pull requests, mostly for support of other mods and shader packs. Read [DESIGN.md](DESIGN.md) first. It gives the core model of the cube that every system obeys.
 
 ## Report a bug
 
@@ -77,4 +77,4 @@ Do a test in game before you open a pull request. Look at an edge, walk over it,
 
 Commit messages are plain sentences that tell what changed and why.
 
-If your change makes a statement in README.md, GOALS.md or this file wrong, correct the statement in the same commit. For example, update the table of other mods when you add support for a mod.
+If your change makes a statement in README.md, DESIGN.md or this file wrong, correct the statement in the same commit. For example, update the table of other mods when you add support for a mod.
