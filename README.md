@@ -27,7 +27,7 @@ To play, select the **Cubism** world type when you create a world. The mod must 
 | Do a Barrel Roll | 🟢 | |
 | Entity Culling | 🟡 | Entity Culling does not cull the entities of other faces. |
 | Iris | 🟢 | Shader packs load. Only Complementary Unbound r5.9.3 follows the shape of the cube. |
-| Lithium | 🟢 | Turns off a few options for collisions. |
+| Lithium | 🟢 | Turns off a few options for collisions, hoppers and redstone. |
 | More Culling | 🟡 | |
 | Sodium | 🟢 | |
 | Voxy | 🟢 | |

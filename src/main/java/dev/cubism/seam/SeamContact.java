@@ -3,10 +3,12 @@ package dev.cubism.seam;
 import dev.cubism.CubismMod;
 import dev.cubism.cube.SeamLayout;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.SectionPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.tags.TagKey;
+import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -43,6 +45,16 @@ public final class SeamContact {
 		return real == null ? read : real.is(ANY_FACE) ? real : Blocks.STONE.defaultBlockState();
 	}
 
+	/**
+	 * Dust that reads its neighbor across a seam: dust there is the dust of the face that owns the position, and any
+	 * other block stays as read. Dust cannot turn 90 degrees, so its turned state is air, and lines of dust on two
+	 * faces did not join. Only dust is taken raw: the facing of a repeater is in the frame of its own face.
+	 */
+	public static BlockState wire(BlockGetter getter, BlockPos pos, BlockState read) {
+		BlockState real = getter instanceof Level level ? across(level, pos) : null;
+		return real != null && real.is(Blocks.REDSTONE_WIRE) ? real : read;
+	}
+
 	/** Where block logic acts for a position: the owner position across the seam, else the position itself. */
 	public static BlockPos real(Level level, BlockPos pos) {
 		BlockPos owner = loadedOwner(level, pos);
@@ -54,8 +66,14 @@ public final class SeamContact {
 		return owner == null ? null : level.getChunkSource().getChunkNow(SectionPos.blockToSectionCoord(owner.getX()), SectionPos.blockToSectionCoord(owner.getZ())).getBlockState(owner);
 	}
 
+	/** A direction at a position past the wedge, turned into the frame of its owner position. */
+	public static Direction turned(Level level, BlockPos pos, BlockPos owner, Direction direction) {
+		SeamLayout layout = SeamLayout.of(level);
+		return SeamInteraction.rotate(layout.motion(layout.faceIndexAt(pos.getX()), layout.faceIndexAt(owner.getX())), direction);
+	}
+
 	/** The owner of a position past the wedge, or null in the wedge and while the chunk of the owner is not loaded. */
-	private static @Nullable BlockPos loadedOwner(Level level, BlockPos pos) {
+	public static @Nullable BlockPos loadedOwner(Level level, BlockPos pos) {
 		SeamLayout layout = SeamLayout.of(level);
 		if (layout == null) {
 			return null;

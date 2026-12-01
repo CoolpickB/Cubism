@@ -25,6 +25,7 @@ Every system in the mod obeys these rules:
 - **Movement.** All vanilla movement works on all six faces. Items, XP orbs, arrows and falling blocks fall toward the face under them. Minecarts go from a rail before an edge onto the rail across it, with the old and the experimental minecart physics.
 - **Blocks.** Blocks act as in vanilla on each face. Water, lava, sand and gravel flow and fall in the local frame. Blocks that cannot turn 90 degrees (repeaters, dust, slabs, stairs and more) read as air from the other face.
 - **Edge contacts.** Near an edge, you can stand on the side of a block from the next face. That block gives its step sound and particles. Slime, honey, ice, soul sand, magma, hay and some other blocks act on you from any side: slime bounces you, and ice is slippery. Other blocks act only from their top, so the side of a bed does not bounce you.
+- **Edge redstone.** Redstone dust, repeaters, comparators and observers work across an edge. Dust on two faces joins under the edge block, as it does when it climbs a block. Hoppers move items into containers on the next face, through the turned side. A comparator reads a container or an item frame on the next face.
 - **Terrain.** Terrain continues across edges with no cliffs or gaps. Heights, biomes, caves, ores and decoration follow the vanilla rules.
 - **Light.** Sky light comes from the local up of each face. The bottom face is not dark at noon.
 - **Navigation.** Commands, F3 and `/locate` use cube coordinates. Compasses and eyes of ender point across edges. The clock shows the local time of the face.
@@ -81,4 +82,4 @@ The Steadfast effect keeps you on the face where you stand. Use it to mine near 
 
 - The End as a cube dimension, and more content in space.
 - Distant Horizons support.
-- Redstone and other mechanics that use the turn between faces.
+- Other mechanics that use the turn between faces, for example rails and tripwire across an edge.

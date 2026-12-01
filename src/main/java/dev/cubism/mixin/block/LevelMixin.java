@@ -7,16 +7,20 @@ import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import dev.cubism.network.CubeNetworking;
 import dev.cubism.time.CubeTime;
 import dev.cubism.time.CubeTimeLevel;
+import dev.cubism.seam.SeamContact;
 import dev.cubism.seam.SeamInteraction;
 import dev.cubism.seam.SeamStates;
 import dev.cubism.cube.SeamLayout;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.SectionPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
 import net.minecraft.world.level.BlockAndLightGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LightLayer;
+import net.minecraft.world.level.SignalGetter;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.TickingBlockEntity;
@@ -34,7 +38,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(Level.class)
-public abstract class LevelMixin implements CubeTimeLevel, BlockAndLightGetter {
+public abstract class LevelMixin implements CubeTimeLevel, BlockAndLightGetter, SignalGetter {
 	@Shadow
 	private int skyDarken;
 
@@ -59,6 +63,37 @@ public abstract class LevelMixin implements CubeTimeLevel, BlockAndLightGetter {
 	@Override
 	public void cubism$setSkyDarken(int skyDarken) {
 		this.skyDarken = skyDarken;
+	}
+
+	/**
+	 * A redstone signal read at a position outside its wedge is the signal of the block of the face that owns it,
+	 * toward the direction turned into that face. Read through the turned state, a repeater, a lever or dust across
+	 * the seam was air, as they cannot turn 90 degrees. The rest of vanilla redstone reads through these three.
+	 */
+	@Override
+	public int getSignal(BlockPos pos, Direction direction) {
+		BlockPos owner = this.cubism$loadedOwner(pos);
+		if (owner != null) {
+			return this.getSignal(owner, SeamContact.turned((Level) (Object) this, pos, owner, direction));
+		}
+		// The body of SignalGetter.getSignal.
+		BlockState state = this.getBlockState(pos);
+		int signal = state.getSignal(this, pos, direction);
+		return state.isRedstoneConductor(this, pos) ? Math.max(signal, this.getDirectSignalTo(pos)) : signal;
+	}
+
+	@Override
+	public int getDirectSignal(BlockPos pos, Direction direction) {
+		BlockPos owner = this.cubism$loadedOwner(pos);
+		return owner != null ? this.getDirectSignal(owner, SeamContact.turned((Level) (Object) this, pos, owner, direction))
+			: this.getBlockState(pos).getDirectSignal(this, pos, direction);
+	}
+
+	@Override
+	public int getControlInputSignal(BlockPos pos, Direction direction, boolean onlyDiodes) {
+		BlockPos owner = this.cubism$loadedOwner(pos);
+		return owner != null ? this.getControlInputSignal(owner, SeamContact.turned((Level) (Object) this, pos, owner, direction), onlyDiodes)
+			: SignalGetter.super.getControlInputSignal(pos, direction, onlyDiodes);
 	}
 
 	/** A daylight detector reads the sky of its own face. */
@@ -205,6 +240,46 @@ public abstract class LevelMixin implements CubeTimeLevel, BlockAndLightGetter {
 			owner, ownerState, SeamStates.turn(layout, moving.getMovedState(), from, to),
 			SeamInteraction.rotate(layout.motion(from, to), moving.getDirection()), moving.isExtending(), moving.isSourcePiston()
 		));
+	}
+
+	/**
+	 * A container or item frame that changes tells the comparators next to it, or one solid block further, in the
+	 * horizontal directions of its face. Across a seam that position reads as the turned state, and a comparator cannot
+	 * turn, so it was never told. The comparator of the owner face is told here. All six directions count: on the
+	 * other face the horizontal of the comparator is turned. Positions that do not cross a seam stay with vanilla.
+	 */
+	@Inject(method = "updateNeighbourForOutputSignal", at = @At("TAIL"))
+	private void cubism$outputSignalAcrossSeam(BlockPos pos, Block changedBlock, CallbackInfo ci) {
+		SeamLayout layout = this.cubism$seams();
+		if (layout == null) {
+			return;
+		}
+		Level level = (Level) (Object) this;
+		for (Direction direction : Direction.values()) {
+			BlockPos near = pos.relative(direction);
+			BlockPos nearOwner = this.cubism$loadedOwner(layout, near);
+			BlockPos nearReal = nearOwner == null ? near : nearOwner;
+			if (nearOwner == null && !level.hasChunkAt(near)) {
+				continue;
+			}
+			BlockState state = this.getBlockState(nearReal);
+			if (state.is(Blocks.COMPARATOR)) {
+				if (nearOwner != null) {
+					level.neighborChanged(state, nearReal, changedBlock, null, false);
+				}
+			} else if (state.isRedstoneConductor(level, nearReal)) {
+				BlockPos far = near.relative(direction);
+				BlockPos farOwner = this.cubism$loadedOwner(layout, far);
+				if (nearOwner == null && farOwner == null) {
+					continue;
+				}
+				BlockPos farReal = farOwner == null ? far : farOwner;
+				BlockState farState = this.getBlockState(farReal);
+				if (farState.is(Blocks.COMPARATOR)) {
+					level.neighborChanged(farState, farReal, changedBlock, null, false);
+				}
+			}
+		}
 	}
 
 	/**
