@@ -104,13 +104,25 @@ public final class CubeFlight {
 		if (player.onGround()) {
 			groundY = y;
 		}
-		if (flies || player.isPassenger() || face < 0 || viewFace < 0) {
+		// Once creative flight has blended the ground frame out, the point goes to the player. Held at the ground of the
+		// take-off, a flight that ends high up would blend the view back in from a point far below.
+		boolean flown = flies && wideWeightO >= 1.0F && weightO >= 1.0F;
+		if (player.isPassenger() || face < 0 || viewFace < 0 || flown) {
 			viewOffset = Vec3.ZERO;
 			viewOffsetO = Vec3.ZERO;
 			groundY = y;
+		} else if (player.isFallFlying()) {
+			// A glide starts in the air, where the point was held at the ground. Set to the player at once, it moved up
+			// to a block in one tick and the tilt jumped. Creative flight keeps the point of the ground frame, which the
+			// view blends out (see freeViewFrame).
+			viewOffset = viewOffset.scale(1.0 - VIEW_EASE);
+			groundY = y;
 		} else {
 			Vec3 target = new Vec3(0.0, player.onGround() ? 0.0 : Math.min(0.0, groundY - y), 0.0);
-			Vec3 lag = viewOffset.add(target.subtract(viewOffset).scale(VIEW_EASE)).subtract(target);
+			// The point stays at its height as the player moves up or down, then eases after the target. Eased as an
+			// offset alone, it rose with the player: about 0.4 blocks in a jump, and a full step on stairs.
+			Vec3 held = viewOffset.subtract(0.0, y - player.yo, 0.0);
+			Vec3 lag = held.add(target.subtract(held).scale(VIEW_EASE)).subtract(target);
 			viewOffset = target.add(lag.length() > VIEW_MAX_LAG ? lag.scale(VIEW_MAX_LAG / lag.length()) : lag);
 		}
 		viewFace = face;
@@ -476,13 +488,17 @@ public final class CubeFlight {
 	 */
 	private static double radiusAt(SeamLayout layout, Vec3 center, double base, float partialTicks) {
 		float wide = Mth.lerp(partialTicks, wideWeightO, wideWeight);
-		int region = wide <= 0.0F ? -1 : SeamInteraction.regionFace(layout, center.x, center.z);
+		return wide <= 0.0F ? base : Mth.lerp(wide, base, flightRadiusAt(layout, center, base));
+	}
+
+	private static double flightRadiusAt(SeamLayout layout, Vec3 center, double base) {
+		int region = SeamInteraction.regionFace(layout, center.x, center.z);
 		if (region < 0) {
 			return base;
 		}
 		Vec3 c = layout.cubeOffset(region, center.x, center.y, center.z);
 		double level = Math.max(Math.abs(c.x), Math.max(Math.abs(c.y), Math.abs(c.z)));
-		return Mth.lerp(wide, base, layout.gravity.flightRadius(level));
+		return layout.gravity.flightRadius(level);
 	}
 
 	/**
@@ -578,16 +594,24 @@ public final class CubeFlight {
 	}
 
 	private static Quaternionf freeViewFrame(SeamLayout layout, Entity entity, float partialTicks) {
-		Vec3 position = entity.getPosition(partialTicks);
-		Vec3 offset = entity instanceof LocalPlayer ? viewOffsetO.lerp(viewOffset, partialTicks) : Vec3.ZERO;
-		Vec3 center = position.add(offset).add(0.0, entity.getBbHeight() / 2.0, 0.0);
-		double radius = entity instanceof LocalPlayer ? radiusAt(layout, center, layout.gravity.turnRadius(), partialTicks) : layout.gravity.turnRadius();
-		if (ClientConfig.edgeCameraTilt() || !(entity instanceof LocalPlayer)) {
-			return frameAt(layout, center, 1.0F, radius, entity instanceof LocalPlayer);
+		Vec3 center = entity.getPosition(partialTicks).add(0.0, entity.getBbHeight() / 2.0, 0.0);
+		double base = layout.gravity.turnRadius();
+		if (!(entity instanceof LocalPlayer)) {
+			return frameAt(layout, center, 1.0F, base, false);
 		}
 		// With the tilt off the view on the ground turns only over the last blocks before the diagonal, so it does not
-		// snap at the crossing. In flight it eases to the frame of the flight.
-		return frameAt(layout, center, 1.0F, TILT_OFF_RADIUS, true).slerp(frameAt(layout, center, 1.0F, radius, true), flightWeight(partialTicks));
+		// snap at the crossing.
+		boolean tilt = ClientConfig.edgeCameraTilt();
+		Quaternionf ground = frameAt(layout, center.add(viewOffsetO.lerp(viewOffset, partialTicks)), 1.0F, tilt ? base : TILT_OFF_RADIUS, true);
+		float wide = Mth.lerp(partialTicks, wideWeightO, wideWeight);
+		float blend = tilt ? wide : flightWeight(partialTicks);
+		if (blend <= 0.0F) {
+			return ground;
+		}
+		// The frames blend, not the radius and the point: those two moved the tilt at different rates, and a take-off
+		// whose tilt began and ended the same still swung between.
+		Quaternionf air = frameAt(layout, center, 1.0F, wide > 0.0F ? flightRadiusAt(layout, center, base) : base, true);
+		return ground.slerp(air, blend * blend * (3.0F - 2.0F * blend));
 	}
 
 	/**
