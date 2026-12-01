@@ -1,0 +1,67 @@
+package dev.cubism.seam;
+
+import dev.cubism.CubismMod;
+import dev.cubism.cube.SeamLayout;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.SectionPos;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.tags.TagKey;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.LevelChunk;
+import org.jspecify.annotations.Nullable;
+
+/**
+ * The block an entity stands on past the wedge of its region. The region holds cleared air there, and collision
+ * reads the block of the face that owns the position (BlockCollisionsMixin). Without these reads, the sounds,
+ * particles and block effects of the entity read the air: no step sound and no slime bounce on the client, and on
+ * the server only the blocks that turn whole.
+ *
+ * <p>Two neighbor faces are turned 90 degrees, so an entity on a block across the seam always stands on one of its
+ * sides. A block in {@link #ANY_FACE} acts the same on every face, and its side is a floor. Any other block gives
+ * its sound and look but no effect: vanilla acts through its top only, so the side of a bed does not bounce and
+ * farmland is not trampled from the side. The owner block is read as it is, not turned, so the client and the server
+ * agree, and a block that cannot turn still has its sound.
+ */
+public final class SeamContact {
+	public static final TagKey<Block> ANY_FACE = TagKey.create(Registries.BLOCK, Identifier.fromNamespaceAndPath(CubismMod.MOD_ID, "acts_on_any_face"));
+
+	private SeamContact() {}
+
+	/** The block that an entity touches at a position, for its sound and look. */
+	public static BlockState touched(Level level, BlockPos pos, BlockState read) {
+		BlockState real = across(level, pos);
+		return real == null ? read : real;
+	}
+
+	/** The block that acts on an entity at a position. Across the seam, a block outside {@link #ANY_FACE} acts as stone. */
+	public static BlockState acting(Level level, BlockPos pos, BlockState read) {
+		BlockState real = across(level, pos);
+		return real == null ? read : real.is(ANY_FACE) ? real : Blocks.STONE.defaultBlockState();
+	}
+
+	/** Where block logic acts for a position: the owner position across the seam, else the position itself. */
+	public static BlockPos real(Level level, BlockPos pos) {
+		BlockPos owner = loadedOwner(level, pos);
+		return owner == null ? pos : owner;
+	}
+
+	private static @Nullable BlockState across(Level level, BlockPos pos) {
+		BlockPos owner = loadedOwner(level, pos);
+		return owner == null ? null : level.getChunkSource().getChunkNow(SectionPos.blockToSectionCoord(owner.getX()), SectionPos.blockToSectionCoord(owner.getZ())).getBlockState(owner);
+	}
+
+	/** The owner of a position past the wedge, or null in the wedge and while the chunk of the owner is not loaded. */
+	private static @Nullable BlockPos loadedOwner(Level level, BlockPos pos) {
+		SeamLayout layout = SeamLayout.of(level);
+		if (layout == null) {
+			return null;
+		}
+		BlockPos owner = SeamInteraction.owner(layout, pos);
+		LevelChunk chunk = owner == pos ? null : level.getChunkSource().getChunkNow(SectionPos.blockToSectionCoord(owner.getX()), SectionPos.blockToSectionCoord(owner.getZ()));
+		return chunk == null ? null : owner;
+	}
+}

@@ -15,6 +15,7 @@
 		"entity.AbstractBoatMixin",
 		"entity.AbstractMinecartMixin",
 		"entity.BlockCollisionsMixin",
+		"entity.EntityContactMixin",
 		"entity.EntityAccessor",
 		"entity.EntityFluidInteractionMixin",
 		"entity.EntityMixin",
