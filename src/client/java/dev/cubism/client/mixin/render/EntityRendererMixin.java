@@ -1,15 +1,20 @@
 package dev.cubism.client.mixin.render;
 
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
+import dev.cubism.client.CrossingCarts;
 import dev.cubism.client.SeamClient;
 import dev.cubism.cube.SeamLayout;
 import net.minecraft.client.renderer.entity.EntityRenderer;
+import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
  * An entity near a diagonal can stand past its wedge, in space that the next face owns. The storage of its own region
@@ -37,5 +42,14 @@ public abstract class EntityRendererMixin<T extends Entity> {
 		}
 		BlockPos ownerPos = new BlockPos(owner[0], owner[1], owner[2]);
 		return LightCoordsUtil.pack(this.getBlockLightLevel(entity, ownerPos), this.getSkyLightLevel(entity, ownerPos));
+	}
+
+	/** See {@link CrossingCarts#curveOffset}. Vanilla draws a cart and its rider shifted by the passenger offset. */
+	@Inject(method = "extractRenderState", at = @At("TAIL"))
+	private void cubism$hangCartOnCurve(T entity, EntityRenderState state, float partialTicks, CallbackInfo ci) {
+		Vec3 offset = CrossingCarts.curveOffset(entity, partialTicks);
+		if (offset != null) {
+			state.passengerOffset = state.passengerOffset == null ? offset : state.passengerOffset.add(offset);
+		}
 	}
 }

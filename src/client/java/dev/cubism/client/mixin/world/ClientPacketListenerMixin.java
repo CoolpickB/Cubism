@@ -2,13 +2,29 @@ package dev.cubism.client.mixin.world;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.llamalad7.mixinextras.sugar.Local;
+import dev.cubism.client.CrossingCarts;
+import dev.cubism.client.CubeFlight;
 import dev.cubism.client.debug.LoadTraceClient;
 import dev.cubism.debug.LoadTrace;
+import dev.cubism.seam.SeamCrossing;
 import dev.cubism.seam.SeamInteraction;
 import dev.cubism.cube.SeamLayout;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientPacketListener;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Vec3i;
+import net.minecraft.network.protocol.game.ClientboundMoveMinecartPacket;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.world.level.block.BaseRailBlock;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.vehicle.minecart.AbstractMinecart;
+import net.minecraft.world.entity.vehicle.minecart.NewMinecartBehavior;
+import net.minecraft.world.entity.vehicle.minecart.OldMinecartBehavior;
 import net.minecraft.world.phys.Vec3;
+import java.util.List;
 import org.jspecify.annotations.Nullable;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
@@ -25,8 +41,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class ClientPacketListenerMixin {
 	/** A seam crossing moves the entity less than this far from where the face motion puts it, in blocks. */
 	@Unique private static final double MAX_CROSSING_JUMP = 8.0;
-	/** The carried old position, from the {@code setPos} call to the {@code setOldPosAndRot} call that follows it. */
-	@Unique private static @Nullable Vec3 cubism$crossed;
+	/** The carried place, old position and rail way (see cubism$turnedRail), from the {@code setPos} call to the {@code setOldPosAndRot} call that follows it. */
+	@Unique private static Vec3 @Nullable [] cubism$crossed;
+	/** Whether the vehicle of the player just crossed and turned the player with it, until vanilla places the rider. */
+	@Unique private static boolean cubism$riderCarried;
 
 	@Inject(method = "handleLogin", at = @At("TAIL"))
 	private void cubism$traceLogin(CallbackInfo ci) {
@@ -63,7 +81,11 @@ public abstract class ClientPacketListenerMixin {
 
 	@WrapOperation(method = "setValuesFromPositionPacket", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;setOldPosAndRot(Lnet/minecraft/world/phys/Vec3;FF)V"))
 	private static void cubism$setCarriedOldPosition(Entity entity, Vec3 oldPos, float yRot, float xRot, Operation<Void> original) {
-		original.call(entity, cubism$crossed == null ? oldPos : cubism$crossed, yRot, xRot);
+		if (cubism$crossed == null) {
+			original.call(entity, oldPos, yRot, xRot);
+		} else {
+			cubism$easeFrom(entity, cubism$crossed, yRot, xRot);
+		}
 		cubism$crossed = null;
 	}
 
@@ -72,27 +94,145 @@ public abstract class ClientPacketListenerMixin {
 		Vec3 before = entity.position();
 		Vec3 oldBefore = entity.oldPosition();
 		original.call(entity, pos, yRot, xRot);
-		Vec3 carried = cubism$carried(entity, before, oldBefore);
+		Vec3[] carried = cubism$carried(entity, before, oldBefore);
 		if (carried != null) {
-			entity.setOldPosAndRot(carried, yRot, xRot);
+			cubism$easeFrom(entity, carried, yRot, xRot);
 		}
 	}
 
-	/** The old position carried into the new region, or null when the move from {@code before} is no seam crossing. */
+	/**
+	 * Puts an entity back where it was, carried into the new region, and eases it to where the server put it, as vanilla
+	 * eases an ordinary move. A minecart goes from the rail before an edge to the rail across it, a block or two along
+	 * the curve, and its client lags behind the server: the snap moved the rider and turned the edge camera at once.
+	 */
 	@Unique
-	private static @Nullable Vec3 cubism$carried(Entity entity, Vec3 before, Vec3 oldBefore) {
+	private static void cubism$easeFrom(Entity entity, Vec3[] carried, float yRot, float xRot) {
+		if (entity == Minecraft.getInstance().player || entity.isLocalInstanceAuthoritative()) {
+			entity.setOldPosAndRot(carried[1], yRot, xRot);
+			return;
+		}
+		Vec3 target = entity.position();
+		entity.setPos(carried[0]);
+		entity.setOldPosAndRot(carried[1], yRot, xRot);
+		// The experimental minecart physics eases on through its steps, and the steps the server sends next end where
+		// it put the cart. Eased to that place, the cart went back a block on the steps that were left, and the rider bobbed.
+		if (entity instanceof AbstractMinecart cart) {
+			if (cart.getBehavior() instanceof NewMinecartBehavior) {
+				return;
+			}
+			CrossingCarts.easing(cart, carried[2]);
+		}
+		entity.moveOrInterpolateTo(target, entity.getYRot(), entity.getXRot());
+	}
+
+	@Inject(method = {"handleTeleportEntity", "handleEntityPositionSync"}, at = @At("TAIL"))
+	private void cubism$endRiderCarry(CallbackInfo ci) {
+		cubism$riderCarried = false;
+	}
+
+	/**
+	 * The server turns the look of a rider, but the client ignores the position and look the server sends a player who
+	 * rides. The rider then kept the look and the last positions of the old region: the view turned 90 degrees at once
+	 * and the camera went through the void between the regions for a tick.
+	 */
+	@Unique
+	private static void cubism$carryRider(Entity vehicle, int from, int to, double pivotY) {
+		LocalPlayer player = Minecraft.getInstance().player;
+		if (player != null && vehicle.hasIndirectPassenger(player)) {
+			CubeFlight.carriedAcross(player, from, to, pivotY);
+			cubism$riderCarried = true;
+		}
+	}
+
+	/** Vanilla puts the last position of the rider on the new one, and the camera stood still for a tick. */
+	@WrapOperation(method = {"handleTeleportEntity", "handleEntityPositionSync"}, at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/LocalPlayer;setOldPosAndRot()V"))
+	private void cubism$keepCarriedRider(LocalPlayer player, Operation<Void> original) {
+		if (!cubism$riderCarried) {
+			original.call(player);
+		}
+		cubism$riderCarried = false;
+	}
+
+	/**
+	 * Steps of the experimental minecart physics in another region than the steps before them are of a crossing that
+	 * the cart drawn here has not reached yet, see {@link CrossingCarts#crossWhenThere}. They go back into the region
+	 * of the cart until it gets there.
+	 */
+	@Inject(method = "handleMinecartAlongTrack", at = @At(value = "INVOKE", target = "Ljava/util/List;addAll(Ljava/util/Collection;)Z", shift = At.Shift.AFTER))
+	private void cubism$holdMinecartSteps(ClientboundMoveMinecartPacket packet, CallbackInfo ci, @Local AbstractMinecart cart, @Local NewMinecartBehavior behavior) {
+		SeamLayout layout = SeamLayout.of(cart.level());
+		int count = packet.lerpSteps().size();
+		if (layout == null || count == 0) {
+			return;
+		}
+		List<NewMinecartBehavior.MinecartStep> steps = behavior.lerpSteps;
+		int first = steps.size() - count;
+		Vec3 last = first > 0 ? steps.get(first - 1).position()
+			: !behavior.currentLerpSteps.isEmpty() ? behavior.currentLerpSteps.getLast().position() : cart.position();
+		Vec3 next = steps.get(first).position();
+		int from = SeamInteraction.regionFace(layout, last.x, last.z);
+		int to = SeamInteraction.regionFace(layout, next.x, next.z);
+		if (from >= 0 && to >= 0 && from != to) {
+			CrossingCarts.holdCrossing(cart, from, to);
+		}
+		int[] back = CrossingCarts.heldMotionBack(cart, layout);
+		if (back != null) {
+			for (int i = first; i < steps.size(); i++) {
+				steps.set(i, SeamCrossing.turnedStep(back, steps.get(i), cart));
+			}
+		}
+	}
+
+	/**
+	 * Where the entity was and its old position, carried into the new region, or null when the move from
+	 * {@code before} is no seam crossing.
+	 */
+	@Unique
+	private static Vec3 @Nullable [] cubism$carried(Entity entity, Vec3 before, Vec3 oldBefore) {
 		SeamLayout layout = SeamLayout.of(entity.level());
 		int[] m = layout == null ? null : SeamInteraction.regionMotion(layout, before.x, before.z, entity.getX(), entity.getZ());
 		// A minecart eases to the positions the server sent over the next ticks, and the teleport does not stop that.
 		// The cart then went on to a target in the old region: back to it, or on a line through the void between them.
 		if (m != null) {
 			entity.getInterpolation().cancel();
+			// The client draws a cart of the experimental physics up to three ticks behind the server, before the edge.
+			// Moved to the new region at once, it went on along its steps past the diagonal there: it lay flat on the
+			// wall of the edge, and the rider sat out of it. It stays and crosses when it gets there.
+			if (entity instanceof AbstractMinecart cart && cart.getBehavior() instanceof NewMinecartBehavior && !cart.isLocalInstanceAuthoritative()) {
+				CrossingCarts.holdCrossing(cart, SeamInteraction.regionFace(layout, before.x, before.z), SeamInteraction.regionFace(layout, entity.getX(), entity.getZ()));
+				// Vanilla puts the last position of the rider on its place now, and the camera stood still for a tick.
+				cubism$riderCarried = entity.hasIndirectPassenger(Minecraft.getInstance().player);
+				return new Vec3[] {before, oldBefore, null};
+			}
+			cubism$carryRider(entity, SeamInteraction.regionFace(layout, before.x, before.z), SeamInteraction.regionFace(layout, entity.getX(), entity.getZ()), before.y + entity.getBbHeight() / 2.0);
 		}
 		double maxSqr = MAX_CROSSING_JUMP * MAX_CROSSING_JUMP;
 		// A new entity has no old position yet: it is at the origin.
-		if (m == null || SeamInteraction.move(m, before).distanceToSqr(entity.position()) > maxSqr || oldBefore.distanceToSqr(before) > maxSqr) {
+		Vec3 turned = m == null ? null : SeamCrossing.turnedFeet(m, entity, before);
+		if (turned == null || turned.distanceToSqr(entity.position()) > maxSqr || oldBefore.distanceToSqr(before) > maxSqr) {
 			return null;
 		}
-		return SeamInteraction.move(m, oldBefore);
+		return new Vec3[] {turned, SeamCrossing.turnedFeet(m, entity, oldBefore), cubism$turnedRail(m, entity, before)};
+	}
+
+	/**
+	 * The way along the rail that a cart of the old physics left, turned into the new region, or null. The cart stands
+	 * still for a few ticks after a crossing while the client waits for the server, and without a way it drew flat.
+	 */
+	@Unique
+	private static @Nullable Vec3 cubism$turnedRail(int[] m, Entity entity, Vec3 before) {
+		if (!(entity instanceof AbstractMinecart cart) || !(cart.getBehavior() instanceof OldMinecartBehavior)) {
+			return null;
+		}
+		// The way of vanilla, from the front to the back, but by the shape: a point 0.3 blocks along can be past the rail.
+		BlockPos pos = BlockPos.containing(before);
+		BlockState state = cart.level().getBlockState(pos.below()).is(BlockTags.RAILS) ? cart.level().getBlockState(pos.below()) : cart.level().getBlockState(pos);
+		if (!BaseRailBlock.isRail(state)) {
+			return null;
+		}
+		var exits = AbstractMinecart.exits(SeamCrossing.railShape(state));
+		Vec3i span = exits.getFirst().subtract(exits.getSecond());
+		Vec3 flat = new Vec3(span.getX(), 0.0, span.getZ()).normalize();
+		return SeamInteraction.rotate(m, flat.add(0.0, Math.signum(span.getY()), 0.0));
 	}
 }

@@ -4,6 +4,7 @@ import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
+import dev.cubism.client.CrossingCarts;
 import dev.cubism.client.SeamClient;
 import dev.cubism.client.render.CubeSky;
 import dev.cubism.seam.SeamInteraction;
@@ -12,12 +13,15 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.vehicle.minecart.AbstractMinecart;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
  * The ambient block tick plays the sounds and particles of blocks near the camera, such as flowing water, lava, fire
@@ -43,6 +47,15 @@ public abstract class ClientLevelMixin {
 	@ModifyReturnValue(method = "getSkyFlashTime", at = @At("RETURN"))
 	private int cubism$flashUnderAir(int time) {
 		return time <= 0 || !CubeSky.active() ? time : Math.round(time * (1.0F - CubeSky.fogClear()));
+	}
+
+	/** After the interpolation of the tick, see {@link CrossingCarts#coast} and {@link CrossingCarts#crossWhenThere}. */
+	@Inject(method = "tickNonPassenger", require = 1, at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;commonTick()V", shift = At.Shift.AFTER))
+	private void cubism$coastCrossingCart(Entity entity, CallbackInfo ci) {
+		if (entity instanceof AbstractMinecart cart) {
+			CrossingCarts.coast(cart);
+			CrossingCarts.crossWhenThere(cart);
+		}
 	}
 
 	@Shadow private int serverSimulationDistance;

@@ -22,7 +22,7 @@ Every system in the mod obeys these rules:
 
 ### Overworld
 
-- **Movement.** All vanilla movement works on all six faces. Items, XP orbs, arrows and falling blocks fall toward the face under them.
+- **Movement.** All vanilla movement works on all six faces. Items, XP orbs, arrows and falling blocks fall toward the face under them. Minecarts go from a rail before an edge onto the rail across it, with the old and the experimental minecart physics.
 - **Blocks.** Blocks act as in vanilla on each face. Water, lava, sand and gravel flow and fall in the local frame. Blocks that cannot turn 90 degrees (repeaters, dust, slabs, stairs and more) read as air from the other face.
 - **Terrain.** Terrain continues across edges with no cliffs or gaps. Heights, biomes, caves, ores and decoration follow the vanilla rules.
 - **Light.** Sky light comes from the local up of each face. The bottom face is not dark at noon.

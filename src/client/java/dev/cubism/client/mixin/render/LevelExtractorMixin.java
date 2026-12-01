@@ -59,9 +59,9 @@ public abstract class LevelExtractorMixin {
 
 	@Inject(method = "extractVisibleBlockEntities", at = @At("TAIL"))
 	private void cubism$extractSeamBlockEntities(Camera camera, float deltaPartialTick, LevelRenderState levelRenderState, CallbackInfo ci) {
-		SeamRenderer.extractBlockEntities(
+		SeamRenderer.extractPastCulling(() -> SeamRenderer.extractBlockEntities(
 			this.levelRenderer.blockEntityRenderDispatcher(), camera.position(), deltaPartialTick, levelRenderState.blockEntityRenderStates
-		);
+		));
 	}
 
 	@Inject(method = "isEntityVisible", at = @At("HEAD"), cancellable = true)

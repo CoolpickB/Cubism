@@ -173,7 +173,7 @@ public abstract class SodiumWorldRendererMixin {
 	private void cubism$extractFaceBlockEntities(Camera camera, float tickDelta, it.unimi.dsi.fastutil.longs.Long2ObjectMap<?> progression,
 		net.minecraft.client.renderer.state.level.LevelRenderState state, CallbackInfo ci) {
 		if (SeamFaces.active()) {
-			SeamFaces.extractBlockEntities(camera, tickDelta, state);
+			dev.cubism.client.render.SeamRenderer.extractPastCulling(() -> SeamFaces.extractBlockEntities(camera, tickDelta, state));
 		}
 	}
 }

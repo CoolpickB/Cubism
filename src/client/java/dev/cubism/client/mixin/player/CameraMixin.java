@@ -2,6 +2,7 @@ package dev.cubism.client.mixin.player;
 
 import dev.cubism.client.compat.BarrelRoll;
 import dev.cubism.client.CubeFlight;
+import dev.cubism.client.render.SeamRenderer;
 import dev.cubism.seam.SeamCrossing;
 import dev.cubism.debug.LoadTrace;
 import dev.cubism.client.SeamClient;
@@ -16,10 +17,11 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 import org.joml.AxisAngle4f;
-import org.joml.Matrix3f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.joml.Vector3fc;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -109,6 +111,8 @@ public abstract class CameraMixin {
 	 */
 	@Unique private double cubism$eyeReach = Double.MAX_VALUE;
 	@Unique private float cubism$eyeReachTime;
+	/** Whether the last eye stood where the frame wants it, not held back by a wall or by the ease. */
+	@Unique private boolean cubism$eyeFull = true;
 	@Unique private static final double EYE_EASE_OUT = 0.15;
 
 	@Inject(method = "alignWithEntity", at = @At("HEAD"))
@@ -193,65 +197,13 @@ public abstract class CameraMixin {
 	 * Starts a seam turn when the entity moved to another face region at the place where the face motion puts its
 	 * last position. A teleport by command also changes the region, but lands elsewhere, and gets no turn.
 	 */
-	/**
-	 * A turn about the up of the view frame for the lights of entities and held items. The frames of two faces share
-	 * the up on a diagonal, but differ by a turn about it of 0, 90 or 180 degrees, as they come from other storage axes.
-	 * The lights lean to the side, so at a crossing they came from another side at once and the held item went lighter
-	 * or darker. Each face turns its lights by half that difference times the tilt toward the edge over 45 degrees. The
-	 * tilt on one side is 90 degrees less the tilt on the other, so the lights of the two faces agree over the whole
-	 * turn of the view, and over the flat part of a face they are the lights of vanilla.
-	 */
+	/** The lights of the camera turn about its up as the view turns over an edge, see {@link SeamRenderer#lightTwist}. */
 	@Unique
 	private static Quaternionf cubism$lightTwist(Entity entity, Quaternionf view, float partialTicks) {
 		SeamLayout layout = SeamLayout.of(entity.level());
 		Vec3 position = entity.getPosition(partialTicks);
 		int region = layout == null ? -1 : SeamInteraction.regionFace(layout, position.x, position.z);
-		if (region < 0 || region == SeamLayout.SPACE) {
-			return new Quaternionf();
-		}
-		Vector3f up = view.transform(new Vector3f(0.0F, 1.0F, 0.0F));
-		float tiltX = (float) Math.atan2(up.x, up.y);
-		float tiltZ = (float) Math.atan2(up.z, up.y);
-		float twist = cubism$edgeTwist(layout, region, new Vector3f(Math.signum(tiltX), 0.0F, 0.0F)) * Math.abs(tiltX)
-			+ cubism$edgeTwist(layout, region, new Vector3f(0.0F, 0.0F, Math.signum(tiltZ))) * Math.abs(tiltZ);
-		return new Quaternionf().rotationY(-twist / Mth.HALF_PI);
-	}
-
-	/**
-	 * The turn about the up between the view frames of a region and of the face across its edge {@code edge} (a storage
-	 * direction), on the diagonal. Of a 180 degree turn either sign is right, so it comes from the face of the lower
-	 * index and the other face takes the negative: the two sides must turn half of it each in opposite ways.
-	 */
-	@Unique
-	private static float cubism$edgeTwist(SeamLayout layout, int region, Vector3f edge) {
-		if (edge.lengthSquared() == 0.0F) {
-			return 0.0F;
-		}
-		int[] r = layout.rotation(region);
-		net.minecraft.core.Direction across = net.minecraft.core.Direction.getApproximateNearest(
-			r[0] * edge.x + r[1] * edge.y + r[2] * edge.z, r[3] * edge.x + r[4] * edge.y + r[5] * edge.z, r[6] * edge.x + r[7] * edge.y + r[8] * edge.z);
-		int other = SeamLayout.indexOf(across);
-		if (other < region) {
-			// The edge seen from the other face points where the up of this face goes.
-			Vector3f back = cubism$motionRotation(layout.motion(region, other)).transform(new Vector3f(0.0F, 1.0F, 0.0F));
-			return -cubism$edgeTwist(layout, other, region, back);
-		}
-		return cubism$edgeTwist(layout, region, other, edge);
-	}
-
-	@Unique
-	private static float cubism$edgeTwist(SeamLayout layout, int region, int other, Vector3f edge) {
-		Quaternionf motion = cubism$motionRotation(layout.motion(region, other));
-		Vector3f up = new Vector3f(edge).add(0.0F, 1.0F, 0.0F).normalize();
-		Quaternionf here = new Quaternionf().rotationTo(new Vector3f(0.0F, 1.0F, 0.0F), up);
-		Quaternionf there = new Quaternionf().rotationTo(new Vector3f(0.0F, 1.0F, 0.0F), motion.transform(new Vector3f(up)));
-		Vector3f side = there.conjugate().mul(motion).mul(here).transform(new Vector3f(1.0F, 0.0F, 0.0F));
-		return (float) Math.atan2(-side.z, side.x);
-	}
-
-	@Unique
-	private static Quaternionf cubism$motionRotation(int[] m) {
-		return new Quaternionf().setFromNormalized(new Matrix3f(m[0], m[3], m[6], m[1], m[4], m[7], m[2], m[5], m[8]));
+		return SeamRenderer.lightTwist(layout, region, view.transform(new Vector3f(0.0F, 1.0F, 0.0F)));
 	}
 
 	@Unique
@@ -276,7 +228,7 @@ public abstract class CameraMixin {
 				m[6] * last.x + m[7] * last.y + m[8] * last.z + m[11]
 			);
 			if (carried.distanceToSqr(position) < SEAM_TURN_MAX_JUMP * SEAM_TURN_MAX_JUMP) {
-				Quaternionf motion = new Quaternionf().setFromNormalized(new Matrix3f(m[0], m[3], m[6], m[1], m[4], m[7], m[2], m[5], m[8]));
+				Quaternionf motion = SeamRenderer.motionRotation(m);
 				// The camera rotation still holds the last frame, with any turn in progress. The correction starts from
 				// where the camera turned on to by now at its last rate. From the last frame itself, the view stood still
 				// for this frame and then caught up, a visible hitch while the view turns over an edge.
@@ -357,12 +309,29 @@ public abstract class CameraMixin {
 
 	@Inject(method = "alignWithEntity", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Camera;setPosition(DDD)V", shift = At.Shift.AFTER))
 	private void cubism$placeEyeInFrame(float partialTicks, CallbackInfo ci) {
+		this.cubism$placeEye(partialTicks, this.entity.getPosition(partialTicks));
+	}
+
+	/**
+	 * Vanilla puts the camera of a rider in a cart of the experimental physics on the place the cart eases through,
+	 * with the eye straight up. Over an edge the eye then stood off the up of the curve: the view moved to the side
+	 * while the cart moved, and for three ticks of each update of the server for a cart that stood still.
+	 */
+	@WrapOperation(method = "alignWithEntity", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Camera;setPosition(Lnet/minecraft/world/phys/Vec3;)V"))
+	private void cubism$placeCartEyeInFrame(Camera camera, Vec3 position, Operation<Void> original, float partialTicks) {
+		original.call(camera, position);
+		this.cubism$placeEye(partialTicks, position.subtract(0.0, Mth.lerp(partialTicks, this.eyeHeightOld, this.eyeHeight), 0.0));
+	}
+
+	/** Places the eye of an entity with its feet at {@code feet} along the up of its frame. */
+	@Unique
+	private void cubism$placeEye(float partialTicks, Vec3 feet) {
 		Quaternionf eyeTurn = this.cubism$smoothed(this.cubism$eyeCorrection, this.entity.tickCount + partialTicks).mul(this.cubism$view);
 		if (Math.abs(eyeTurn.x) > 1.0E-6F || Math.abs(eyeTurn.y) > 1.0E-6F || Math.abs(eyeTurn.z) > 1.0E-6F) {
 			float halfHeight = this.entity.getBbHeight() / 2.0F;
 			float eyeHeight = Mth.lerp(partialTicks, this.eyeHeightOld, this.eyeHeight);
 			Vector3f eye = eyeTurn.transform(new Vector3f(0.0F, eyeHeight - halfHeight, 0.0F));
-			Vec3 position = this.entity.getPosition(partialTicks);
+			Vec3 position = feet;
 			Vec3 vanillaEye = position.add(0.0, eyeHeight, 0.0);
 			Vec3 wantedEye = position.add(eye.x, halfHeight + eye.y, eye.z);
 			float now = this.entity.tickCount + partialTicks;
@@ -374,12 +343,20 @@ public abstract class CameraMixin {
 				clear = SeamCrossing.clearEye(this.entity, vanillaEye, wantedEye);
 				reach = clear.distanceTo(vanillaEye);
 				double eased = this.cubism$eyeReach + EYE_EASE_OUT * Math.max(0.0F, now - this.cubism$eyeReachTime);
+				// The reach is from the eye of vanilla, which a crossing moves to the new frame: a rider over an edge
+				// went from 0.3 to 0.75 blocks at once, and the ease held the eye back 0.4 blocks for two ticks. An eye
+				// that stood free stays where the face motion carries it, which is the wanted eye.
+				if (this.cubism$flipTime > this.cubism$eyeReachTime && this.cubism$eyeFull) {
+					eased = Double.MAX_VALUE;
+				}
 				this.cubism$eyeReachTime = now;
+				double full = reach;
 				if (eased < reach) {
 					clear = vanillaEye.add(clear.subtract(vanillaEye).scale(eased / reach));
 					reach = eased;
 				}
 				this.cubism$eyeReach = reach;
+				this.cubism$eyeFull = reach >= full - 1.0E-4 && clear.distanceToSqr(wantedEye) < 1.0E-8;
 			}
 			this.setPosition(clear.x, clear.y, clear.z);
 			Vec3 wanted = position.add(eye.x, halfHeight + eye.y, eye.z);
@@ -395,10 +372,6 @@ public abstract class CameraMixin {
 		}
 		Vector3f eye = new Vector3f(0.0F, Mth.lerp(partialTicks, this.eyeHeightOld, this.eyeHeight), 0.0F);
 		eyeFrame.transform(eye);
-		this.setPosition(
-			Mth.lerp(partialTicks, this.entity.xo, this.entity.getX()) + eye.x,
-			Mth.lerp(partialTicks, this.entity.yo, this.entity.getY()) + eye.y,
-			Mth.lerp(partialTicks, this.entity.zo, this.entity.getZ()) + eye.z
-		);
+		this.setPosition(feet.x + eye.x, feet.y + eye.y, feet.z + eye.z);
 	}
 }

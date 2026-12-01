@@ -406,12 +406,16 @@ public final class CubeFlight {
 		} else if (lookTicksLeft > 0) {
 			lookTicksLeft--;
 		} else {
+			// The log flushes once a run ends: a flush on every line stalled the frame on a slow disk.
+			if (lookLog != null) {
+				lookLog.flush();
+			}
 			return;
 		}
 		try {
 			if (lookLog == null) {
 				java.nio.file.Path file = net.fabricmc.loader.api.FabricLoader.getInstance().getGameDir().resolve("logs").resolve("cubism-look.log");
-				lookLog = new java.io.PrintWriter(java.nio.file.Files.newBufferedWriter(file), true);
+				lookLog = new java.io.PrintWriter(java.nio.file.Files.newBufferedWriter(file), false);
 			}
 			SeamLayout layout = SeamLayout.of(player.level());
 			int face = layout == null ? -1 : SeamInteraction.regionFace(layout, player.getX(), player.getZ());
@@ -440,8 +444,8 @@ public final class CubeFlight {
 		// The server crosses a vehicle that the player does not steer, so no client crossing starts the tick lines.
 		Entity vehicle = player.getVehicle();
 		if (vehicle != null) {
-			LoadTrace.event(line + String.format(Locale.ROOT, " vehicle=%d %.3f %.3f %.3f interpolating=%b",
-				vehicle.getId(), vehicle.getX(), vehicle.getY(), vehicle.getZ(), vehicle.isInterpolating()));
+			LoadTrace.event(line + String.format(Locale.ROOT, " vehicle=%d %.3f %.3f %.3f rot=%.1f %.1f interpolating=%b",
+				vehicle.getId(), vehicle.getX(), vehicle.getY(), vehicle.getZ(), vehicle.getYRot(), vehicle.getXRot(), vehicle.isInterpolating()));
 			return;
 		}
 		if (traceTicksLeft > 0) {
@@ -810,7 +814,6 @@ public final class CubeFlight {
 			((GravityEntityAccess) body).cubism$setSpaceFace(region);
 		}
 		int[] m = layout.motion(region, toFace);
-		Vector3f oldLook = turnLook(m, look(player.yRotO, player.xRotO));
 		SeamCrossing.Turned turned = SeamCrossing.turned(layout, player, toFace);
 		if (body != player) {
 			float yawChange = turnBody(body, m, SeamCrossing.turned(layout, body, toFace));
@@ -821,6 +824,28 @@ public final class CubeFlight {
 				living.yHeadRotO += yawChange;
 			}
 		}
+		turnPlayer(player, m, turned);
+	}
+
+	/**
+	 * Turns the player into the region of the next face when the server moved the vehicle it rides and does not steer
+	 * there. The vehicle then places it as its rider, after this.
+	 */
+	public static void carriedAcross(LocalPlayer player, int from, int to, double vehiclePivotY) {
+		SeamLayout layout = SeamLayout.of(player.level());
+		if (layout != null) {
+			int[] m = layout.motion(from, to);
+			SeamCrossing.Turned turned = SeamCrossing.turned(layout, player, to);
+			// The rider stands upright about the pivot of its vehicle, as the vehicle does (ClientPacketListenerMixin).
+			// About its own center it came out a few tenths of a block off the seat, and the camera swept there.
+			Vec3 pivot = new Vec3(0.0, vehiclePivotY - player.getY(), 0.0);
+			turned = new SeamCrossing.Turned(SeamInteraction.move(m, player.position().add(pivot)).subtract(pivot), turned.velocity(), turned.yRot(), turned.xRot());
+			turnPlayer(player, m, turned);
+		}
+	}
+
+	private static void turnPlayer(LocalPlayer player, int[] m, SeamCrossing.Turned turned) {
+		Vector3f oldLook = turnLook(m, look(player.yRotO, player.xRotO));
 		turnBody(player, m, turned);
 		// The chunk cache sorts chunks into the vanilla and the seam store by this center. The server moves it only when
 		// it follows the crossing, and until then the chunks of the new region would be seam chunks.
@@ -843,6 +868,10 @@ public final class CubeFlight {
 		player.yRotO = yaw(oldLook, turned.yRot());
 		player.xRotO = pitch(oldLook);
 		screenUp.set(turnLook(m, screenUp));
+		// A rider crosses when the packet of its vehicle comes, between two ticks, and the frames until the next tick
+		// blend from the last screen up. Unturned, it rolled the view about 30 degrees, and the seam correction held that
+		// roll and the light of entities and the held item that turns with it, then eased it out.
+		screenUpO.set(turnLook(m, screenUpO));
 		syncedLook.set(look(player.getYRot(), player.getXRot()));
 		((TurnableAvatarState) player.avatarState()).cubism$turn(m, player.getBbHeight() / 2.0);
 		if (LoadTrace.active()) {

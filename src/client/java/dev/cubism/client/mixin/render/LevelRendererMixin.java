@@ -137,14 +137,14 @@ public abstract class LevelRendererMixin {
 		@Local(argsOnly = true) LevelRenderState levelRenderState, @Local BlockEntityRenderState renderState
 	) {
 		int[] motion = SeamRenderer.blockEntityMotion(renderState);
+		BlockPos pos = renderState.blockPos;
 		if (motion == null) {
 			original.call(poseStack, x, y, z);
 		} else {
-			BlockPos pos = renderState.blockPos;
 			SeamRenderer.applyMotion(poseStack, motion, levelRenderState.cameraRenderState.pos, true);
 			original.call(poseStack, (double) pos.getX(), (double) pos.getY(), (double) pos.getZ());
 		}
-		SeamRenderer.keepOwnLight(poseStack);
+		SeamRenderer.keepOwnLight(poseStack, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5);
 	}
 
 	@WrapOperation(method = "submitEntities", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/entity/EntityRenderDispatcher;submit(Lnet/minecraft/client/renderer/entity/state/EntityRenderState;Lnet/minecraft/client/renderer/state/level/CameraRenderState;DDDLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;)V"))
@@ -155,14 +155,14 @@ public abstract class LevelRendererMixin {
 		int[] motion = SeamRenderer.entityMotion(state);
 		if (motion == null) {
 			poseStack.pushPose();
-			SeamRenderer.keepOwnLight(poseStack);
+			SeamRenderer.keepOwnLight(poseStack, state.x, state.y + state.boundingBoxHeight / 2.0, state.z);
 			original.call(dispatcher, state, camera, x, y, z, poseStack, output);
 			poseStack.popPose();
 			return;
 		}
 		poseStack.pushPose();
 		SeamRenderer.applyMotion(poseStack, motion, camera.pos, true);
-		SeamRenderer.keepOwnLight(poseStack);
+		SeamRenderer.keepOwnLight(poseStack, state.x, state.y + state.boundingBoxHeight / 2.0, state.z);
 		// Name tags and sprites turn to face the camera inside the moved pose, so they get the camera turned back.
 		Quaternionf orientation = new Quaternionf(camera.orientation);
 		camera.orientation.set(SeamRenderer.motionRotation(motion).conjugate().mul(orientation));

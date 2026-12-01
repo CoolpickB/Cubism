@@ -27,6 +27,7 @@ import net.minecraft.client.renderer.chunk.CompiledSectionMesh;
 import net.minecraft.client.renderer.chunk.RenderRegionCache;
 import net.minecraft.client.renderer.chunk.SectionRenderDispatcher;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.SectionPos;
 import net.minecraft.server.level.ChunkTrackingView;
 import net.minecraft.util.Mth;
@@ -42,6 +43,7 @@ import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fc;
 import org.joml.Quaternionf;
+import org.joml.Vector3f;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -692,14 +694,30 @@ public final class SeamRenderer {
 
 	private static final double TORN_DISTANCE = 64.0;
 
+	/**
+	 * Runs an extraction of the block entities of other faces past the view check of Entity Culling, which tests their
+	 * stored position, far to the side of the camera.
+	 */
+	public static void extractPastCulling(Runnable extract) {
+		if (SeamClient.ENTITY_CULLING) {
+			dev.cubism.client.compat.entityculling.EntityCullingLink.withoutFrustum(extract);
+		} else {
+			extract.run();
+		}
+	}
+
 	/** True for an entity that {@link #extractEntities} draws instead of vanilla. */
 	public static boolean inOtherRegion(Entity entity, double cameraX, double cameraZ) {
+		return inOtherRegion(entity.getX(), entity.getZ(), cameraX, cameraZ);
+	}
+
+	public static boolean inOtherRegion(double x, double z, double cameraX, double cameraZ) {
 		SeamLayout layout = SeamClient.layout;
 		if (layout == null) {
 			return false;
 		}
 		int cameraFace = SeamInteraction.regionFace(layout, cameraX, cameraZ);
-		int face = SeamInteraction.regionFace(layout, entity.getX(), entity.getZ());
+		int face = SeamInteraction.regionFace(layout, x, z);
 		return cameraFace >= 0 && face >= 0 && face != cameraFace;
 	}
 
@@ -725,15 +743,77 @@ public final class SeamRenderer {
 	}
 
 	/**
-	 * Cancels the turn of the level lights for an entity or block entity, so it keeps the shade that the up of its own
-	 * face gives it, as terrain does. The lights turn with the up that the camera shows, see {@link SeamClient#lightFrame},
-	 * which the held item needs. Right after the camera crossed a seam, that up is still the up of the old face, and the
-	 * entities of the new face were lit from the side until the turn eased out.
+	 * Lights an entity or block entity whose middle is at the storage position by the up there, as terrain is lit, see
+	 * {@link CubeShade}: on the flat part of a face by the up of the face, over an edge by the up of the rounded surface,
+	 * with the same curve. A minecart over an edge leans half way between the two faces, and with the up of its face its
+	 * shade changed at once when it crossed into the other region.
+	 *
+	 * <p>The level lights turn with the up that the camera shows, see {@link SeamClient#lightFrame}, which the held item
+	 * needs, so this turn is cancelled. Right after the camera crossed a seam, that up is still the up of the old face,
+	 * and the entities of the new face were lit from the side until the turn eased out.
 	 */
-	public static void keepOwnLight(PoseStack poseStack) {
-		if (SeamClient.layout != null) {
-			poseStack.last().normal().rotateLocal(SeamClient.lightFrame);
+	public static void keepOwnLight(PoseStack poseStack, double x, double y, double z) {
+		SeamLayout layout = SeamClient.layout;
+		if (layout == null) {
+			return;
 		}
+		Vec3 gravity = layout.gravity.airGravity(x, y, z, layout.edgeRounding());
+		int region = SeamInteraction.regionFace(layout, x, z);
+		if (gravity != null && region >= 0 && region != SeamLayout.SPACE) {
+			Vector3f up = new Vector3f((float) -gravity.x, (float) -gravity.y, (float) -gravity.z).normalize();
+			Quaternionf lights = new Quaternionf().rotationTo(new Vector3f(0.0F, 1.0F, 0.0F), up).mul(lightTwist(layout, region, up));
+			poseStack.last().normal().rotateLocal(lights.conjugate());
+		}
+		poseStack.last().normal().rotateLocal(SeamClient.lightFrame);
+	}
+
+	/**
+	 * A turn about the up for the lights of entities and held items, for a frame of {@code region} whose up is
+	 * {@code up}. The frames of two faces share the up on a diagonal, but differ by a turn about it of 0, 90 or 180
+	 * degrees, as they come from other storage axes. The lights lean to the side, so at a crossing they came from
+	 * another side at once and the held item went lighter or darker. Each face turns its lights by half that difference
+	 * times the tilt toward the edge over 45 degrees. The tilt on one side is 90 degrees less the tilt on the other, so
+	 * the lights of the two faces agree over the whole turn, and over the flat part of a face they are the lights of vanilla.
+	 */
+	public static Quaternionf lightTwist(@Nullable SeamLayout layout, int region, Vector3f up) {
+		if (layout == null || region < 0 || region == SeamLayout.SPACE) {
+			return new Quaternionf();
+		}
+		float tiltX = (float) Math.atan2(up.x, up.y);
+		float tiltZ = (float) Math.atan2(up.z, up.y);
+		float twist = edgeTwist(layout, region, new Vector3f(Math.signum(tiltX), 0.0F, 0.0F)) * Math.abs(tiltX)
+			+ edgeTwist(layout, region, new Vector3f(0.0F, 0.0F, Math.signum(tiltZ))) * Math.abs(tiltZ);
+		return new Quaternionf().rotationY(-twist / Mth.HALF_PI);
+	}
+
+	/**
+	 * The turn about the up between the view frames of a region and of the face across its edge {@code edge} (a storage
+	 * direction), on the diagonal. Of a 180 degree turn either sign is right, so it comes from the face of the lower
+	 * index and the other face takes the negative: the two sides must turn half of it each in opposite ways.
+	 */
+	private static float edgeTwist(SeamLayout layout, int region, Vector3f edge) {
+		if (edge.lengthSquared() == 0.0F) {
+			return 0.0F;
+		}
+		int[] r = layout.rotation(region);
+		Direction across = Direction.getApproximateNearest(
+			r[0] * edge.x + r[1] * edge.y + r[2] * edge.z, r[3] * edge.x + r[4] * edge.y + r[5] * edge.z, r[6] * edge.x + r[7] * edge.y + r[8] * edge.z);
+		int other = SeamLayout.indexOf(across);
+		if (other < region) {
+			// The edge seen from the other face points where the up of this face goes.
+			Vector3f back = motionRotation(layout.motion(region, other)).transform(new Vector3f(0.0F, 1.0F, 0.0F));
+			return -edgeTwist(layout, other, region, back);
+		}
+		return edgeTwist(layout, region, other, edge);
+	}
+
+	private static float edgeTwist(SeamLayout layout, int region, int other, Vector3f edge) {
+		Quaternionf motion = motionRotation(layout.motion(region, other));
+		Vector3f up = new Vector3f(edge).add(0.0F, 1.0F, 0.0F).normalize();
+		Quaternionf here = new Quaternionf().rotationTo(new Vector3f(0.0F, 1.0F, 0.0F), up);
+		Quaternionf there = new Quaternionf().rotationTo(new Vector3f(0.0F, 1.0F, 0.0F), motion.transform(new Vector3f(up)));
+		Vector3f side = there.conjugate().mul(motion).mul(here).transform(new Vector3f(1.0F, 0.0F, 0.0F));
+		return (float) Math.atan2(-side.z, side.x);
 	}
 
 	/** Remembers the motion into the camera frame for a block entity state that Sodium extracted from a seam section. */
