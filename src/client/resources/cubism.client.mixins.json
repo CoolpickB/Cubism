@@ -36,6 +36,7 @@
 		"render.LevelExtractorAccessor",
 		"render.LevelExtractorMixin",
 		"render.LevelRendererMixin",
+		"render.ItemPickupParticleMixin",
 		"render.ParticleEngineMixin",
 		"render.ParticleMixin",
 		"render.RenderSectionAccessor",
