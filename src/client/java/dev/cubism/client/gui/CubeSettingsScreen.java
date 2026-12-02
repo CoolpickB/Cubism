@@ -92,8 +92,8 @@ final class CubeSettingsScreen extends Screen {
 	}
 
 	/** The sizes on offer, closer together at the small end, where a few chunks change a cube more. */
-	private static final int[] SIZES = {24, 32, 48, 80, 128};
-	private static final String[] SIZE_NAMES = {"tiny", "small", "medium", "large", "huge"};
+	private static final int[] SIZES = {24, 32, 48, 80, 128, 512, 4096, 62500};
+	private static final String[] SIZE_NAMES = {"tiny", "small", "medium", "large", "huge", "massive", "colossal", "planetary"};
 
 	/** The three sizes, and the size of the world if a world preset gave it another one. */
 	private static List<Integer> sizes(int current) {
@@ -117,8 +117,14 @@ final class CubeSettingsScreen extends Screen {
 		return Component.translatable("cubism.customize.size.custom", diameter);
 	}
 
-	/** A whole small cube generates in moments. On a larger cube, the spawn face alone shows the planet sooner. */
+	/**
+	 * A whole small cube generates in moments. On a larger cube, the spawn face alone shows the planet sooner. Past
+	 * {@link CubePregen#MAX_DIAMETER_CHUNKS}, the world loads like a vanilla world.
+	 */
 	private static CubeSettings.Pregen defaultPregen(int diameter) {
+		if (diameter > CubePregen.MAX_DIAMETER_CHUNKS) {
+			return CubeSettings.Pregen.OFF;
+		}
 		return diameter <= SIZES[1] ? CubeSettings.Pregen.WHOLE_CUBE : CubeSettings.Pregen.SPAWN_FACE;
 	}
 
@@ -145,6 +151,7 @@ final class CubeSettingsScreen extends Screen {
 
 	private void update(CubeSettings settings) {
 		this.settings = settings;
+		this.pregenButton.active = CubePregen.supports(settings);
 		this.pregenLabel.setMessage(settings.pregen() == CubeSettings.Pregen.OFF
 			? Component.translatable("cubism.customize.pregen.none")
 			: Component.translatable("cubism.customize.pregen.columns", CubePregen.count(settings)));

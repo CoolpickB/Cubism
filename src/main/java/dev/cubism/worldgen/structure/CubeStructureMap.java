@@ -91,6 +91,12 @@ public final class CubeStructureMap {
 		return biomes.stream().filter(biome -> biome.is(Biomes.DEEP_DARK) || biome.is(Biomes.LUSH_CAVES) || biome.is(Biomes.DRIPSTONE_CAVES)).toList();
 	}
 
+	/**
+	 * Half the width of the square in the middle of each face that the search scans: the whole face of the Huge cube. A
+	 * larger face has billions of chunks, and every structure of a fitting biome shows up somewhere on it anyway.
+	 */
+	private static final int SCAN_RADIUS = 1024;
+
 	/** Called for a chunk where a set can place a structure. Returns true when the set needs no more chunks. */
 	private interface Hit {
 		boolean accept(Holder<StructureSet> set, int[] cubePoint);
@@ -114,7 +120,7 @@ public final class CubeStructureMap {
 		@Nullable StructureVerifier verifier, Hit hit
 	) {
 		Set<Holder<StructureSet>> remaining = new HashSet<>(open);
-		int r = layout.radius;
+		int r = Math.min(layout.radius, SCAN_RADIUS);
 		int[] cube3 = new int[3];
 		for (int face = 0; face < SeamLayout.FACES.length && !remaining.isEmpty(); face++) {
 			int center = layout.offsetX(face);
@@ -132,7 +138,7 @@ public final class CubeStructureMap {
 							continue;
 						}
 						if (biome == null) {
-							layout.toCube(face, x, layout.centerY + r, z, cube3);
+							layout.toCube(face, x, layout.centerY + layout.radius, z, cube3);
 							biome = sampler.surfaceBiomeAt(cube3[0], cube3[1], cube3[2]);
 						}
 						Holder<Biome> here = biome;

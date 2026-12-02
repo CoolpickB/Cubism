@@ -77,8 +77,8 @@ public abstract class MinecraftServerMixin {
 		LoadTrace.event("server: new world, choosing the spawn");
 		// The loading screen shows the cube already while the spawn search generates its first chunks.
 		SeamLayout layout = SeamLayout.of(this.overworld());
-		if (layout != null) {
-			CubeSettings settings = CubeSettings.of(this.overworld().getChunkSource().getGenerator());
+		CubeSettings settings = CubeSettings.of(this.overworld().getChunkSource().getGenerator());
+		if (layout != null && CubePregen.supports(settings)) {
 			CubePregen.track(this.overworld(), layout, settings).pregenTotal = CubePregen.count(settings);
 		}
 	}

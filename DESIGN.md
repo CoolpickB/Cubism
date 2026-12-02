@@ -8,7 +8,7 @@ The overworld is one cube planet in empty space. Each of the six faces is a full
 
 Every system in the mod obeys these rules:
 
-1. **Geometry.** The cube center is `(0, centerY, 0)`. The surface (sea level) is at Chebyshev distance `R` from the center. The Customize screen gives five sizes: Tiny (24 chunks), Small (32), Medium (48), Large (80) and Huge (128). The edges of the surface are rounded by `edge_rounding`, which is experimental.
+1. **Geometry.** The cube center is `(0, centerY, 0)`. The surface (sea level) is at Chebyshev distance `R` from the center. The Customize screen gives eight sizes: Tiny (24 chunks), Small (32), Medium (48), Large (80), Huge (128), Massive (512), Colossal (4096) and Planetary (62500, about 1,000,000 blocks). Pre-generation is available up to Huge. The edges of the surface are rounded by `edge_rounding`, which is experimental.
 2. **Storage.** Each face is stored upright in its own region along +X, as the pyramid wedge `max(|x|, |z|) <= y - centerY`. Thus each face is a vanilla world in which the local up is world up. `SeamLayout` changes storage positions to cube positions and back.
 3. **Seams.** The diagonal between two wedges is a seam. Rendering, light, block updates and entity tracking cross a seam with a 90 degree turn. A block next to a seam reads the turned blocks across it. A block that cannot turn reads as air from the other face.
 4. **Worldgen stays in the wedge.** The mod refuses writes outside the wedge of a face. A feature or a structure that the diagonal cuts is whole or not placed.

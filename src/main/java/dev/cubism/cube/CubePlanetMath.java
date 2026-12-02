@@ -2,7 +2,8 @@ package dev.cubism.cube;
 
 public final class CubePlanetMath {
 	public static final int MIN_DIAMETER_CHUNKS = 24;
-	public static final int MAX_DIAMETER_CHUNKS = 128;
+	/** About 1,000,000 blocks across. Storage of the six faces then reaches X 5.5M, inside the world limit and clear of {@code SeamLayout.SPACE_X}. */
+	public static final int MAX_DIAMETER_CHUNKS = 62500;
 	public static final int TOP_SURFACE_Y = 64;
 	public static final int CRUST_THICKNESS = 191;
 	/** The storage Y above the top block of the cube dimension (min_y -128, height 384). Space starts above it. */

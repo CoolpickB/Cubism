@@ -242,7 +242,8 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 		if (layout == null) {
 			return original.call(targets, samplers);
 		}
-		int limit = layout.radius / 2;
+		// Past Huge, the search stays near the face center: a Planetary face has a billion candidate columns.
+		int limit = Math.min(layout.radius / 2, 1024);
 		int offset = layout.offsetX(CubeSettings.of((ChunkGenerator) (Object) this).spawnFaceIndex());
 		BlockPos best = new BlockPos(offset, 0, 0);
 		long bestFitness = Long.MAX_VALUE;

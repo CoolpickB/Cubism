@@ -121,20 +121,43 @@ public final class NetherComplexes {
 		return (int) Math.round((random.nextDouble() + random.nextDouble() - 1) * reach);
 	}
 
-	/** The chunk within {@link StructureMargins#faceReach} of the middle of the face, nearest to {@code start}, that passes {@code valid}, or null. */
+	/**
+	 * The chunk within {@link StructureMargins#faceReach} of the middle of the face, nearest to {@code start}, that passes
+	 * {@code valid}, or null. It searches in square rings out from the start, and stops at the first ring that is farther
+	 * than the best chunk so far: a full scan of a large Nether face took most of a minute.
+	 */
 	private static @Nullable ChunkPos nearestValid(SeamLayout nether, ChunkPos start, int face, Predicate<ChunkPos> valid) {
-		int min = Math.floorDiv(-StructureMargins.faceReach(nether), 16);
-		int max = Math.floorDiv(StructureMargins.faceReach(nether) - 1, 16);
 		int faceChunk = nether.offsetX(face) / 16;
+		int minX = faceChunk + Math.floorDiv(-StructureMargins.faceReach(nether), 16);
+		int maxX = faceChunk + Math.floorDiv(StructureMargins.faceReach(nether) - 1, 16);
+		int minZ = Math.floorDiv(-StructureMargins.faceReach(nether), 16);
+		int maxZ = Math.floorDiv(StructureMargins.faceReach(nether) - 1, 16);
+		int maxRing = Math.max(Math.max(start.x() - minX, maxX - start.x()), Math.max(start.z() - minZ, maxZ - start.z()));
 		ChunkPos best = null;
 		long bestDistance = Long.MAX_VALUE;
-		for (int dx = min; dx <= max; dx++) {
-			for (int z = min; z <= max; z++) {
-				ChunkPos chunk = new ChunkPos(faceChunk + dx, z);
-				long distance = (long) (chunk.x() - start.x()) * (chunk.x() - start.x()) + (long) (z - start.z()) * (z - start.z());
-				if (distance < bestDistance && valid.test(chunk)) {
-					best = chunk;
-					bestDistance = distance;
+		for (int ring = 0; ring <= maxRing && (long) ring * ring <= bestDistance; ring++) {
+			for (int dx = -ring; dx <= ring; dx++) {
+				int x = start.x() + dx;
+				if (x < minX || x > maxX) {
+					continue;
+				}
+				// The rows at both ends of the ring are whole. In between, only the two end chunks lie on the ring.
+				int step = Math.abs(dx) == ring ? 1 : Math.max(1, 2 * ring);
+				for (int dz = -ring; dz <= ring; dz += step) {
+					int z = start.z() + dz;
+					if (z < minZ || z > maxZ) {
+						continue;
+					}
+					long distance = (long) dx * dx + (long) dz * dz;
+					// Ties go to the lowest x, then the lowest z, as in the old full scan, so that old worlds keep their places.
+					boolean earlier = best != null && (x < best.x() || x == best.x() && z < best.z());
+					if (distance < bestDistance || distance == bestDistance && earlier) {
+						ChunkPos chunk = new ChunkPos(x, z);
+						if (valid.test(chunk)) {
+							best = chunk;
+							bestDistance = distance;
+						}
+					}
 				}
 			}
 		}
