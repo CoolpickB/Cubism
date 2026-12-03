@@ -1,6 +1,7 @@
 package dev.cubism.compat.voxyworldgenv3;
 
 import dev.cubism.cube.SeamLayout;
+import dev.cubism.worldgen.CubePregen;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.ChunkPos;
@@ -54,11 +55,13 @@ public final class CubeScan {
 
 	/**
 	 * The scan radius in chunks for a level: in a cube level, at least the farthest chunk of the face rectangle from any
-	 * chunk in it, so that the scan reaches every face. Other levels keep the radius of the Voxygen settings.
+	 * chunk in it, so that the scan reaches every face. Other levels, and cubes larger than pre-generation supports, keep
+	 * the radius of the Voxygen settings: Voxygen counts the chunks of its circle on the server thread every update, and
+	 * the whole-cube circle of a Colossal world holds about two billion chunks.
 	 */
 	public static int radius(@Nullable ServerLevel level, int radius) {
 		SeamLayout layout = level == null ? null : SeamLayout.of(level);
-		if (layout == null) {
+		if (layout == null || layout.radius / 8 > CubePregen.MAX_DIAMETER_CHUNKS) {
 			return radius;
 		}
 		int side = layout.spacing / 16;
