@@ -6,8 +6,6 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import dev.cubism.cube.SeamLayout;
 import dev.cubism.debug.StructureAudit;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.resources.Identifier;
-import net.minecraft.world.level.levelgen.structure.Structure;
 import dev.cubism.worldgen.structure.StartClip;
 import dev.cubism.worldgen.structure.WholeRooms;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
@@ -80,7 +78,16 @@ public abstract class StructureStartMixin implements StartClip {
 		int maxX = Math.min(chunkBB.maxX(), clip.maxX());
 		int maxZ = Math.min(chunkBB.maxZ(), clip.maxZ());
 		BoundingBox inside = minX > maxX || minZ > maxZ ? NOTHING : new BoundingBox(minX, chunkBB.minY(), minZ, maxX, chunkBB.maxY(), maxZ);
-		original.call(level, structureManager, generator, random, inside, chunkPos);
+		if (!StructureAudit.ENABLED) {
+			original.call(level, structureManager, generator, random, inside, chunkPos);
+			return;
+		}
+		StructureAudit.clip(clip);
+		try {
+			original.call(level, structureManager, generator, random, inside, chunkPos);
+		} finally {
+			StructureAudit.clip(null);
+		}
 	}
 
 	/** A room of an underground structure is drawn only by the face that holds all of it (see {@link WholeRooms}). */
@@ -93,21 +100,23 @@ public abstract class StructureStartMixin implements StartClip {
 		BoundingBox chunkBB, ChunkPos chunkPos, BlockPos reference, Operation<Void> original
 	) {
 		SeamLayout layout = SeamLayout.of(level.getLevel());
+		String audited = null;
+		if (StructureAudit.ENABLED && layout != null) {
+			audited = String.valueOf(level.registryAccess().lookupOrThrow(Registries.STRUCTURE).getKey(((StructureStart) (Object) this).getStructure()));
+			StructureAudit.visit(audited, piece, chunkPos);
+		}
 		if (layout != null && layout.hingeDepth(piece.getBoundingBox().getCenter().getY()) != 0 && WholeRooms.isRoom(piece)
 			&& !WholeRooms.inWedge(layout, piece.getBoundingBox())) {
-			if (StructureAudit.ENABLED) {
-				Identifier key = level.registryAccess().lookupOrThrow(Registries.STRUCTURE).getKey(((StructureStart) (Object) this).getStructure());
-				StructureAudit.skipped(String.valueOf(key), piece);
+			if (audited != null) {
+				StructureAudit.skipped(audited, piece);
 			}
 			return;
 		}
-		if (!StructureAudit.ENABLED || layout == null) {
+		if (audited == null) {
 			original.call(piece, level, structureManager, generator, random, chunkBB, chunkPos, reference);
 			return;
 		}
-		Structure structure = ((StructureStart) (Object) this).getStructure();
-		Identifier key = level.registryAccess().lookupOrThrow(Registries.STRUCTURE).getKey(structure);
-		StructureAudit.begin(String.valueOf(key), piece);
+		StructureAudit.begin(audited, piece);
 		try {
 			original.call(piece, level, structureManager, generator, random, chunkBB, chunkPos, reference);
 		} finally {

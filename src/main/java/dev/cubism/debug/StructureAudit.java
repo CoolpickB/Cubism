@@ -5,6 +5,7 @@ import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import net.fabricmc.loader.api.FabricLoader;
 import dev.cubism.cube.SeamLayout;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.network.chat.Component;
@@ -45,8 +46,38 @@ public final class StructureAudit {
 	private static final Map<String, AtomicInteger> STARTS = new ConcurrentHashMap<>();
 	private static final Map<String, AtomicInteger> DROPPED = new ConcurrentHashMap<>();
 	private static final ThreadLocal<@Nullable Drawing> CURRENT = new ThreadLocal<>();
+	/** The chunks where each start drew each piece, by structure, name, box and clip. */
+	private static final Map<String, Visits> VISITS = new ConcurrentHashMap<>();
+	private static final ThreadLocal<@Nullable BoundingBox> CLIP = new ThreadLocal<>();
 
 	private StructureAudit() {
+	}
+
+	private record Visits(String structure, String name, BoundingBox box, BoundingBox clip, LongOpenHashSet chunks) {
+	}
+
+	/** The clip of the start that draws on this thread, set around its placeInChunk. */
+	public static void clip(@Nullable BoundingBox clip) {
+		if (clip == null) {
+			CLIP.remove();
+		} else {
+			CLIP.set(clip);
+		}
+	}
+
+	/** A start draws a piece in a chunk, or skips it as a room. Vanilla only asks a piece that meets the chunk. */
+	public static void visit(String structure, StructurePiece piece, ChunkPos chunk) {
+		BoundingBox clip = CLIP.get();
+		if (clip == null) {
+			return;
+		}
+		// Some pieces set their height the first time they draw, so only the horizontal box names the piece.
+		BoundingBox box = piece.getBoundingBox();
+		String key = structure + "|" + name(piece) + "|" + box.minX() + "," + box.minZ() + "," + box.maxX() + "," + box.maxZ() + "|" + clip;
+		Visits visits = VISITS.computeIfAbsent(key, k -> new Visits(structure, name(piece), piece.getBoundingBox(), clip, new LongOpenHashSet()));
+		synchronized (visits) {
+			visits.chunks().add(chunk.pack());
+		}
 	}
 
 	private record Copy(StructurePiece source, SeamFold.Fold fold) {
@@ -118,6 +149,7 @@ public final class StructureAudit {
 	public static void reset() {
 		PIECES.clear();
 		COPIES.clear();
+		VISITS.clear();
 		STARTS.clear();
 		DROPPED.clear();
 	}
@@ -182,6 +214,37 @@ public final class StructureAudit {
 					.forEach(name -> lines.add("    " + name.getValue() + "x " + name.getKey()));
 			}
 		}
+		Map<String, Integer> missed = new TreeMap<>();
+		List<String> missedLines = new ArrayList<>();
+		for (Visits visits : new ArrayList<>(VISITS.values())) {
+			if (layout == null) {
+				break;
+			}
+			int minX = Math.max(visits.box().minX(), visits.clip().minX());
+			int maxX = Math.min(visits.box().maxX(), visits.clip().maxX());
+			int minZ = Math.max(visits.box().minZ(), visits.clip().minZ());
+			int maxZ = Math.min(visits.box().maxZ(), visits.clip().maxZ());
+			List<String> chunks = new ArrayList<>();
+			synchronized (visits) {
+				for (int cx = minX >> 4; cx <= maxX >> 4; cx++) {
+					for (int cz = minZ >> 4; cz <= maxZ >> 4; cz++) {
+						if (!visits.chunks().contains(ChunkPos.pack(cx, cz)) && layout.inRegion(cx * 16 + 8, cz * 16 + 8)) {
+							chunks.add(cx + "," + cz);
+						}
+					}
+				}
+			}
+			if (!chunks.isEmpty()) {
+				missed.merge(visits.structure(), 1, Integer::sum);
+				if (missedLines.size() < 200) {
+					missedLines.add("  " + visits.structure() + " " + visits.name() + " box " + visits.box() + " clip " + visits.clip()
+						+ " drawn in " + visits.chunks().size() + " chunks, not in " + chunks);
+				}
+			}
+		}
+		lines.add("");
+		lines.add("Pieces that a chunk inside the clip did not draw: " + missed);
+		lines.addAll(missedLines);
 		lines.add("");
 		lines.add("Cut pieces, first 400:");
 		lines.addAll(lost);
@@ -198,7 +261,7 @@ public final class StructureAudit {
 		} catch (IOException e) {
 			source.sendFailure(Component.literal("Could not write " + file + ": " + e.getMessage()));
 		}
-		lines.stream().filter(line -> line.startsWith("minecraft:") || line.contains(": starts ")).forEach(line -> source.sendSystemMessage(Component.literal(line)));
+		lines.stream().filter(line -> line.contains(": starts ") || line.startsWith("Pieces that")).forEach(line -> source.sendSystemMessage(Component.literal(line)));
 		return lines.size();
 	}
 
