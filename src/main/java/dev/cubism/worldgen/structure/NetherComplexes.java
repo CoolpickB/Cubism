@@ -26,7 +26,8 @@ import java.util.function.Predicate;
 /**
  * Fortresses and bastions of a cube Nether. With the vanilla spread, a small cube Nether gets one or two in all and
  * often no fortress, which a finite world cannot do without. Here each of them is placed like a stronghold: one per face
- * on faces from the seed, as many as there are strongholds, and no face holds both.
+ * on faces from the seed, as many as there are strongholds on a small cube, and no face holds both. A cube larger than
+ * that keeps these and also gets the vanilla spread, which there gives many more.
  */
 public final class NetherComplexes {
 	private static final int FORTRESS_SALT = 30084232;
@@ -42,11 +43,13 @@ public final class NetherComplexes {
 	 * The vanilla set of fortresses and bastions, split into one set for each. A set with fixed positions is a set of
 	 * concentric rings, and {@link #positions} gives the positions in place of the rings.
 	 */
-	public static List<Holder<StructureSet>> split(List<Holder<StructureSet>> sets) {
-		List<Holder<StructureSet>> result = new ArrayList<>(sets.size() + 1);
+	public static List<Holder<StructureSet>> split(List<Holder<StructureSet>> sets, boolean keepVanilla) {
+		List<Holder<StructureSet>> result = new ArrayList<>(sets.size() + 2);
 		for (Holder<StructureSet> set : sets) {
-			if (!set.is(BuiltinStructureSets.NETHER_COMPLEXES)) {
+			if (!set.is(BuiltinStructureSets.NETHER_COMPLEXES) || keepVanilla) {
 				result.add(set);
+			}
+			if (!set.is(BuiltinStructureSets.NETHER_COMPLEXES)) {
 				continue;
 			}
 			for (StructureSet.StructureSelectionEntry entry : set.value().structures()) {
@@ -80,7 +83,7 @@ public final class NetherComplexes {
 			faces.add(face);
 		}
 		Collections.shuffle(faces, random);
-		int count = StrongholdPositions.count(nether.overworldRadius() / 8);
+		int count = StrongholdPositions.smallCount(nether.overworldRadius() / 8);
 		Holder<Structure> structure = set.structures().get(0).structure();
 		boolean fortress = structure.is(BuiltinStructures.FORTRESS);
 		Predicate<ChunkPos> valid = chunk -> {

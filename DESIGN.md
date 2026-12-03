@@ -31,8 +31,8 @@ Every system in the mod obeys these rules:
 - **Climate.** The climate can be even, or have cold poles at two opposite corners. You can also change the temperature and the humidity. Click a face name on the preview to give that face its own set of biomes. Oceans, rivers, beaches and caves stay.
 - **Light.** Sky light comes from the local up of each face. The bottom face is not dark at noon.
 - **Navigation.** Commands, F3 and `/locate` use cube coordinates. Compasses and eyes of ender point across edges. The clock shows the local time of the face.
-- **Structures.** Structures generate on all faces. Villages, ancient cities, trial chambers and mineshafts fold across an edge. Other structures move in from the edge, or they do not generate. Each world has 1 to 3 strongholds, by size.
-- **Core.** Caves go down to the bedrock cube at the center. Budding bedrock on its edges and corners grows heavy cores. A lava sea fills only the middle of each bedrock face.
+- **Structures.** Structures generate on all faces. Villages, ancient cities, trial chambers and mineshafts fold across an edge. Other structures move in from the edge, or they do not generate. Each world has 1 to 3 strongholds up to 2048 blocks across. Larger worlds get more, up to 128, as many for their area as the first vanilla ring has.
+- **Core.** Caves go down to a hollow bedrock cube at the center. Its shell is 5 blocks thick. Budding bedrock on its edges and corners grows heavy cores, and a larger core has more of it on its edges. A lava sea fills only the middle of each bedrock face.
 - **Space.** Above the build height, the world opens into space. Gravity decreases with distance and stops past the exosphere. In space, you float and see the whole planet.
 
 ### Nether
@@ -40,7 +40,7 @@ Every system in the mod obeys these rules:
 - The Nether is a cube with a 128-block cave on each face, between a bedrock floor and a bedrock roof.
 - A portal leads to the same face, at half the distance from the face center.
 - Each face has vanilla Nether terrain and biomes. Caves continue across the edges.
-- Each world has 1 to 3 fortresses and the same number of bastions, by size. Fortress corridors continue across an edge.
+- Each world has 1 to 3 fortresses and the same number of bastions, by size. Worlds larger than 2048 blocks across also get the vanilla spread of them. Fortress corridors continue across an edge.
 
 ### Loot of a finite world
 

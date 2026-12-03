@@ -32,6 +32,7 @@
   "cubism.customize.size.slider": "Size: %s, %s blocks",
   "cubism.customize.size.custom": "%s Chunks",
   "cubism.customize.size.tooltip": "Strongholds, fortresses and bastions: %s each",
+  "cubism.customize.size.tooltip.large": "Strongholds: %s. Fortresses and bastions: %s each, plus the usual Nether spread",
   "cubism.customize.edge_rounding": "Edge Rounding (Experimental): %s Blocks",
   "cubism.customize.edge_rounding.tooltip": "Rounds the edges of the cube. Experimental: MAY BREAK THINGS",
   "cubism.customize.climate.normal": "Normal",

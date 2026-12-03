@@ -11,14 +11,21 @@ import java.util.Random;
 
 /**
  * Where the strongholds of a cube world start. Vanilla puts them on rings around the world origin, and the origin of a
- * cube world is a point on one face. Here a stronghold is on a face of its own, and the faces come from the seed. The
- * count grows with the size of the cube, one at the smallest size and three at the largest. The start is near the
- * middle of the face, so that the whole stronghold fits in the wedge of the face at its depth.
+ * cube world is a point on one face. Here the strongholds share the faces out evenly, and the faces come from the seed.
+ * The count grows with the size of the cube: one at the smallest size, three at 128 chunks across, and past that one
+ * for each area that holds one in the first vanilla ring, up to the 128 of vanilla. A face with more than one splits
+ * into a grid with one in each cell. The start is away from the edges of the face, so that the whole stronghold fits
+ * in the wedge of the face at its depth.
  */
 public final class StrongholdPositions {
 	private static final int MIN_DIAMETER_CHUNKS = 24;
 	private static final int MAX_DIAMETER_CHUNKS = 128;
-	private static final int MAX_STRONGHOLDS = 3;
+	private static final int SMALL_MAX = 3;
+	private static final int MAX_STRONGHOLDS = 128;
+	/** The first vanilla ring holds 3 strongholds within 2816 blocks of the origin, which is 1 in about this many square blocks. */
+	private static final double AREA_PER_STRONGHOLD = 6.0 * 2048 * 2048 / SMALL_MAX;
+	/** In a grid cell, the start keeps this share of the cell clear at each side, so two cells do not put theirs side by side. */
+	private static final double CELL_MARGIN = 0.2;
 	/** The largest reach of a stronghold from its start, in blocks, and the least depth that vanilla gives it. */
 	private static final int REACH = 64;
 	private static final int LEAST_DEPTH = 11;
@@ -26,10 +33,17 @@ public final class StrongholdPositions {
 	private StrongholdPositions() {
 	}
 
-	/** The number of strongholds: 1 up to 49 chunks across, 2 up to 101, and 3 from there. */
-	public static int count(int diameterChunks) {
+	/** 1 up to 49 chunks across, 2 up to 101, and 3 from there. The Nether places its fortresses and bastions by this count. */
+	public static int smallCount(int diameterChunks) {
 		double step = (double) (diameterChunks - MIN_DIAMETER_CHUNKS) / (MAX_DIAMETER_CHUNKS - MIN_DIAMETER_CHUNKS);
-		return Math.max(1, Math.min(MAX_STRONGHOLDS, (int) Math.round(1 + (MAX_STRONGHOLDS - 1) * step)));
+		return Math.max(1, Math.min(SMALL_MAX, (int) Math.round(1 + (SMALL_MAX - 1) * step)));
+	}
+
+	/** The number of strongholds: {@link #smallCount}, and past 128 chunks across, one for each share of the surface area. */
+	public static int count(int diameterChunks) {
+		double width = diameterChunks * 16.0;
+		int byArea = (int) Math.min(MAX_STRONGHOLDS, Math.round(6.0 * width * width / AREA_PER_STRONGHOLD));
+		return Math.max(smallCount(diameterChunks), byArea);
 	}
 
 	public static List<ChunkPos> positions(SeamLayout layout, long seed) {
@@ -41,11 +55,18 @@ public final class StrongholdPositions {
 		Collections.shuffle(faces, random);
 		int spread = Math.max(0, Math.min(layout.radius / 3, layout.radius - LEAST_DEPTH - REACH));
 		List<ChunkPos> positions = new ArrayList<>();
-		for (int i = 0; i < count(layout.radius / 8); i++) {
-			int centerX = layout.offsetX(faces.get(i));
-			int x = Math.floorDiv(centerX + (int) Math.round((random.nextDouble() * 2 - 1) * spread), 16);
-			int z = Math.floorDiv((int) Math.round((random.nextDouble() * 2 - 1) * spread), 16);
-			positions.add(new ChunkPos(x, z));
+		int count = count(layout.radius / 8);
+		int faceCount = faces.size();
+		for (int i = 0; i < count; i++) {
+			int onFace = count / faceCount + (i % faceCount < count % faceCount ? 1 : 0);
+			int grid = (int) Math.ceil(Math.sqrt(onFace));
+			int slot = i / faceCount;
+			double cell = 2.0 * spread / grid;
+			double margin = grid > 1 ? CELL_MARGIN : 0.0;
+			double u = -spread + (slot % grid + margin + (1 - 2 * margin) * random.nextDouble()) * cell;
+			double v = -spread + (slot / grid + margin + (1 - 2 * margin) * random.nextDouble()) * cell;
+			int centerX = layout.offsetX(faces.get(i % faceCount));
+			positions.add(new ChunkPos(Math.floorDiv(centerX + (int) Math.round(u), 16), Math.floorDiv((int) Math.round(v), 16)));
 		}
 		return positions;
 	}

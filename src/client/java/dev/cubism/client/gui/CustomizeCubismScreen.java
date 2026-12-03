@@ -3,6 +3,7 @@ package dev.cubism.client.gui;
 import com.mojang.logging.LogUtils;
 import dev.cubism.CubismMod;
 import dev.cubism.cube.CubePlanetMath;
+import dev.cubism.cube.SeamLayout;
 import dev.cubism.worldgen.CubeBiomeMap;
 import dev.cubism.worldgen.CubeClimate;
 import dev.cubism.worldgen.CubeSettings;
@@ -694,7 +695,11 @@ public class CustomizeCubismScreen extends Screen {
 			protected void updateMessage() {
 				int diameter = this.diameter();
 				this.setMessage(Component.translatable("cubism.customize.size.slider", CubeSettingsScreen.sizeName(diameter), diameter * 16));
-				this.setTooltip(Tooltip.create(Component.translatable("cubism.customize.size.tooltip", StrongholdPositions.count(diameter))));
+				int strongholds = StrongholdPositions.count(diameter);
+				int small = StrongholdPositions.smallCount(diameter);
+				this.setTooltip(Tooltip.create(strongholds > small
+					? Component.translatable("cubism.customize.size.tooltip.large", strongholds, small)
+					: Component.translatable("cubism.customize.size.tooltip", strongholds)));
 			}
 
 			@Override
@@ -730,7 +735,8 @@ public class CustomizeCubismScreen extends Screen {
 		this.preview.setLoading(!this.searching && (found == null || this.foundSeed != this.seed || !sameMap(this.settings, this.foundSettings)));
 		int[] depths = this.settings.layerDepths();
 		this.preview.setLayers(CubePlanetMath.getRadiusBlocks(this.settings.diameterChunks()), depths[0], depths[1]);
-		this.biomeList.setPresent(found == null ? null : found.biomes);
+		this.biomeList.setPresent(
+			found == null ? null : this.editedFace != null ? found.map.presentOnFace.get(SeamLayout.indexOf(this.editedFace)) : found.biomes);
 		this.structureList.setPresent(found == null ? null : found.structures);
 		int biomes = this.biomeSource.possibleBiomes().size();
 		int structures = this.structureCandidates.size();

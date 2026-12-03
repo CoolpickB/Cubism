@@ -1,6 +1,7 @@
 package dev.cubism.worldgen.structure;
 
 import net.minecraft.core.Holder;
+import dev.cubism.core.CoreCavern;
 import dev.cubism.cube.CubePlanetMath;
 import dev.cubism.cube.SeamLayout;
 import net.minecraft.world.level.ChunkPos;
@@ -139,7 +140,9 @@ public final class StructureMargins {
 	 * Makes a generated start fit where the layout can show it, and returns false when it cannot. A mineshaft is lifted
 	 * until its first room is in the wedge: vanilla puts it anywhere from 10 to 190 blocks down, and the wedge of a
 	 * face is narrow down there, so nearly every mineshaft would start outside it. A stronghold is lifted until all of
-	 * it is in the wedge, so that its portal room is never cut off. Otherwise this is {@link #fits}.
+	 * it is in the wedge, so that its portal room is never cut off. Vanilla counts their depth from the bottom of the
+	 * column, which on a large cube is under the face of the core, so both start lifted above it. Otherwise this is
+	 * {@link #fits}.
 	 */
 	public static boolean settle(SeamLayout layout, Holder<Structure> structure, StructureStart start) {
 		StructureType<?> type = structure.value().type();
@@ -150,7 +153,9 @@ public final class StructureMargins {
 		BoundingBox whole = StructurePiece.createBoundingBox(pieces.stream());
 		BoundingBox room = type == StructureType.MINESHAFT ? pieces.getFirst().getBoundingBox() : whole;
 		int top = whole.maxY();
-		for (int lift = 0; lift <= Math.max(0, MINESHAFT_TOP - top); lift++) {
+		int coreFace = layout.centerY + layout.innerBedrockRadius + CoreCavern.BEDROCK_TOP;
+		int first = layout.nether ? 0 : Math.max(0, coreFace + 1 - whole.minY());
+		for (int lift = first; lift <= Math.max(first, MINESHAFT_TOP - top); lift++) {
 			if (WholeRooms.inWedge(layout, new BoundingBox(room.minX(), room.minY() + lift, room.minZ(), room.maxX(), room.minY() + lift, room.maxZ()))) {
 				if (lift > 0) {
 					for (StructurePiece piece : pieces) {

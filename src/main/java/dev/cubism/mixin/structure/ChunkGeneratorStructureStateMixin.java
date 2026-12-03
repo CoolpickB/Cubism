@@ -63,7 +63,7 @@ public abstract class ChunkGeneratorStructureStateMixin {
 			if (layout == null || !layout.nether) {
 				return sets;
 			}
-			split = NetherComplexes.split(sets);
+			split = NetherComplexes.split(sets, StrongholdPositions.count(layout.overworldRadius() / 8) > StrongholdPositions.smallCount(layout.overworldRadius() / 8));
 			this.cubism$netherSets = split;
 		}
 		return split;
