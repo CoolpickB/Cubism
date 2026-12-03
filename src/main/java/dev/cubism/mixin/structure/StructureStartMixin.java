@@ -4,6 +4,10 @@ import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import dev.cubism.cube.SeamLayout;
+import dev.cubism.debug.StructureAudit;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.level.levelgen.structure.Structure;
 import dev.cubism.worldgen.structure.StartClip;
 import dev.cubism.worldgen.structure.WholeRooms;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
@@ -91,9 +95,24 @@ public abstract class StructureStartMixin implements StartClip {
 		SeamLayout layout = SeamLayout.of(level.getLevel());
 		if (layout != null && layout.hingeDepth(piece.getBoundingBox().getCenter().getY()) != 0 && WholeRooms.isRoom(piece)
 			&& !WholeRooms.inWedge(layout, piece.getBoundingBox())) {
+			if (StructureAudit.ENABLED) {
+				Identifier key = level.registryAccess().lookupOrThrow(Registries.STRUCTURE).getKey(((StructureStart) (Object) this).getStructure());
+				StructureAudit.skipped(String.valueOf(key), piece);
+			}
 			return;
 		}
-		original.call(piece, level, structureManager, generator, random, chunkBB, chunkPos, reference);
+		if (!StructureAudit.ENABLED || layout == null) {
+			original.call(piece, level, structureManager, generator, random, chunkBB, chunkPos, reference);
+			return;
+		}
+		Structure structure = ((StructureStart) (Object) this).getStructure();
+		Identifier key = level.registryAccess().lookupOrThrow(Registries.STRUCTURE).getKey(structure);
+		StructureAudit.begin(String.valueOf(key), piece);
+		try {
+			original.call(piece, level, structureManager, generator, random, chunkBB, chunkPos, reference);
+		} finally {
+			StructureAudit.end();
+		}
 	}
 
 	@ModifyReturnValue(method = "createTag", at = @At("RETURN"))

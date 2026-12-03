@@ -15,6 +15,9 @@ import net.fabricmc.fabric.api.biome.v1.BiomeSelectors;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerChunkEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.api.ModInitializer;
+import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
+import dev.cubism.debug.StructureAudit;
+import net.minecraft.commands.Commands;
 import net.minecraft.core.Registry;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -92,6 +95,15 @@ public class CubismMod implements ModInitializer {
 		ExtraItemSources.register();
 		GravityLock.register();
 		CubeNetworking.register();
+		if (StructureAudit.ENABLED) {
+			CommandRegistrationCallback.EVENT.register((dispatcher, context, selection) -> dispatcher.register(
+				Commands.literal("cubeaudit").requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+					.executes(command -> StructureAudit.print(command.getSource()))
+					.then(Commands.literal("reset").executes(command -> {
+						StructureAudit.reset();
+						return 1;
+					}))));
+		}
 		ServerChunkEvents.CHUNK_LOAD.register((level, chunk, generated) -> SeamLight.onChunkLoad(level, chunk));
 		ServerTickEvents.END_LEVEL_TICK.register(level -> {
 			SeamCrossing.tick(level);

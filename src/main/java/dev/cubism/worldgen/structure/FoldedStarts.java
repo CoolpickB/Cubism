@@ -1,6 +1,7 @@
 package dev.cubism.worldgen.structure;
 
 import dev.cubism.cube.SeamLayout;
+import dev.cubism.debug.StructureAudit;
 import dev.cubism.mixin.structure.PoolElementStructurePieceAccessor;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -149,6 +150,9 @@ public final class FoldedStarts {
 				foldedPiece = taggedCopyOf(piece, folded, fold, registries, templates);
 			} else {
 				return null;
+			}
+			if (StructureAudit.ENABLED) {
+				StructureAudit.copied(foldedPiece, piece, fold);
 			}
 			BoundingBox inside = intersection(folded, strip);
 			visible = visible == null ? inside : BoundingBox.encapsulating(visible, inside);

@@ -5,6 +5,7 @@ import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import dev.cubism.CubismMod;
 import dev.cubism.cube.SeamLayout;
+import dev.cubism.debug.StructureAudit;
 import dev.cubism.worldgen.structure.StructureMargins;
 import net.minecraft.core.Holder;
 import net.minecraft.core.BlockPos;
@@ -75,10 +76,10 @@ public abstract class StructureMixin {
 			return start;
 		}
 		if (StructureMargins.settle(layout, selected, start)) {
-			return start;
+			return cubism$audit(selected, start);
 		}
 		if (StructureMargins.of(selected) == StructureMargins.NONE) {
-			return StructureStart.INVALID_START;
+			return cubism$audit(selected, StructureStart.INVALID_START);
 		}
 		BoundingBox box = start.getBoundingBox();
 		for (int steps = 1; steps <= StructureMargins.MAX_INWARD; steps++) {
@@ -90,9 +91,16 @@ public abstract class StructureMixin {
 				selected, dimension, registryAccess, chunkGenerator, biomeSource, climateSampler, randomState, templates, seed, moved, references, heightAccessor, validBiome);
 			if (retry.isValid() && StructureMargins.settle(layout, selected, retry)) {
 				// The start stays in the chunk of its placement, which is where vanilla looks for it.
-				return new StructureStart(selected.value(), chunk, references, new PiecesContainer(retry.getPieces()));
+				return cubism$audit(selected, new StructureStart(selected.value(), chunk, references, new PiecesContainer(retry.getPieces())));
 			}
 		}
-		return StructureStart.INVALID_START;
+		return cubism$audit(selected, StructureStart.INVALID_START);
+	}
+
+	private static StructureStart cubism$audit(Holder<Structure> structure, StructureStart result) {
+		if (StructureAudit.ENABLED) {
+			StructureAudit.start(structure.unwrapKey().map(key -> key.identifier().toString()).orElse("?"), !result.isValid());
+		}
+		return result;
 	}
 }
