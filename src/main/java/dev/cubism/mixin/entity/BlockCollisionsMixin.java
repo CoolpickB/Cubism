@@ -24,7 +24,8 @@ import org.spongepowered.asm.mixin.injection.At;
 
 /**
  * Outside its wedge, a face region holds only cleared air, so an entity near the diagonal would lose its floor
- * before it crosses to the next face. Collision there reads the block from the face that owns the position.
+ * before it crosses to the next face. Collision there reads the block from the face that owns the position. So does
+ * collision in the space region, where an entity on high terrain near an edge moves.
  *
  * <p>The collision shape comes from the owner position and turns with the face motion, so a slab on the next face
  * is a side slab here, as the seam rendering shows it.
@@ -50,8 +51,20 @@ public abstract class BlockCollisionsMixin {
 		}
 		SeamLayout layout = this.layout;
 		this.ownerRotation = null;
-		if (layout == null || layout.insideWedge(pos.getX(), pos.getY(), pos.getZ())
-			|| !layout.ownerStorage(pos.getX(), pos.getY(), pos.getZ(), this.owner)) {
+		if (layout == null || layout.insideWedge(pos.getX(), pos.getY(), pos.getZ())) {
+			return original.call(chunk, pos);
+		}
+		int region;
+		if (layout.ownerStorage(pos.getX(), pos.getY(), pos.getZ(), this.owner)) {
+			region = layout.faceIndexAt(pos.getX());
+		} else if (layout.spaceOwnerStorage(pos.getX(), pos.getY(), pos.getZ(), this.owner)) {
+			// Blocks placed in space stay in the space chunks. Where there is none, the terrain of the face is solid.
+			BlockState placed = original.call(chunk, pos);
+			if (!placed.isAir()) {
+				return placed;
+			}
+			region = SeamLayout.SPACE;
+		} else {
 			return original.call(chunk, pos);
 		}
 		// The layout is set only for a Level. Its getChunkForCollisions waits on the server thread until a chunk that
@@ -62,7 +75,7 @@ public abstract class BlockCollisionsMixin {
 		if (ownerChunk == null) {
 			return original.call(chunk, pos);
 		}
-		this.ownerRotation = SeamInteraction.blockRotation(layout, layout.faceIndexAt(this.owner[0]), layout.faceIndexAt(pos.getX()));
+		this.ownerRotation = SeamInteraction.blockRotation(layout, layout.faceIndexAt(this.owner[0]), region);
 		return ownerChunk.getBlockState(new BlockPos(this.owner[0], this.owner[1], this.owner[2]));
 	}
 

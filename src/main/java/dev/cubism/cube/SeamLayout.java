@@ -692,6 +692,22 @@ public final class SeamLayout {
 	}
 
 	/**
+	 * Writes into {@code out} where a face stores the block that a position of the space region stands for: the
+	 * region of the face that owns its cube position. Near an edge, an entity moves into space well under the top of
+	 * the storage, while the face still stores the terrain around it. Returns false outside space, and where the
+	 * owner face has no room for the position, past its strip.
+	 */
+	public boolean spaceOwnerStorage(int sx, int sy, int sz, int[] out) {
+		if (!this.inSpace(sx, sz)) {
+			return false;
+		}
+		this.toCube(SPACE, sx, sy, sz, out);
+		int owner = this.ownerFace(out[0], out[1], out[2]);
+		this.toStorage(owner, out[0], out[1], out[2], out);
+		return this.inRegion(out[0], out[2]) && this.faceIndexAt(out[0]) == owner;
+	}
+
+	/**
 	 * The radius of the rounded edges and corners of this cube, which gravity and the camera also follow. The Nether
 	 * has the smallest rounding at every setting: its cave noise is flat on each face, and a rounded floor sinks under
 	 * storage Y 0. A rounded Nether needs storage below its floor, as the overworld has under its surface.
