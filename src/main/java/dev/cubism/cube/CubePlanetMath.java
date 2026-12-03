@@ -47,13 +47,28 @@ public final class CubePlanetMath {
 	}
 
 	/**
+	 * The depth under the surface that keeps vanilla heights in every layout: river beds, lakes and shallow seas lie
+	 * in it. A stretch there would make the rivers of a deep stone layer as deep as canyons. A thin stone layer keeps
+	 * half of itself, so the rest still holds the vanilla stone heights below.
+	 */
+	private static final float KEPT_DEPTH = 16.0F;
+
+	private static float keptDepth(int deepslateDepth) {
+		return Math.min(KEPT_DEPTH, deepslateDepth / 2.0F);
+	}
+
+	/**
 	 * The vanilla depth under the surface of a crust depth. Vanilla has 64 blocks of stone and 64 of deepslate down to
-	 * its bedrock floor. Each band stretches over its own depth here, so the defaults keep vanilla heights. Below the
+	 * its bedrock floor. Below the kept depth, each band stretches over its own depth here, so the defaults keep vanilla heights. Below the
 	 * crust the depth goes on one block per block.
 	 */
 	public static float vanillaDepth(float depth, int deepslateDepth, int coreDepth) {
+		float kept = keptDepth(deepslateDepth);
+		if (depth <= kept) {
+			return depth;
+		}
 		if (depth <= deepslateDepth) {
-			return depth * 64.0F / deepslateDepth;
+			return kept + (depth - kept) * (64.0F - kept) / (deepslateDepth - kept);
 		}
 		if (depth <= coreDepth) {
 			return 64.0F + (depth - deepslateDepth) * 64.0F / (coreDepth - deepslateDepth);
@@ -63,8 +78,12 @@ public final class CubePlanetMath {
 
 	/** The crust depth of a vanilla depth under the surface, the inverse of {@link #vanillaDepth}. */
 	public static float crustDepth(float vanillaDepth, int deepslateDepth, int coreDepth) {
+		float kept = keptDepth(deepslateDepth);
+		if (vanillaDepth <= kept) {
+			return vanillaDepth;
+		}
 		if (vanillaDepth <= 64.0F) {
-			return vanillaDepth * deepslateDepth / 64.0F;
+			return kept + (vanillaDepth - kept) * (deepslateDepth - kept) / (64.0F - kept);
 		}
 		if (vanillaDepth <= 128.0F) {
 			return deepslateDepth + (vanillaDepth - 64.0F) * (coreDepth - deepslateDepth) / 64.0F;
