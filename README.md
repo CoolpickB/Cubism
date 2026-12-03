@@ -67,3 +67,7 @@ cubism.deployDir=/path/to/instance/mods
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+## AI
+
+This mod was heavily assisted by AI code. I extensively test every new feature by hand, and always respond to issues and feedback myself. All of the assets, currently just a few textures, were and will in the future always be human-made.
