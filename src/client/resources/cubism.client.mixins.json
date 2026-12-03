@@ -38,6 +38,7 @@
 		"render.LevelRendererMixin",
 		"render.ItemPickupParticleMixin",
 		"render.ParticleEngineMixin",
+		"render.ParticleGroupAccessor",
 		"render.ParticleMixin",
 		"render.RenderSectionAccessor",
 		"render.RenderSectionMixin",
