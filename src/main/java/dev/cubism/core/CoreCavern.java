@@ -15,7 +15,7 @@ import net.minecraft.world.level.levelgen.feature.Feature;
 /**
  * The face of the inner bedrock cube. The caves of the terrain reach down to it (see {@code CubeCoreFloorFunction}),
  * and this feature only dresses the cube. Its face is made plain bedrock, so the vanilla bedrock noise does not roughen
- * it. Budding bedrock replaces bedrock on the edges and corners of the cube where a block touches air, and some of the
+ * it, and the inside under the shell is made air. Budding bedrock replaces bedrock on the edges and corners of the cube where a block touches air, and some of the
  * air next to it starts with heavy cores grown. Each cube position is written by the face that owns it, and the air
  * is read in the frame of that face, so air across a diagonal is not seen by the owner of an edge block.
  */
@@ -24,6 +24,8 @@ public record CoreCavern() implements Feature {
 
 	/** The vanilla bedrock band is 5 blocks thick from the bottom of the storage. The cube face is its top. */
 	public static final int BEDROCK_TOP = 3;
+	/** The bedrock of the core is a shell as thick as the vanilla bedrock band. Inside it is air, down to the center. */
+	private static final int SHELL = 5;
 	/** Budding bedrock grows only on the edges and corners of the cube, where it juts into the caves. */
 	private static final double BUDDING_EDGE = 1.0 / 60.0;
 	private static final double BUDDING_CORNER = 1.0 / 2.0;
@@ -49,6 +51,7 @@ public record CoreCavern() implements Feature {
 		long seed = level.getSeed();
 
 		BlockState bedrock = Blocks.BEDROCK.defaultBlockState();
+		BlockState air = Blocks.AIR.defaultBlockState();
 		BlockState budding = CoreBlocks.BUDDING_BEDROCK.defaultBlockState();
 		BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
 		boolean placed = false;
@@ -70,8 +73,8 @@ public record CoreCavern() implements Feature {
 					int ay = Math.abs(cy);
 					int az = Math.abs(cube[2]);
 					int a = Math.max(ax, Math.max(ay, az));
-					BlockState state = bedrock;
-					if (a - baseA <= 0) {
+					BlockState state = a <= baseA - SHELL ? air : bedrock;
+					if (a == baseA) {
 						int c = Math.min(ax, Math.min(ay, az));
 						int b = ax + ay + az - a - c;
 						double chance = a - c <= EDGE_REACH ? BUDDING_CORNER : a - b <= EDGE_REACH ? BUDDING_EDGE : 0.0;
