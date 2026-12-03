@@ -10,6 +10,7 @@
 		"VoxyPipelineMixin",
 		"VoxyPreviousMatrixMixin",
 		"VoxyReadyColumnsMixin",
+		"VoxyRenderDistanceTrackerAccessor",
 		"VoxyRenderSystemMixin",
 		"VoxySectionManagerMixin",
 		"VoxySectionRendererMixin",

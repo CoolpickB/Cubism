@@ -4,7 +4,11 @@ import dev.cubism.client.compat.sodium.SeamFaces;
 
 import dev.cubism.client.SeamClient;
 import dev.cubism.cube.SeamLayout;
+import dev.cubism.client.compat.voxy.mixin.VoxyRenderDistanceTrackerAccessor;
+import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
+import java.util.function.LongConsumer;
 import me.cortex.voxy.client.core.VoxyRenderSystem;
+import me.cortex.voxy.client.core.rendering.RenderDistanceTracker;
 import me.cortex.voxy.client.core.rendering.Viewport;
 import me.cortex.voxy.client.core.rendering.bounding.StreamedBoundStore;
 import me.cortex.voxy.common.voxelization.VoxelizedSection;
@@ -44,6 +48,10 @@ public final class VoxyFaces {
 	private static @Nullable VoxyRenderSystem storesOf;
 	private static int depthCopy, copyWidth, copyHeight, copyFormat;
 	private static final java.util.List<Deferred> DEFERRED = new java.util.ArrayList<>();
+	private static final RenderDistanceTracker[] RINGS = new RenderDistanceTracker[REGIONS];
+	/** How many rings hold each top level node of Voxy. */
+	private static final Long2IntOpenHashMap RING_NODES = new Long2IntOpenHashMap();
+	private static @Nullable RenderDistanceTracker ringsOf;
 	private static boolean drawingDeferred, copied, laterFace, waterHeld, waterPass, firstWater;
 
 	static {
@@ -369,16 +377,41 @@ public final class VoxyFaces {
 	}
 
 	/**
-	 * Voxy loads its levels of detail in a square about the camera, in storage. The cube draws all faces, which lie along
-	 * +X in storage, so the square stays on the middle of the row of faces.
+	 * The ring of top level nodes that Voxy loads for the current face. Voxy loads one ring about the camera, in storage,
+	 * but the faces lie along +X in storage, and from an edge the camera of the next face is a whole face region away.
+	 * A ring on the middle of the row reached every face only on small cubes. Each face gets its own ring about its own
+	 * camera, and the rings share the nodes of Voxy: a node loads with the first ring that holds it and unloads with
+	 * the last. Returns null outside a cube.
 	 */
-	public static double centerX(double cameraX) {
-		SeamLayout layout = SeamClient.layout;
-		return layout == null ? cameraX : layout.offsetX(FACES - 1) / 2.0;
-	}
-
-	public static double centerZ(double cameraZ) {
-		return SeamClient.layout == null ? cameraZ : 0.0;
+	public static @Nullable RenderDistanceTracker ring(RenderDistanceTracker main) {
+		if (!active()) {
+			return null;
+		}
+		VoxyRenderDistanceTrackerAccessor source = (VoxyRenderDistanceTrackerAccessor) main;
+		if (ringsOf != main) {
+			java.util.Arrays.fill(RINGS, null);
+			RING_NODES.clear();
+			ringsOf = main;
+		}
+		int face = SeamFaces.currentFace();
+		if (RINGS[face] == null) {
+			LongConsumer add = source.cubism$add(), remove = source.cubism$remove();
+			RINGS[face] = new RenderDistanceTracker(source.cubism$processRate(), source.cubism$minSec(), source.cubism$maxSec(), node -> {
+				if (RING_NODES.addTo(node, 1) == 0) {
+					add.accept(node);
+				}
+			}, node -> {
+				int held = RING_NODES.get(node);
+				if (held > 1) {
+					RING_NODES.put(node, held - 1);
+				} else if (held == 1) {
+					RING_NODES.remove(node);
+					remove.accept(node);
+				}
+			});
+		}
+		RINGS[face].setRenderDistance(source.cubism$renderDistance());
+		return RINGS[face];
 	}
 
 	/**
