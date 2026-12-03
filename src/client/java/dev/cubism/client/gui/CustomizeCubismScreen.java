@@ -217,6 +217,7 @@ public class CustomizeCubismScreen extends Screen {
 			this.minecraft, this.structureCandidates.stream().flatMap(set -> set.unwrapKey().stream()).toList(), this.requiredStructures,
 			CustomizeCubismScreen::structureName, null, this::clearRates
 		));
+		this.structureList.setIds(key -> Component.literal(key.identifier().toString()));
 		this.structureList.addFixed(BuiltinStructureSets.STRONGHOLDS);
 		this.biomeList.setMarkAction(this::highlight);
 		this.structureList.setMarkAction(this::pin);

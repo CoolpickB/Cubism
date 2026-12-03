@@ -14,8 +14,10 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import org.jspecify.annotations.Nullable;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -53,6 +55,7 @@ final class FilterList<T> extends ObjectSelectionList<FilterList<T>.Row> {
 	private @Nullable Set<T> edited;
 	private Predicate<T> editable = item -> true;
 	private Runnable onEdit = () -> {};
+	private @Nullable Function<T, Component> ids;
 
 	/**
 	 * The list adds and removes items of {@code required} as the player checks them, then calls {@code onChange}.
@@ -69,6 +72,11 @@ final class FilterList<T> extends ObjectSelectionList<FilterList<T>.Row> {
 		this.addEntry(new Heading(), minecraft.font.lineHeight + 8);
 		Collator collator = Collator.getInstance(Locale.getDefault());
 		items.stream().map(Row::new).sorted(Comparator.comparing(row -> row.name.getString(), collator)).forEach(this::addEntry);
+	}
+
+	/** Shows the id of an item on hover, so two mods with the same name can be told apart. */
+	void setIds(Function<T, Component> ids) {
+		this.ids = ids;
 	}
 
 	/** Adds an item that every world has at the bottom of the list. */
@@ -241,8 +249,18 @@ final class FilterList<T> extends ObjectSelectionList<FilterList<T>.Row> {
 				graphics.fill(right + 2, y - 2, right + 6, y + 2, HAS_MARK_COLOR);
 			}
 			// A name cut short to fit the column shows in full on hover.
-			if (hovered && !shown.equals(this.name.getString())) {
-				graphics.setTooltipForNextFrame(this.name, mouseX, mouseY);
+			if (hovered && this.item != null) {
+				List<Component> lines = new ArrayList<>();
+				if (!shown.equals(this.name.getString())) {
+					lines.add(this.name);
+				}
+				Function<T, Component> ids = FilterList.this.ids;
+				if (ids != null) {
+					lines.add(ids.apply(this.item).copy().withStyle(ChatFormatting.GRAY));
+				}
+				if (!lines.isEmpty()) {
+					graphics.setComponentTooltipForNextFrame(font, lines, mouseX, mouseY);
+				}
 			}
 		}
 
