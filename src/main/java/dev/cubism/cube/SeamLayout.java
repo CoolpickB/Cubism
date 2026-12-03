@@ -98,7 +98,7 @@ public final class SeamLayout {
 	}
 
 	public static SeamLayout of(CubeSettings settings) {
-		int[] depths = settings.generatedLayerDepths();
+		int[] depths = settings.layerDepths();
 		return new SeamLayout(settings.diameterChunks(), depths[0], depths[1]);
 	}
 

@@ -5,8 +5,14 @@ public final class CubePlanetMath {
 	/** About 1,000,000 blocks across. Storage of the six faces then reaches X 5.5M, inside the world limit and clear of {@code SeamLayout.SPACE_X}. */
 	public static final int MAX_DIAMETER_CHUNKS = 62500;
 	public static final int TOP_SURFACE_Y = 64;
-	/** The deepest crust that fits in the storage column, from the surface at 64 to the bottom at -128. */
+	/** The deepest crust that fits in the default storage column, from the surface at 64 to the bottom at -128. */
 	public static final int CRUST_THICKNESS = 191;
+	public static final int COLUMN_MIN_Y = -128;
+	/**
+	 * A core deeper than {@link #CRUST_THICKNESS} lowers the bottom of the column in steps of this many blocks. Each
+	 * step has its own dimension type, see {@code CubismMod#cubeOverworldType}.
+	 */
+	public static final int COLUMN_STEP = 64;
 	/** The deepest that the Customize screen sets the bedrock core. Every chunk generates its crust down to it. */
 	public static final int MAX_CRUST_DEPTH = 512;
 	/** The vanilla depths under sea level of the top of the deepslate and of the bedrock floor. */
@@ -26,6 +32,15 @@ public final class CubePlanetMath {
 	}
 
 	/** The radius of the bedrock core under a crust of {@code coreDepth} blocks. */
+	/**
+	 * The storage Y of the bottom of the column for a core depth. Terrain noise runs over the whole column in every
+	 * chunk, so the column reaches only as deep as the core needs.
+	 */
+	public static int columnMinY(int coreDepth) {
+		int extra = coreDepth - CRUST_THICKNESS;
+		return extra <= 0 ? COLUMN_MIN_Y : COLUMN_MIN_Y - COLUMN_STEP * Math.ceilDiv(extra, COLUMN_STEP);
+	}
+
 	public static int getInnerBedrockRadius(int diameterChunks, int coreDepth) {
 		int r = getRadiusBlocks(diameterChunks);
 		return Math.max(1, r - coreDepth);

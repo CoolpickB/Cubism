@@ -130,7 +130,7 @@ public final class CubeNetworking {
 			if (SeamLayout.of(server.overworld()) != null) {
 				CubeSettings settings = CubeSettings.of(server.overworld().getChunkSource().getGenerator());
 				ServerLevel nether = server.getLevel(Level.NETHER);
-				sender.sendPacket(new SeamPayload(settings.diameterChunks(), settings.edgeRounding(), settings.generatedLayerDepths()[0], settings.generatedLayerDepths()[1], nether != null && SeamLayout.of(nether) != null));
+				sender.sendPacket(new SeamPayload(settings.diameterChunks(), settings.edgeRounding(), settings.layerDepths()[0], settings.layerDepths()[1], nether != null && SeamLayout.of(nether) != null));
 				// The map is made in the background and goes out when it is ready.
 				PlanetMap.of(server.overworld()).thenAccept(data -> server.execute(() -> {
 					if (handler.getPlayer().connection == handler) {

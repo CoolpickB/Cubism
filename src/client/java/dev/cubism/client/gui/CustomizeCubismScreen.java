@@ -1,6 +1,7 @@
 package dev.cubism.client.gui;
 
 import com.mojang.logging.LogUtils;
+import dev.cubism.CubismMod;
 import dev.cubism.cube.CubePlanetMath;
 import dev.cubism.worldgen.CubeBiomeMap;
 import dev.cubism.worldgen.CubeClimate;
@@ -883,8 +884,12 @@ public class CustomizeCubismScreen extends Screen {
 			}
 			NoiseBasedChunkGenerator generator = new NoiseBasedChunkGenerator(noise.getBiomeSource(), noise.generatorSettings());
 			((CubeSettings.Holder) (Object) generator).cubism$setSettings(settings);
-			LevelStem overworld = dimensions.get(LevelStem.OVERWORLD).orElseThrow();
-			return new WorldDimensions(WorldDimensions.withOverworld(dimensions.dimensions(), overworld.type(), generator));
+			Holder<DimensionType> type = dimensions.get(LevelStem.OVERWORLD).orElseThrow().type();
+			// A core deeper than the default column needs the dimension type with a deeper column.
+			if (CubismMod.isCubeOverworld(type)) {
+				type = registryAccess.lookupOrThrow(Registries.DIMENSION_TYPE).getOrThrow(CubismMod.cubeOverworldType(settings.columnMinY()));
+			}
+			return new WorldDimensions(WorldDimensions.withOverworld(dimensions.dimensions(), type, generator));
 		});
 	}
 

@@ -160,13 +160,9 @@ public record CubeSettings(
 		return new int[] {Math.clamp(this.deepslateDepth, 1, core - 1), core};
 	}
 
-	/**
-	 * The depths that generation uses, as {deepslate, core}: {@link #layerDepths} with the core no deeper than the
-	 * storage column, {@link CubePlanetMath#CRUST_THICKNESS}.
-	 */
-	public int[] generatedLayerDepths() {
-		int core = Math.min(this.layerDepths()[1], CubePlanetMath.CRUST_THICKNESS);
-		return new int[] {Math.clamp(this.deepslateDepth, 1, core - 1), core};
+	/** The storage Y of the bottom of the overworld column, which reaches under the core of these layers. */
+	public int columnMinY() {
+		return CubePlanetMath.columnMinY(this.layerDepths()[1]);
 	}
 
 	/** True when the climate differs from the vanilla noise. */

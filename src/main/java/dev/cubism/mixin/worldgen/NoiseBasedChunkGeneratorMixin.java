@@ -1,6 +1,7 @@
 package dev.cubism.mixin.worldgen;
 
 import com.google.common.base.Suppliers;
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
@@ -25,6 +26,7 @@ import net.minecraft.world.level.levelgen.Aquifer;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.chunk.ChunkGenerator;
 import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
+import net.minecraft.world.level.levelgen.NoiseSettings;
 import net.minecraft.world.level.levelgen.NoiseGeneratorSettings;
 import net.minecraft.world.level.levelgen.RandomState;
 import net.minecraft.world.level.levelgen.SpawnTargetPoint;
@@ -76,6 +78,10 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 	@Unique
 	private volatile @Nullable SeamLayout cubism$layout;
 
+	/** The noise column of the overworld cube, lowered under a deep core, or null to compute it again. */
+	@Unique
+	private volatile @Nullable NoiseSettings cubism$column;
+
 	@Unique
 	private static final int SEA_BARRIER_RANGE = 24;
 
@@ -111,6 +117,28 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 	@Override
 	public void cubism$setSettings(@Nullable CubeSettings settings) {
 		this.cubism$settings = settings;
+		this.cubism$column = null;
+	}
+
+	/**
+	 * Under a core deeper than the default column, terrain noise starts as low as the column of the world, which the
+	 * dimension type of its layers sets. The cube keeps its noise settings, by which the mod finds the cube.
+	 */
+	@ModifyExpressionValue(
+		method = {"iterateNoiseColumn", "buildTerrain", "getGenDepth", "getMinY"},
+		at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/levelgen/NoiseGeneratorSettings;noiseSettings()Lnet/minecraft/world/level/levelgen/NoiseSettings;")
+	)
+	private NoiseSettings cubism$deepColumn(NoiseSettings original) {
+		NoiseSettings column = this.cubism$column;
+		if (column == null) {
+			CubeSettings settings = this.cubism$settings;
+			int minY = settings == null || !((NoiseBasedChunkGenerator) (Object) this).generatorSettings().is(CubismMod.SEAM_SETTINGS)
+				? original.minY()
+				: Math.min(original.minY(), settings.columnMinY());
+			column = minY == original.minY() ? original : NoiseSettings.create(minY, original.height() + original.minY() - minY);
+			this.cubism$column = column;
+		}
+		return column;
 	}
 
 	@Override

@@ -454,7 +454,7 @@ final class CubePreviewWidget extends AbstractWidget {
 
 	/**
 	 * The knob on the top corner of each ring, and the name and depth of each ring beside it. The core also says how wide
-	 * it is, since on a large cube the cut does not show it to size.
+	 * it is, since on a large cube the cut does not show it to size, and when it makes chunks slower to generate.
 	 */
 	private void extractRingLabels(GuiGraphicsExtractor graphics, Matrix3f view, int activeRing) {
 		Font font = Minecraft.getInstance().font;
@@ -474,6 +474,10 @@ final class CubePreviewWidget extends AbstractWidget {
 			int labelY = Math.min(y - 4, coreLabel - 10);
 			coreLabel = labelY;
 			graphics.text(font, label, x + KNOB + 4, labelY, ring == activeRing ? 0xFFFFFFFF : 0xC0FFFFFF, true);
+			// A core under the default column makes every chunk generate a deeper column.
+			if (ring == 1 && this.coreDepth > CubePlanetMath.CRUST_THICKNESS) {
+				graphics.text(font, Component.translatable("cubism.customize.layers.slower"), x + KNOB + 4, labelY + 10, 0x90FFFFFF, true);
+			}
 		}
 	}
 
