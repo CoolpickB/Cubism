@@ -9,7 +9,6 @@ import dev.cubism.worldgen.CubeClimate;
 import dev.cubism.worldgen.CubeSettings;
 import dev.cubism.worldgen.structure.CubeStructureMap;
 import dev.cubism.worldgen.structure.StructureVerifier;
-import dev.cubism.worldgen.structure.StrongholdPositions;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
@@ -45,6 +44,7 @@ import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
 import net.minecraft.world.level.levelgen.NoiseGeneratorSettings;
 import net.minecraft.world.level.levelgen.WorldDimensions;
 import net.minecraft.world.level.levelgen.WorldOptions;
+import net.minecraft.world.level.levelgen.structure.BuiltinStructureSets;
 import net.minecraft.world.level.levelgen.structure.StructureSet;
 import net.minecraft.world.level.levelgen.synth.NormalNoise;
 import org.joml.Vector3f;
@@ -217,6 +217,7 @@ public class CustomizeCubismScreen extends Screen {
 			this.minecraft, this.structureCandidates.stream().flatMap(set -> set.unwrapKey().stream()).toList(), this.requiredStructures,
 			CustomizeCubismScreen::structureName, null, this::clearRates
 		));
+		this.structureList.addFixed(BuiltinStructureSets.STRONGHOLDS);
 		this.biomeList.setMarkAction(this::highlight);
 		this.structureList.setMarkAction(this::pin);
 		this.preview = this.addRenderableWidget(new CubePreviewWidget());
@@ -663,8 +664,13 @@ public class CustomizeCubismScreen extends Screen {
 		CubeSettings settings = this.foundSettings;
 		long seed = this.foundSeed;
 		run(() -> {
-			Holder<StructureSet> set = this.structureCandidates.stream().filter(candidate -> candidate.is(key)).findFirst().orElseThrow();
-			List<Vector3f> points = CubeStructureMap.positions(this.sampler(settings, seed), settings, this.structureSets, this.biomeSource, set, this.verifier(settings, seed));
+			List<Vector3f> points;
+			if (key == BuiltinStructureSets.STRONGHOLDS) {
+				points = CubeStructureMap.strongholdPositions(settings, seed);
+			} else {
+				Holder<StructureSet> set = this.structureCandidates.stream().filter(candidate -> candidate.is(key)).findFirst().orElseThrow();
+				points = CubeStructureMap.positions(this.sampler(settings, seed), settings, this.structureSets, this.biomeSource, set, this.verifier(settings, seed));
+			}
 			this.minecraft.execute(() -> {
 				if (this.pinned == key && this.pinnedFound == found) {
 					this.pins = points;
@@ -695,11 +701,6 @@ public class CustomizeCubismScreen extends Screen {
 			protected void updateMessage() {
 				int diameter = this.diameter();
 				this.setMessage(Component.translatable("cubism.customize.size.slider", CubeSettingsScreen.sizeName(diameter), diameter * 16));
-				int strongholds = StrongholdPositions.count(diameter);
-				int small = StrongholdPositions.smallCount(diameter);
-				this.setTooltip(Tooltip.create(strongholds > small
-					? Component.translatable("cubism.customize.size.tooltip.large", strongholds, small)
-					: Component.translatable("cubism.customize.size.tooltip", strongholds)));
 			}
 
 			@Override
@@ -747,7 +748,7 @@ public class CustomizeCubismScreen extends Screen {
 			: Component.translatable("cubism.customize.biomes.count", this.biomeSource.possibleBiomes().stream().filter(found.biomes::contains).count(), biomes));
 		this.structureList.setTitle(found == null
 			? Component.translatable("cubism.customize.structures")
-			: Component.translatable("cubism.customize.structures.count", found.structures.size(), structures));
+			: Component.translatable("cubism.customize.structures.count", found.structures.size() + 1, structures + 1));
 	}
 
 	/** The climate row shows the climate of the settings, which a preset can change. */

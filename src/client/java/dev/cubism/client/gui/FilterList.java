@@ -29,6 +29,8 @@ import java.util.function.ToIntFunction;
  * with all of them. An item that the shown seed has is in white with a green mark, one that it lacks is in gray.
  *
  * <p>While the list edits another set, see {@link #edit}, the check boxes show and change that set instead.
+ *
+ * <p>A fixed item, see {@link #addFixed}, is in every world: it stays checked and present, and only its mark clicks.
  */
 final class FilterList<T> extends ObjectSelectionList<FilterList<T>.Row> {
 	private static final Identifier CHECKBOX = Identifier.withDefaultNamespace("widget/checkbox");
@@ -67,6 +69,11 @@ final class FilterList<T> extends ObjectSelectionList<FilterList<T>.Row> {
 		this.addEntry(new Heading(), minecraft.font.lineHeight + 8);
 		Collator collator = Collator.getInstance(Locale.getDefault());
 		items.stream().map(Row::new).sorted(Comparator.comparing(row -> row.name.getString(), collator)).forEach(this::addEntry);
+	}
+
+	/** Adds an item that every world has at the bottom of the list. */
+	void addFixed(T item) {
+		this.addEntry(new Row(item, true));
 	}
 
 	/** The heading names the list and counts the items of the seed. */
@@ -129,7 +136,7 @@ final class FilterList<T> extends ObjectSelectionList<FilterList<T>.Row> {
 
 	private final class Heading extends Row {
 		Heading() {
-			super(null);
+			super(null, false);
 		}
 
 		@Override
@@ -157,15 +164,24 @@ final class FilterList<T> extends ObjectSelectionList<FilterList<T>.Row> {
 	class Row extends ObjectSelectionList.Entry<Row> {
 		private final @Nullable T item;
 		private final Component name;
+		private final boolean fixed;
 		/** The left edge of the mark of the last frame, or -1 when the row shows none. */
 		private int markX = -1;
 
 		Row(@Nullable T item) {
+			this(item, false);
+		}
+
+		Row(@Nullable T item, boolean fixed) {
 			this.item = item;
+			this.fixed = fixed;
 			this.name = item == null ? Component.empty() : FilterList.this.names.apply(item);
 		}
 
 		private void toggle() {
+			if (this.fixed) {
+				return;
+			}
 			if (FilterList.this.edited != null) {
 				if (FilterList.this.editable.test(this.item)) {
 					if (!FilterList.this.edited.remove(this.item)) {
@@ -188,7 +204,7 @@ final class FilterList<T> extends ObjectSelectionList<FilterList<T>.Row> {
 			int x = this.getContentX();
 			int y = this.getContentYMiddle();
 			graphics.blitSprite(
-				RenderPipelines.GUI_TEXTURED, FilterList.this.checked().contains(this.item) ? CHECKBOX_SELECTED : CHECKBOX, x, y - box / 2, box, box
+				RenderPipelines.GUI_TEXTURED, this.fixed || FilterList.this.checked().contains(this.item) ? CHECKBOX_SELECTED : CHECKBOX, x, y - box / 2, box, box
 			);
 			x += box + 4;
 			ToIntFunction<T> swatches = FilterList.this.swatches;
@@ -198,12 +214,12 @@ final class FilterList<T> extends ObjectSelectionList<FilterList<T>.Row> {
 				x += 12;
 			}
 			Set<T> present = FilterList.this.present;
-			boolean has = present != null && present.contains(this.item);
+			boolean has = present != null && (this.fixed || present.contains(this.item));
 			int right = this.getContentRight() - 10;
 			String rate = null;
 			double share = -1.0;
 			ToDoubleFunction<T> rates = FilterList.this.rates;
-			if (rates != null && FilterList.this.edited == null && FilterList.this.required.contains(this.item)) {
+			if (rates != null && !this.fixed && FilterList.this.edited == null && FilterList.this.required.contains(this.item)) {
 				share = rates.applyAsDouble(this.item);
 				if (share >= 0.0) {
 					rate = share == 0.0 ? "0%" : share < 0.01 ? String.format(Locale.ROOT, "%.1f%%", share * 100.0) : String.format(Locale.ROOT, "%.0f%%", share * 100.0);

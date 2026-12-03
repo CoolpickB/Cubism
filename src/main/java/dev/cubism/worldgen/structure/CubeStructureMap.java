@@ -28,7 +28,8 @@ import java.util.Set;
  * Which structures a seed is likely to have, without generating terrain, for the Customize screen. A structure counts
  * when a chunk of a face is a placement chunk of its set, as the generator works it out, and the surface biome there
  * is one that the structure allows. Terrain rules, such as the depth of water for a monument, are not checked, so a
- * structure here can still fail to generate. Strongholds are not here: every world has them.
+ * structure here can still fail to generate. Strongholds are not candidates: every world has them, at
+ * {@link #strongholdPositions}.
  */
 public final class CubeStructureMap {
 	private CubeStructureMap() {
@@ -131,6 +132,19 @@ public final class CubeStructureMap {
 			points.add(new Vector3f(point[0], point[1] - layout.centerY, point[2]).div(layout.radius));
 			return false;
 		});
+		return points;
+	}
+
+	/** The places of the strongholds, as {@link #positions} gives them. */
+	public static List<Vector3f> strongholdPositions(CubeSettings cube, long seed) {
+		SeamLayout layout = SeamLayout.of(cube);
+		List<Vector3f> points = new ArrayList<>();
+		int[] point = new int[3];
+		for (ChunkPos chunk : StrongholdPositions.positions(layout, seed)) {
+			int x = chunk.getMiddleBlockX();
+			layout.toCube(layout.faceIndexAt(x), x, layout.centerY + layout.radius, chunk.getMiddleBlockZ(), point);
+			points.add(new Vector3f(point[0], point[1] - layout.centerY, point[2]).div(layout.radius));
+		}
 		return points;
 	}
 
