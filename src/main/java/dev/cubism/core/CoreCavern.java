@@ -29,6 +29,13 @@ public record CoreCavern() implements Feature {
 	/** Budding bedrock grows only on the edges and corners of the cube, where it juts into the caves. */
 	private static final double BUDDING_EDGE = 1.0 / 60.0;
 	private static final double BUDDING_CORNER = 1.0 / 2.0;
+	/**
+	 * A large core has long stretches of edge in open caves, and at the edge rate of a small core they showed few or no
+	 * heavy cores. The edge rate grows with the square root of the size of the core, from the core of a Tiny cube with
+	 * default layers, up to this many times.
+	 */
+	private static final double BUDDING_EDGE_MAX_SCALE = 4.0;
+	private static final int BUDDING_EDGE_BASE_RADIUS = 64;
 	private static final double PREGROWN_CHANCE = 1.0 / 3.0;
 	private static final int EDGE_REACH = 1;
 
@@ -49,6 +56,7 @@ public record CoreCavern() implements Feature {
 		int baseA = layout.innerBedrockRadius + BEDROCK_TOP;
 		int y0 = layout.centerY + baseA - 1;
 		long seed = level.getSeed();
+		double buddingEdge = BUDDING_EDGE * Math.clamp(Math.sqrt((double) layout.innerBedrockRadius / BUDDING_EDGE_BASE_RADIUS), 1.0, BUDDING_EDGE_MAX_SCALE);
 
 		BlockState bedrock = Blocks.BEDROCK.defaultBlockState();
 		BlockState air = Blocks.AIR.defaultBlockState();
@@ -77,7 +85,7 @@ public record CoreCavern() implements Feature {
 					if (a == baseA) {
 						int c = Math.min(ax, Math.min(ay, az));
 						int b = ax + ay + az - a - c;
-						double chance = a - c <= EDGE_REACH ? BUDDING_CORNER : a - b <= EDGE_REACH ? BUDDING_EDGE : 0.0;
+						double chance = a - c <= EDGE_REACH ? BUDDING_CORNER : a - b <= EDGE_REACH ? buddingEdge : 0.0;
 						if (chance > 0.0 && touchesAir(layout, level, pos, sx, sy, sz) && unit(seed + 31L, cube[0], cy, cube[2]) < chance) {
 							state = budding;
 							buddingPositions.add(new int[] {sx, sy, sz});

@@ -39,11 +39,14 @@ public final class CubeBiomeMap {
 	public final Holder<Biome>[][] surface;
 	/** Every biome on the surface or in the cave layers. */
 	public final Set<Holder<Biome>> present;
+	/** The biomes of {@link #present} on each face, by face index. A face that a search did not sample is empty. */
+	public final List<Set<Holder<Biome>>> presentOnFace;
 
-	private CubeBiomeMap(int cells, Holder<Biome>[][] surface, Set<Holder<Biome>> present) {
+	private CubeBiomeMap(int cells, Holder<Biome>[][] surface, Set<Holder<Biome>> present, List<Set<Holder<Biome>>> presentOnFace) {
 		this.cells = cells;
 		this.surface = surface;
 		this.present = present;
+		this.presentOnFace = presentOnFace;
 	}
 
 	/** The two axes of a face as the map lays it out. */
@@ -110,6 +113,7 @@ public final class CubeBiomeMap {
 			CubePlanetMath.setEdgeRounding(this.edgeRounding);
 			Holder<Biome>[][] surface = new Holder[SeamLayout.FACES.length][cells * cells];
 			Set<Holder<Biome>> present = new HashSet<>();
+			List<Set<Holder<Biome>>> presentOnFace = new ArrayList<>();
 			Set<Holder<Biome>> missing = wanted == null ? null : new HashSet<>(wanted);
 			double step = 2.0 * this.radius / cells;
 			for (int face = 0; face < SeamLayout.FACES.length; face++) {
@@ -118,25 +122,31 @@ public final class CubeBiomeMap {
 				}
 				Vec3i n = SeamLayout.FACES[face].getUnitVec3i();
 				Vec3i[] axes = axes(face);
+				Set<Holder<Biome>> onFace = new HashSet<>();
+				presentOnFace.add(onFace);
 				for (int s = 0; s < cells; s++) {
 					double u = -this.radius + (s + 0.5) * step;
 					for (int t = 0; t < cells; t++) {
 						double v = -this.radius + (t + 0.5) * step;
 						Holder<Biome> biome = this.surfaceBiome(point(axes, n, u, v, this.radius));
 						surface[face][s * cells + t] = biome;
-						present.add(biome);
+						onFace.add(biome);
 						if (s % CAVE_STEP == 0 && t % CAVE_STEP == 0) {
 							for (int vanillaY : CAVE_LAYERS_VANILLA_Y) {
-								present.add(this.caveBiome(point(axes, n, u, v, this.radius - this.crustDepth(vanillaY))));
+								onFace.add(this.caveBiome(point(axes, n, u, v, this.radius - this.crustDepth(vanillaY))));
 							}
 						}
 					}
 				}
+				present.addAll(onFace);
 				if (missing != null && missing.removeIf(present::contains) && missing.isEmpty()) {
 					break;
 				}
 			}
-			return new CubeBiomeMap(cells, surface, present);
+			while (presentOnFace.size() < SeamLayout.FACES.length) {
+				presentOnFace.add(Set.of());
+			}
+			return new CubeBiomeMap(cells, surface, present, presentOnFace);
 		}
 
 		private float crustDepth(int vanillaY) {
