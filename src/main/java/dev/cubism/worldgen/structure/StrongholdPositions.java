@@ -53,7 +53,10 @@ public final class StrongholdPositions {
 			faces.add(face);
 		}
 		Collections.shuffle(faces, random);
-		int spread = Math.max(0, Math.min(layout.radius / 3, layout.radius - LEAST_DEPTH - REACH));
+		// A start this far out keeps all of its reach in the wedge down to REACH + LEAST_DEPTH under the surface. A deeper one
+		// is lifted by StructureMargins#settle. Small cubes keep the middle third, which leaves room for the lift.
+		int r = layout.radius;
+		int spread = Math.max(0, Math.max(Math.min(r / 3, r - LEAST_DEPTH - REACH), r - LEAST_DEPTH - 2 * REACH));
 		List<ChunkPos> positions = new ArrayList<>();
 		int count = count(layout.radius / 8);
 		int faceCount = faces.size();
