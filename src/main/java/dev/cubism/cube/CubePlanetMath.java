@@ -5,7 +5,13 @@ public final class CubePlanetMath {
 	/** About 1,000,000 blocks across. Storage of the six faces then reaches X 5.5M, inside the world limit and clear of {@code SeamLayout.SPACE_X}. */
 	public static final int MAX_DIAMETER_CHUNKS = 62500;
 	public static final int TOP_SURFACE_Y = 64;
+	/** The deepest crust that fits in the storage column, from the surface at 64 to the bottom at -128. */
 	public static final int CRUST_THICKNESS = 191;
+	/** The deepest that the Customize screen sets the bedrock core. Every chunk generates its crust down to it. */
+	public static final int MAX_CRUST_DEPTH = 512;
+	/** The vanilla depths under sea level of the top of the deepslate and of the bedrock floor. */
+	public static final int DEFAULT_DEEPSLATE_DEPTH = 64;
+	public static final int DEFAULT_CORE_DEPTH = 128;
 	/** The storage Y above the top block of the cube dimension (min_y -128, height 384). Space starts above it. */
 	public static final int BUILD_TOP_Y = 256;
 
@@ -19,9 +25,36 @@ public final class CubePlanetMath {
 		return TOP_SURFACE_Y - getRadiusBlocks(diameterChunks);
 	}
 
-	public static int getInnerBedrockRadius(int diameterChunks) {
+	/** The radius of the bedrock core under a crust of {@code coreDepth} blocks. */
+	public static int getInnerBedrockRadius(int diameterChunks, int coreDepth) {
 		int r = getRadiusBlocks(diameterChunks);
-		return Math.max(1, r - CRUST_THICKNESS);
+		return Math.max(1, r - coreDepth);
+	}
+
+	/**
+	 * The vanilla depth under the surface of a crust depth. Vanilla has 64 blocks of stone and 64 of deepslate down to
+	 * its bedrock floor. Each band stretches over its own depth here, so the defaults keep vanilla heights. Below the
+	 * crust the depth goes on one block per block.
+	 */
+	public static float vanillaDepth(float depth, int deepslateDepth, int coreDepth) {
+		if (depth <= deepslateDepth) {
+			return depth * 64.0F / deepslateDepth;
+		}
+		if (depth <= coreDepth) {
+			return 64.0F + (depth - deepslateDepth) * 64.0F / (coreDepth - deepslateDepth);
+		}
+		return 128.0F + depth - coreDepth;
+	}
+
+	/** The crust depth of a vanilla depth under the surface, the inverse of {@link #vanillaDepth}. */
+	public static float crustDepth(float vanillaDepth, int deepslateDepth, int coreDepth) {
+		if (vanillaDepth <= 64.0F) {
+			return vanillaDepth * deepslateDepth / 64.0F;
+		}
+		if (vanillaDepth <= 128.0F) {
+			return deepslateDepth + (vanillaDepth - 64.0F) * (coreDepth - deepslateDepth) / 64.0F;
+		}
+		return coreDepth + vanillaDepth - 128.0F;
 	}
 
 	/** Height of the open sky above the surface of each face. */

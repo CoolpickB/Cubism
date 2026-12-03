@@ -3,6 +3,7 @@ package dev.cubism.client.gui;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import dev.cubism.worldgen.CubeBiomeMap;
+import dev.cubism.cube.CubePlanetMath;
 import dev.cubism.cube.SeamLayout;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -14,7 +15,13 @@ import net.minecraft.client.gui.render.TextureSetup;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.state.gui.GuiElementRenderState;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.client.sounds.SoundManager;
+import net.minecraft.resources.Identifier;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundEvents;
+import com.mojang.blaze3d.platform.cursor.CursorTypes;
+import net.minecraft.core.Direction;
 import net.minecraft.core.Holder;
 import net.minecraft.core.Vec3i;
 import net.minecraft.network.chat.Component;
@@ -30,7 +37,9 @@ import org.joml.Vector3f;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.function.Function;
 
 /**
  * The surface biomes of the cube, seen from outside in perspective. The cube turns slowly about an axis that it leans
@@ -38,6 +47,10 @@ import java.util.List;
  * off the cube rolls it. A thrown cube goes on turning and slows down. After a pause the cube turns again about the same axis
  * as at the start, from the orientation that it was left in. The biome under the mouse shows as a tooltip, and a
  * highlighted biome keeps its color while the others dim.
+ *
+ * <p>The layer view turns the cube to look at one corner and cuts the octant of that corner out, down to the center. The
+ * cut shows the stone, the deepslate and the bedrock core, and a drag of the hexagon at the top of a layer sets its depth.
+ * The octant is mined out like a block when the view opens, and put back when it closes.
  */
 final class CubePreviewWidget extends AbstractWidget {
 	private static final float TURN_PER_MS = 0.0003F;
@@ -68,12 +81,21 @@ final class CubePreviewWidget extends AbstractWidget {
 	/** The height above the center of the cube, in cube radii, of the label of a direction. */
 	private static final float LABEL_HEIGHT = 1.3F;
 	private static final int DIMMED_LABEL = 0x90FFFFFF;
-	private static final Component[] DIRECTION_LABELS = {
-		Component.translatable("cubism.customize.preview.up"),
-		Component.translatable("cubism.customize.preview.west"),
-		Component.translatable("cubism.customize.preview.north")
-	};
-	private static final Vector3f[] DIRECTION_AXES = {new Vector3f(0.0F, 1.0F, 0.0F), new Vector3f(-1.0F, 0.0F, 0.0F), new Vector3f(0.0F, 0.0F, -1.0F)};
+	private static final int SELECTED_LABEL = 0xFFFFD83A;
+	private static final Direction[] LABEL_FACES = {Direction.UP, Direction.DOWN, Direction.WEST, Direction.EAST, Direction.NORTH, Direction.SOUTH};
+	private static final Component[] DIRECTION_LABELS = new Component[LABEL_FACES.length];
+	private static final Vector3f[] DIRECTION_AXES = new Vector3f[LABEL_FACES.length];
+	static {
+		for (int i = 0; i < LABEL_FACES.length; i++) {
+			DIRECTION_LABELS[i] = Component.translatable("cubism.customize.preview." + LABEL_FACES[i].getSerializedName());
+			DIRECTION_AXES[i] = vector(LABEL_FACES[i].getUnitVec3i());
+		}
+	}
+	/** Where the selected face turns to: toward the viewer, and a little up so that its top edge shows. */
+	private static final Vector3f FOCUS = new Vector3f(0.0F, 0.45F, 1.0F).normalize();
+	private static final float FOCUS_MS = 180.0F;
+	/** A click that moves the mouse less than this is a click, not a drag. */
+	private static final double CLICK_SLOP = 3.0;
 	private static final Vector3f LIGHT = new Vector3f(-0.4F, 0.7F, 0.6F).normalize();
 	/**
 	 * The lean of the cube on its turn axis. The view looks down by less than this, so the bottom face also comes into
@@ -82,7 +104,75 @@ final class CubePreviewWidget extends AbstractWidget {
 	private static final float LEAN = Mth.PI / 6.0F;
 	/** The distance of the eye from the center, in cube radii. Less is a stronger perspective. */
 	private static final float EYE_DISTANCE = 5.0F;
+	private static final int CRACK_TEXELS = 16;
+	private static final float SEAM_GROW_PIXELS = 0.5F;
 	private static final float CUBE_CORNER = Mth.sqrt(3.0F);
+	/** The layer view looks at the corner (+X, +Y, +Z) along the diagonal, with up on the cube still up on the screen. */
+	private static final Matrix3f CUT_VIEW = new Matrix3f()
+		.setRow(0, new Vector3f(1.0F, 0.0F, -1.0F).normalize())
+		.setRow(1, new Vector3f(-1.0F, 2.0F, -1.0F).normalize())
+		.setRow(2, new Vector3f(1.0F, 1.0F, 1.0F).normalize());
+	private static final Quaternionf CUT_POSE = new Quaternionf().setFromNormalized(CUT_VIEW);
+	/** How long the cube takes to turn to the corner of the layer view and back. */
+	private static final float CUT_TURN_MS = 500.0F;
+	/** The mining starts when the cube has turned this far to the corner. */
+	private static final float MINE_FROM_TURN = 0.3F;
+	/**
+	 * On a cube deeper than the deepest crust, the crust takes this share of the radius in the cut and the core the rest.
+	 * True to size, the crust of a large cube is too thin to see.
+	 */
+	private static final float CRUST_SHARE = 0.75F;
+	private static final int STONE = 0xFF7D7D7D;
+	private static final int DEEPSLATE = 0xFF4A4A52;
+	private static final int BEDROCK = 0xFF262626;
+	private static final int LAVA = 0xFFD9661A;
+	/** The lava sea of the core, in blocks: its height over the core and how far it stays from the edges of the core. */
+	private static final int LAVA_HEIGHT = 8;
+	private static final int LAVA_EDGE_MARGIN = 40;
+	/**
+	 * The main ores of the overworld with their vanilla height ranges, which the layer view shows as cells. The world
+	 * places them by the same rule: a range above the bottom counts from the core, an absolute one goes with the layers.
+	 */
+	private static final Ore COAL = new Ore(0xFF2B2B2B, false, 0, 192, 0.45F);
+	private static final Ore COPPER = new Ore(0xFFE0734D, false, -16, 112, 0.45F);
+	private static final Ore IRON = new Ore(0xFFD8AF93, false, -24, 56, 0.45F);
+	private static final Ore LAPIS = new Ore(0xFF3459C9, false, -32, 32, 0.45F);
+	private static final Ore GOLD = new Ore(0xFFFCEE4B, false, -64, 32, 0.45F);
+	private static final Ore REDSTONE = new Ore(0xFFE01515, true, -32, 32, 0.45F);
+	private static final Ore DIAMOND = new Ore(0xFF4AEDD9, true, -80, 80, 0.45F);
+	/**
+	 * The ores of the strip on each cut face, by the axis of the face: one that the world places deep, from the core
+	 * up, and one that it places high, from the surface down. Lapis lies between redstone and coal. The floor of the cut
+	 * has diamonds.
+	 */
+	private static final Ore[][] ORE_STRIPS = {{GOLD, IRON}, {DIAMOND, COPPER}, {REDSTONE, LAPIS, COAL}};
+
+	/** The vanilla Y of the surface, where the crust starts. */
+	private static final int SURFACE_VANILLA_Y = 64;
+	/** The cells of an ore strip on each side of the diagonal of its cut face. */
+	private static final int ORE_STRIP_CELLS = 6;
+	/** The least height of a thin band in the cut, in cube radii, so that it stays in sight. */
+	private static final float MIN_BAND = 0.015F;
+	/** The surface strip at the top of the cut, in cube radii. */
+	private static final float SURFACE_STRIP = 0.03F;
+	/** How long the octant takes to mine, after the cube has turned to the corner. */
+	private static final float MINE_MS = 700.0F;
+	private static final int CRACK_STAGES = 10;
+	private static final Identifier[] CRACKS = new Identifier[CRACK_STAGES];
+	static {
+		for (int i = 0; i < CRACK_STAGES; i++) {
+			CRACKS[i] = Identifier.withDefaultNamespace("textures/block/destroy_stage_" + i + ".png");
+		}
+	}
+	/** A ring moves in steps of up to this many blocks. Shift moves it by single blocks. */
+	private static final int RING_SNAP = 8;
+	private static final int KNOB = 2;
+	private static final int RING = 0xFFB0B0B0;
+	private static final int RING_ACTIVE = 0xFFFFFFFF;
+	/** A press this close to a ring, in pixels, grabs it. */
+	private static final float RING_GRAB = 6.0F;
+	/** The three cut faces, as the face axis and the two axes along it. Each faces into the cut. */
+	private static final int[][] CUT_FACES = {{0, 1, 2}, {1, 2, 0}, {2, 0, 1}};
 
 	private @Nullable CubeBiomeMap map;
 	private Component placeholder = Component.empty();
@@ -93,6 +183,14 @@ final class CubePreviewWidget extends AbstractWidget {
 	private boolean dragging;
 	private List<Vector3f> pins = List.of();
 	private boolean showDirections = true;
+	/** The screen box of each direction label in the last frame, as {x0, y0, x1, y1}, or null when it was not drawn. */
+	private final int[][] labelBoxes = new int[LABEL_FACES.length][];
+	private @Nullable Direction selectedFace;
+	private @Nullable FaceListener faceListener;
+	private Function<Direction, int[]> faceMarks = face -> new int[0];
+	private boolean labelPressed;
+	private double pressX;
+	private double pressY;
 	private final List<AbstractWidget> overlays = new ArrayList<>();
 	/** Whether the drag in progress started off the cube, and rolls the cube instead of tilting it. */
 	private boolean rolling;
@@ -102,6 +200,22 @@ final class CubePreviewWidget extends AbstractWidget {
 	private @Nullable Holder<Biome> highlighted;
 	/** Whether the highlighted biome is on the surface of the map, or null when not known yet. */
 	private @Nullable Boolean highlightOnSurface;
+	private boolean cutaway;
+	/** How far the cube has turned to the layer view: 0 not at all, 1 there. */
+	private float cutBlend;
+	/** How far the octant is mined, from 0 to 1. At 1 it is gone. */
+	private float mined;
+	private int radiusBlocks = 1;
+	private int deepslateDepth = 1;
+	private int coreDepth = 2;
+	private @Nullable LayerListener layerListener;
+	/** The ring that a drag moves: 0 the deepslate, 1 the core, or -1 none. */
+	private int draggedRing = -1;
+
+	/** Takes the depths in blocks of the deepslate and of the core when a drag of a ring ends. */
+	interface LayerListener {
+		void layersChanged(int deepslateDepth, int coreDepth);
+	}
 
 	CubePreviewWidget() {
 		super(0, 0, 0, 0, Component.translatable("cubism.customize.preview"));
@@ -127,6 +241,25 @@ final class CubePreviewWidget extends AbstractWidget {
 		this.pins = pins;
 	}
 
+	/** Called with the face of a clicked label, or with null for a click beside the cube. */
+	interface FaceListener {
+		void faceClicked(@Nullable Direction face);
+	}
+
+	void setFaceListener(FaceListener listener) {
+		this.faceListener = listener;
+	}
+
+	/** The face that the cube turns to and whose label is marked, or null. */
+	void setSelectedFace(@Nullable Direction face) {
+		this.selectedFace = face;
+	}
+
+	/** The colors of the small marks under the label of a face: one for each biome that the face is limited to. */
+	void setFaceMarks(Function<Direction, int[]> marks) {
+		this.faceMarks = marks;
+	}
+
 	void setShowDirections(boolean showDirections) {
 		this.showDirections = showDirections;
 	}
@@ -139,6 +272,35 @@ final class CubePreviewWidget extends AbstractWidget {
 	@Override
 	public boolean isMouseOver(double x, double y) {
 		return super.isMouseOver(x, y) && this.overlays.stream().noneMatch(overlay -> overlay.isMouseOver(x, y));
+	}
+
+	/** Turns the cube to the layer view, or back to its own turn. */
+	void setCutaway(boolean cutaway) {
+		this.cutaway = cutaway;
+		this.draggedRing = -1;
+		if (!cutaway) {
+			if (this.mined >= 1.0F) {
+				playSound(SoundEvents.STONE_PLACE, 0.8F);
+			}
+			this.mined = 0.0F;
+		}
+	}
+
+	private static void playSound(SoundEvent sound, float pitch) {
+		Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(sound, pitch, 0.5F));
+	}
+
+	/** The radius of the cube and the depths of its layers, in blocks, that the layer view shows. */
+	void setLayers(int radiusBlocks, int deepslateDepth, int coreDepth) {
+		if (this.draggedRing < 0) {
+			this.radiusBlocks = Math.max(1, radiusBlocks);
+			this.deepslateDepth = deepslateDepth;
+			this.coreDepth = coreDepth;
+		}
+	}
+
+	void setLayerListener(LayerListener listener) {
+		this.layerListener = listener;
 	}
 
 	/** Holds the cube still, as a drag does, before it turns again. */
@@ -171,12 +333,14 @@ final class CubePreviewWidget extends AbstractWidget {
 			graphics.centeredText(Minecraft.getInstance().font, this.placeholder, this.getX() + this.width / 2, this.getY() + this.height / 2 - 4, -1);
 			return;
 		}
-		Matrix3f view = new Matrix3f().set(this.orientation);
+		boolean cut = this.mined >= 1.0F && this.cutBlend >= 1.0F;
+		Matrix3f view = new Matrix3f().set(this.cutBlend <= 0.0F ? this.orientation : new Quaternionf(this.orientation).slerp(CUT_POSE, smooth(this.cutBlend)));
 		int side = map.cells;
 		Holder<Biome> highlighted = this.highlightsSurface(map) ? this.highlighted : null;
-		// At most three faces show, each with at most one run per cell.
-		float[] quads = new float[3 * side * side * 8];
-		int[] colors = new int[3 * side * side];
+		// At most three faces show, each with at most one run per cell, and the cut has a few more.
+		int capacity = 3 * side * side + 3 * side + 64 + 3 * (2 * ORE_STRIP_CELLS + 1) * side;
+		float[] quads = new float[capacity * 8];
+		int[] colors = new int[capacity];
 		int count = 0;
 		Holder<Biome> hovered = null;
 		for (int face = 0; face < SeamLayout.FACES.length; face++) {
@@ -187,23 +351,40 @@ final class CubePreviewWidget extends AbstractWidget {
 				continue;
 			}
 			float[] grid = this.projectGrid(view, face, side);
+			float grow = SEAM_GROW_PIXELS / (float) Minecraft.getInstance().getWindow().getGuiScale();
 			float shade = 0.65F + 0.35F * Math.max(0.0F, normal.dot(LIGHT));
 			for (int s = 0; s < side; s++) {
 				int start = 0;
 				for (int t = 1; t <= side; t++) {
-					if (t == side || cells[s * side + t] != cells[s * side + start]) {
-						addQuad(quads, count, grid, side, s, start, t);
-						Holder<Biome> biome = cells[s * side + start];
-						colors[count++] = ARGB.scaleRGB(BiomeColors.color(biome), highlighted == null || biome == highlighted ? shade : shade * DIMMED);
+					if (t == side || cut && inCut(face, side, s, t) != inCut(face, side, s, start)
+						|| cells[s * side + t] != cells[s * side + start]) {
+						if (!cut || !inCut(face, side, s, start)) {
+							addQuad(quads, count, grid, side, s, start, t);
+							grow(quads, count, grow);
+							Holder<Biome> biome = cells[s * side + start];
+							colors[count++] = ARGB.scaleRGB(BiomeColors.color(biome), highlighted == null || biome == highlighted ? shade : shade * DIMMED);
+						}
 						start = t;
 					}
 				}
 			}
-			if (this.isHovered()) {
-				Holder<Biome> under = this.cellAt(view, normal, face, cells, side, mouseX, mouseY);
+			if (this.isHovered() && this.draggedRing < 0) {
+				Holder<Biome> under = this.cellAt(view, normal, face, cells, side, mouseX, mouseY, cut);
 				if (under != null) {
 					hovered = under;
 				}
+			}
+		}
+		int hoveredRing = -1;
+		if (cut) {
+			count = this.addCutFaces(quads, colors, count, view, map, highlighted);
+			hoveredRing = this.draggedRing >= 0 ? this.draggedRing : this.isHovered() ? this.ringAt(view, mouseX, mouseY) : -1;
+			for (int ring = 0; ring < 2; ring++) {
+				count = this.addRing(quads, colors, count, view, this.ringRadius(ring == 0 ? this.deepslateDepth : this.coreDepth), ring == hoveredRing);
+			}
+			if (hoveredRing >= 0) {
+				hovered = null;
+				graphics.requestCursor(CursorTypes.RESIZE_ALL);
 			}
 		}
 		ScreenRectangle area = new ScreenRectangle(this.getX(), this.getY(), this.width, this.height);
@@ -211,9 +392,16 @@ final class CubePreviewWidget extends AbstractWidget {
 		graphics.guiRenderState.addGuiElement(new QuadsRenderState(
 			new Matrix3x2f(graphics.pose()), quads, colors, count, scissor, scissor != null ? scissor.intersection(area) : area
 		));
+		if (this.mined > 0.0F && this.mined < 1.0F) {
+			this.extractCracks(graphics, view, scissor != null ? scissor.intersection(area) : area);
+		}
+		if (cut) {
+			this.extractRingLabels(graphics, view, hoveredRing);
+		}
 		this.extractPins(graphics, view);
-		if (this.showDirections) {
-			this.extractDirectionMarkers(graphics, view);
+		// The layer view has no labels, so that they do not cover the ring labels.
+		if (this.showDirections && this.cutBlend <= 0.0F) {
+			this.extractDirectionMarkers(graphics, view, mouseX, mouseY);
 		}
 		if (this.loading) {
 			Font font = Minecraft.getInstance().font;
@@ -225,6 +413,399 @@ final class CubePreviewWidget extends AbstractWidget {
 		}
 		if (hovered != null) {
 			graphics.setTooltipForNextFrame(BiomeColors.name(hovered), mouseX, mouseY);
+		}
+		if (cut && this.radiusBlocks > CubePlanetMath.MAX_CRUST_DEPTH) {
+			Font font = Minecraft.getInstance().font;
+			Component note = Component.translatable("cubism.customize.layers.scale");
+			graphics.text(font, note, this.getX() + this.width - font.width(note) - 3, this.getY() + this.height - 11, 0x90FFFFFF);
+		}
+	}
+
+	private static float smooth(float t) {
+		return t * t * (3.0F - 2.0F * t);
+	}
+
+	/** Whether the middle of a cell of a face lies in the octant that the layer view cuts out. */
+	private static boolean inCut(int face, int side, int s, int t) {
+		Vec3i n = SeamLayout.FACES[face].getUnitVec3i();
+		Vec3i[] axes = CubeBiomeMap.axes(face);
+		float u = -1.0F + (s + 0.5F) * 2.0F / side;
+		float v = -1.0F + (t + 0.5F) * 2.0F / side;
+		return n.getX() + axes[0].getX() * u + axes[1].getX() * v > 0.0F
+			&& n.getY() + axes[0].getY() * u + axes[1].getY() * v > 0.0F
+			&& n.getZ() + axes[0].getZ() * u + axes[1].getZ() * v > 0.0F;
+	}
+
+	/**
+	 * The distance from the center, in cube radii, of the top of a layer at a depth in blocks. A cube no deeper than the
+	 * deepest crust shows true to size. On a larger one the crust takes {@link #CRUST_SHARE} of the radius.
+	 */
+	private float ringRadius(float depth) {
+		int span = Math.min(this.radiusBlocks, CubePlanetMath.MAX_CRUST_DEPTH);
+		float share = this.radiusBlocks <= CubePlanetMath.MAX_CRUST_DEPTH ? 1.0F : CRUST_SHARE;
+		return 1.0F - (float) depth / span * share;
+	}
+
+	private float ringDepth(float radius) {
+		int span = Math.min(this.radiusBlocks, CubePlanetMath.MAX_CRUST_DEPTH);
+		float share = this.radiusBlocks <= CubePlanetMath.MAX_CRUST_DEPTH ? 1.0F : CRUST_SHARE;
+		return (1.0F - radius) * span / share;
+	}
+
+	/**
+	 * The knob on the top corner of each ring, and the name and depth of each ring beside it. The core also says how wide
+	 * it is, since on a large cube the cut does not show it to size.
+	 */
+	private void extractRingLabels(GuiGraphicsExtractor graphics, Matrix3f view, int activeRing) {
+		Font font = Minecraft.getInstance().font;
+		int coreLabel = Integer.MAX_VALUE;
+		for (int ring = 1; ring >= 0; ring--) {
+			float[] hexagon = this.ring(view, this.ringRadius(ring == 0 ? this.deepslateDepth : this.coreDepth));
+			// Corner 0 is the top of the hexagon.
+			int x = Math.round(hexagon[0]);
+			int y = Math.round(hexagon[1]);
+			int color = ring == activeRing ? RING_ACTIVE : RING;
+			graphics.fill(x - KNOB - 1, y - KNOB - 1, x + KNOB + 2, y + KNOB + 2, 0xFF000000);
+			graphics.fill(x - KNOB, y - KNOB, x + KNOB + 1, y + KNOB + 1, color);
+			Component label = ring == 0
+				? Component.translatable("cubism.customize.layers.deepslate", this.deepslateDepth)
+				: Component.translatable("cubism.customize.layers.core", this.coreDepth, 2 * (this.radiusBlocks - this.coreDepth) + 1);
+			// The deepslate ring is the outer one, so its label goes over the label of the core when they meet.
+			int labelY = Math.min(y - 4, coreLabel - 10);
+			coreLabel = labelY;
+			graphics.text(font, label, x + KNOB + 4, labelY, ring == activeRing ? 0xFFFFFFFF : 0xC0FFFFFF, true);
+		}
+	}
+
+	/** The crack of the mining stage on the three outer quadrants of the octant, as if the octant were one block. */
+	private void extractCracks(GuiGraphicsExtractor graphics, Matrix3f view, ScreenRectangle bounds) {
+		int stage = Math.min(CRACK_STAGES - 1, (int) (this.mined * CRACK_STAGES));
+		// The GUI maps textures without perspective, so one quad per face bends the crack along its diagonal. A quad per
+		// texel keeps the bend under a texel.
+		float[] quads = new float[3 * CRACK_TEXELS * CRACK_TEXELS * 8];
+		float[] uvs = new float[quads.length];
+		int count = 0;
+		float[] square = {0.0F, 0.0F, 1.0F, 0.0F, 1.0F, 1.0F, 0.0F, 1.0F};
+		for (int[] axes : CUT_FACES) {
+			Vector3f normal = new Vector3f();
+			normal.setComponent(axes[0], 1.0F);
+			// While the cube still turns, a face may look away, and its crack would show through the faces in front.
+			if (view.transform(normal).z * EYE_DISTANCE <= 1.0F) {
+				continue;
+			}
+			for (int u = 0; u < CRACK_TEXELS; u++) {
+				for (int v = 0; v < CRACK_TEXELS; v++) {
+					for (int i = 0; i < 4; i++) {
+						float a = (u + square[2 * i]) / CRACK_TEXELS;
+						float b = (v + square[2 * i + 1]) / CRACK_TEXELS;
+						Vector3f p = new Vector3f();
+						p.setComponent(axes[0], 1.0F);
+						p.setComponent(axes[1], a);
+						p.setComponent(axes[2], b);
+						this.project(view, p, quads, count * 4 + i);
+						uvs[count * 8 + 2 * i] = a;
+						uvs[count * 8 + 2 * i + 1] = b;
+					}
+					count++;
+				}
+			}
+		}
+		ScreenRectangle scissor = graphics.scissorStack.peek();
+		var texture = Minecraft.getInstance().getTextureManager().getTexture(CRACKS[stage]);
+		graphics.guiRenderState.addGuiElement(new CrackRenderState(
+			new Matrix3x2f(graphics.pose()), Arrays.copyOf(quads, count * 8), Arrays.copyOf(uvs, count * 8), TextureSetup.singleTexture(texture.getTextureView(), texture.getSampler()), scissor, bounds
+		));
+	}
+
+	/**
+	 * The three faces of the cut, each split into the stone, the deepslate and the core. On the face of axis {@code a}, a
+	 * point lies in a layer by the larger of its two other coordinates, so each layer is an L around the corner of the
+	 * core and the three L of a layer meet as a hexagon.
+	 */
+	private int addCutFaces(float[] quads, int[] colors, int count, Matrix3f view, CubeBiomeMap map, @Nullable Holder<Biome> highlighted) {
+		float deepslate = this.ringRadius(this.deepslateDepth);
+		float core = this.ringRadius(this.coreDepth);
+		float strip = Math.min(SURFACE_STRIP, (1.0F - deepslate) / 2.0F);
+		float[][] bands = {{deepslate, 1.0F - strip}, {core, deepslate}};
+		int[] bandColors = {STONE, DEEPSLATE};
+		for (int[] axes : CUT_FACES) {
+			Vector3f normal = new Vector3f();
+			normal.setComponent(axes[0], 1.0F);
+			float shade = 0.65F + 0.35F * Math.max(0.0F, view.transform(normal).dot(LIGHT));
+			for (int b = 0; b < bands.length; b++) {
+				float lo = bands[b][0];
+				float hi = bands[b][1];
+				int color = ARGB.scaleRGB(bandColors[b], shade);
+				count = this.addCutRect(quads, colors, count, view, axes, lo, hi, 0.0F, hi, color);
+				count = this.addCutRect(quads, colors, count, view, axes, 0.0F, lo, lo, hi, color);
+			}
+			count = this.addOreCells(quads, colors, count, view, axes, core, 1.0F - strip, shade, map.cells);
+			count = this.addCutRect(quads, colors, count, view, axes, 0.0F, core, 0.0F, core, ARGB.scaleRGB(BEDROCK, shade));
+			count = this.addLavaSea(quads, colors, count, view, axes, core, shade);
+			count = this.addSurfaceStrip(quads, colors, count, view, axes, strip, shade, map, highlighted);
+		}
+		return count;
+	}
+
+	/**
+	 * Ore cells in a strip along the diagonal of a cut face, through the corners of the rings on that face. The cells are
+	 * the cells of the surface map, and each ore fills more of them toward the middle of its range, where the world
+	 * places the most.
+	 */
+	private int addOreCells(float[] quads, int[] colors, int count, Matrix3f view, int[] axes, float core, float top, float shade, int side) {
+		float cell = 2.0F / side;
+		int cells = side / 2;
+		for (int i = 0; i < cells; i++) {
+			for (int j = Math.max(0, i - ORE_STRIP_CELLS); j <= Math.min(cells - 1, i + ORE_STRIP_CELLS); j++) {
+				float inner = Math.max(i, j) * cell;
+				if (inner <= core || inner + cell >= top) {
+					continue;
+				}
+				float depth = this.ringDepth(inner + cell / 2.0F);
+				// A fixed random number per cell, so that the cells hold still while a ring moves.
+				float pick = (Mth.murmurHash3Mixer(i * 7919 + j * 104729) >>> 8) / (float) (1 << 24);
+				for (Ore ore : ORE_STRIPS[axes[0]]) {
+					float shallow = this.oreDepth(ore, ore.max);
+					float deep = this.oreDepth(ore, ore.min);
+					float share = ore.share * Math.max(0.0F, 1.0F - Math.abs(2.0F * depth - shallow - deep) / (deep - shallow));
+					if (pick < share) {
+						count = this.addCutRect(quads, colors, count, view, axes, i * cell, (i + 1) * cell, j * cell, (j + 1) * cell, ARGB.scaleRGB(ore.color, shade));
+						break;
+					}
+					pick -= share;
+				}
+			}
+		}
+		return count;
+	}
+
+	/** The depth under the surface of a vanilla Y of an ore, as the world places it: see {@code VanillaHeights}. */
+	private float oreDepth(Ore ore, int y) {
+		if (ore.fromBottom) {
+			return this.coreDepth - y;
+		}
+		int vanillaDepth = SURFACE_VANILLA_Y - y;
+		return vanillaDepth <= 0 ? vanillaDepth : CubePlanetMath.crustDepth(vanillaDepth, this.deepslateDepth, this.coreDepth);
+	}
+
+	/**
+	 * An ore of the layer view. Its range runs from {@code min} to {@code max}, both above the bottom or both absolute.
+	 *
+	 * @param share the share of the cells that the ore fills at the middle of its range
+	 */
+	private record Ore(int color, boolean fromBottom, int min, int max, float share) {}
+
+	/** Blocks of the crust per cube radius in the cut, see {@link #ringRadius}. */
+	private float radiiPerBlock() {
+		int span = Math.min(this.radiusBlocks, CubePlanetMath.MAX_CRUST_DEPTH);
+		return (this.radiusBlocks <= CubePlanetMath.MAX_CRUST_DEPTH ? 1.0F : CRUST_SHARE) / span;
+	}
+
+	/**
+	 * The lava sea over the core, on the two faces of the core that a cut face crosses. It keeps away from the edges of
+	 * the core as the sea of the world does, and a core too small for the margin has none.
+	 */
+	private int addLavaSea(float[] quads, int[] colors, int count, Matrix3f view, int[] axes, float core, float shade) {
+		if (this.radiusBlocks - this.coreDepth <= LAVA_EDGE_MARGIN) {
+			return count;
+		}
+		float height = Math.max(MIN_BAND, LAVA_HEIGHT * this.radiiPerBlock());
+		float end = core - LAVA_EDGE_MARGIN * this.radiiPerBlock();
+		if (end <= 0.0F) {
+			return count;
+		}
+		int color = ARGB.scaleRGB(LAVA, shade);
+		count = this.addCutRect(quads, colors, count, view, axes, core, core + height, 0.0F, end, color);
+		return this.addCutRect(quads, colors, count, view, axes, 0.0F, end, core, core + height, color);
+	}
+
+	/**
+	 * The top of the cut takes the colors of the biomes of the surface next to it, cell by cell, so that the cut reads as
+	 * a slice of the surface the outer faces show.
+	 */
+	private int addSurfaceStrip(
+		float[] quads, int[] colors, int count, Matrix3f view, int[] axes, float strip, float shade, CubeBiomeMap map, @Nullable Holder<Biome> highlighted
+	) {
+		int side = map.cells;
+		float cell = 2.0F / side;
+		for (int edge = 1; edge <= 2; edge++) {
+			int along = edge == 1 ? 2 : 1;
+			int face = faceIndex(axes[edge]);
+			Holder<Biome>[] cells = map.surface[face];
+			Vec3i[] faceAxes = CubeBiomeMap.axes(face);
+			for (float t0 = 0.0F; t0 < 1.0F - strip; t0 += cell) {
+				float t1 = Math.min(t0 + cell, 1.0F - strip);
+				// The cell of the outer face just on the solid side of the cut, at the middle of this piece of the edge.
+				Vector3f p = new Vector3f();
+				p.setComponent(axes[0], -cell / 2.0F);
+				p.setComponent(axes[edge], 1.0F);
+				p.setComponent(axes[along], (t0 + t1) / 2.0F);
+				int s = Mth.clamp(Mth.floor((p.dot(vector(faceAxes[0])) + 1.0F) * side / 2.0F), 0, side - 1);
+				int t = Mth.clamp(Mth.floor((p.dot(vector(faceAxes[1])) + 1.0F) * side / 2.0F), 0, side - 1);
+				Holder<Biome> biome = cells[s * side + t];
+				if (biome == null) {
+					continue;
+				}
+				float dim = highlighted == null || biome == highlighted ? shade : shade * DIMMED;
+				int color = ARGB.scaleRGB(BiomeColors.color(biome), dim);
+				count = edge == 1
+					? this.addCutRect(quads, colors, count, view, axes, 1.0F - strip, 1.0F, t0, t1, color)
+					: this.addCutRect(quads, colors, count, view, axes, t0, t1, 1.0F - strip, 1.0F, color);
+			}
+		}
+		// The corner where the two edges meet.
+		Vector3f corner = new Vector3f();
+		corner.setComponent(axes[0], -cell / 2.0F);
+		corner.setComponent(axes[1], 1.0F);
+		corner.setComponent(axes[2], 1.0F);
+		int face = faceIndex(axes[1]);
+		Vec3i[] faceAxes = CubeBiomeMap.axes(face);
+		int s = Mth.clamp(Mth.floor((corner.dot(vector(faceAxes[0])) + 1.0F) * side / 2.0F), 0, side - 1);
+		int t = Mth.clamp(Mth.floor((corner.dot(vector(faceAxes[1])) + 1.0F) * side / 2.0F), 0, side - 1);
+		Holder<Biome> biome = map.surface[face][s * side + t];
+		if (biome != null) {
+			int color = ARGB.scaleRGB(BiomeColors.color(biome), highlighted == null || biome == highlighted ? shade : shade * DIMMED);
+			count = this.addCutRect(quads, colors, count, view, axes, 1.0F - strip, 1.0F, 1.0F - strip, 1.0F, color);
+		}
+		return count;
+	}
+
+	/** The index in {@link SeamLayout#FACES} of the face on the positive side of a cube axis. */
+	private static int faceIndex(int axis) {
+		for (int i = 0; i < SeamLayout.FACES.length; i++) {
+			Vec3i n = SeamLayout.FACES[i].getUnitVec3i();
+			if (axis == 0 ? n.getX() > 0 : axis == 1 ? n.getY() > 0 : n.getZ() > 0) {
+				return i;
+			}
+		}
+		throw new IllegalArgumentException("axis " + axis);
+	}
+
+	/** A rectangle on a cut face, from u0 to u1 along its first axis and v0 to v1 along its second. */
+	private int addCutRect(float[] quads, int[] colors, int count, Matrix3f view, int[] axes, float u0, float u1, float v0, float v1, int color) {
+		if (u1 <= u0 || v1 <= v0) {
+			return count;
+		}
+		float[] corners = new float[8];
+		float[][] uv = {{u0, v0}, {u1, v0}, {u1, v1}, {u0, v1}};
+		for (int i = 0; i < 4; i++) {
+			Vector3f p = new Vector3f();
+			p.setComponent(axes[1], uv[i][0]);
+			p.setComponent(axes[2], uv[i][1]);
+			this.project(view, p, corners, i);
+		}
+		addPolygon(quads, count, corners);
+		colors[count] = color;
+		return count + 1;
+	}
+
+	/** The six corners on the screen of the hexagon where the cut faces meet the top of the layer of radius {@code r}. */
+	private float[] ring(Matrix3f view, float r) {
+		float[][] points = {{0, r, 0}, {0, r, r}, {0, 0, r}, {r, 0, r}, {r, 0, 0}, {r, r, 0}};
+		float[] screen = new float[12];
+		for (int i = 0; i < 6; i++) {
+			this.project(view, new Vector3f(points[i][0], points[i][1], points[i][2]), screen, i);
+		}
+		return screen;
+	}
+
+	private int addRing(float[] quads, int[] colors, int count, Matrix3f view, float r, boolean active) {
+		float[] hexagon = this.ring(view, r);
+		float width = active ? 1.5F : 1.0F;
+		for (int i = 0; i < 6; i++) {
+			float x0 = hexagon[2 * i];
+			float y0 = hexagon[2 * i + 1];
+			float x1 = hexagon[2 * ((i + 1) % 6)];
+			float y1 = hexagon[2 * ((i + 1) % 6) + 1];
+			float length = Math.max(1.0E-3F, Mth.sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0)));
+			// Past each end by the width, so that the corners close.
+			float dx = (x1 - x0) / length * width;
+			float dy = (y1 - y0) / length * width;
+			addPolygon(quads, count, new float[] {
+				x0 - dx + dy, y0 - dy - dx, x1 + dx + dy, y1 + dy - dx, x1 + dx - dy, y1 + dy + dx, x0 - dx - dy, y0 - dy + dx
+			});
+			colors[count++] = active ? RING_ACTIVE : RING;
+		}
+		return count;
+	}
+
+	/** The ring that a screen position grabs, the nearer of the two within {@link #RING_GRAB}, or -1. */
+	private int ringAt(Matrix3f view, double x, double y) {
+		int best = -1;
+		float bestDistance = RING_GRAB;
+		for (int ring = 0; ring < 2; ring++) {
+			float[] hexagon = this.ring(view, this.ringRadius(ring == 0 ? this.deepslateDepth : this.coreDepth));
+			for (int i = 0; i < 6; i++) {
+				float distance = segmentDistance((float) x, (float) y, hexagon, i, (i + 1) % 6);
+				if (distance < bestDistance) {
+					bestDistance = distance;
+					best = ring;
+				}
+			}
+		}
+		return best;
+	}
+
+	private static float segmentDistance(float x, float y, float[] points, int a, int b) {
+		float ax = points[2 * a];
+		float ay = points[2 * a + 1];
+		float bx = points[2 * b] - ax;
+		float by = points[2 * b + 1] - ay;
+		float t = Mth.clamp(((x - ax) * bx + (y - ay) * by) / Math.max(1.0E-6F, bx * bx + by * by), 0.0F, 1.0F);
+		float dx = x - (ax + t * bx);
+		float dy = y - (ay + t * by);
+		return Mth.sqrt(dx * dx + dy * dy);
+	}
+
+	/** The radius of the ring through a screen position: the hexagon grows with its radius, so a search finds it. */
+	private float ringThrough(Matrix3f view, double x, double y) {
+		float lo = 0.0F;
+		float hi = 1.0F;
+		for (int i = 0; i < 20; i++) {
+			float mid = (lo + hi) / 2.0F;
+			if (inside(this.ring(view, mid), (float) x, (float) y)) {
+				hi = mid;
+			} else {
+				lo = mid;
+			}
+		}
+		return (lo + hi) / 2.0F;
+	}
+
+	private static boolean inside(float[] polygon, float x, float y) {
+		boolean in = false;
+		int n = polygon.length / 2;
+		for (int i = 0, j = n - 1; i < n; j = i++) {
+			float xi = polygon[2 * i];
+			float yi = polygon[2 * i + 1];
+			float xj = polygon[2 * j];
+			float yj = polygon[2 * j + 1];
+			if (yi > y != yj > y && x < (xj - xi) * (y - yi) / (yj - yi) + xi) {
+				in = !in;
+			}
+		}
+		return in;
+	}
+
+	/** Puts the screen position of a point of the cube, with a radius of 1, at {@code out[2 * i]}. */
+	private void project(Matrix3f view, Vector3f point, float[] out, int i) {
+		Vector3f p = view.transform(point);
+		float k = this.scale() / (EYE_DISTANCE - p.z);
+		out[2 * i] = this.getX() + this.width / 2.0F + p.x * k;
+		out[2 * i + 1] = this.getY() + this.height / 2.0F - p.y * k;
+	}
+
+	/** Adds a quad with four free corners, wound the way the GUI draws its rectangles. */
+	private static void addPolygon(float[] quads, int index, float[] corners) {
+		float area = 0.0F;
+		for (int i = 0; i < 4; i++) {
+			int n = (i + 1) % 4;
+			area += corners[2 * i] * corners[2 * n + 1] - corners[2 * n] * corners[2 * i + 1];
+		}
+		for (int i = 0; i < 4; i++) {
+			int c = area < 0.0F ? i : 3 - i;
+			quads[index * 8 + 2 * i] = corners[2 * c];
+			quads[index * 8 + 2 * i + 1] = corners[2 * c + 1];
 		}
 	}
 
@@ -250,30 +831,86 @@ final class CubePreviewWidget extends AbstractWidget {
 	}
 
 	/**
-	 * The labels UP, WEST and NORTH, each floating over the middle of its face so that it covers no biome. A label is
-	 * dim while its face turns away from the viewer.
+	 * The labels of the six directions, each floating over the middle of its face so that it covers no biome. A label is
+	 * dim while its face turns away from the viewer. A click on a label selects its face, and the marks under it show the
+	 * biomes that the face is limited to.
 	 */
-	private void extractDirectionMarkers(GuiGraphicsExtractor graphics, Matrix3f view) {
+	private void extractDirectionMarkers(GuiGraphicsExtractor graphics, Matrix3f view, int mouseX, int mouseY) {
 		float scale = this.scale();
 		float cx = this.getX() + this.width / 2.0F;
 		float cy = this.getY() + this.height / 2.0F;
 		Font font = Minecraft.getInstance().font;
+		int hovered = this.labelAt(mouseX, mouseY);
 		for (int i = 0; i < DIRECTION_LABELS.length; i++) {
 			Vector3f axis = DIRECTION_AXES[i];
-			int color = view.transform(new Vector3f(axis)).z * EYE_DISTANCE > 1.0F ? 0xFFFFFFFF : DIMMED_LABEL;
+			boolean facing = view.transform(new Vector3f(axis)).z * EYE_DISTANCE > 1.0F;
+			int color = LABEL_FACES[i] == this.selectedFace ? SELECTED_LABEL : facing || i == hovered ? 0xFFFFFFFF : DIMMED_LABEL;
 			Vector3f p = view.transform(new Vector3f(axis).mul(LABEL_HEIGHT));
 			float k = scale / (EYE_DISTANCE - p.z);
 			int half = font.width(DIRECTION_LABELS[i]) / 2;
 			int x = Mth.clamp(Math.round(cx + p.x * k), this.getX() + half + 2, this.getX() + this.width - half - 2);
-			int y = Mth.clamp(Math.round(cy - p.y * k) - 4, this.getY() + 2, this.getY() + this.height - 10);
+			int y = Mth.clamp(Math.round(cy - p.y * k) - 4, this.getY() + 2, this.getY() + this.height - 14);
+			if (i == hovered) {
+				graphics.fill(x - half, y + 9, x + half, y + 10, color);
+			}
 			graphics.centeredText(font, DIRECTION_LABELS[i], x, y, color);
+			this.labelBoxes[i] = new int[] {x - half - 2, y - 2, x + half + 2, y + 13};
+			int[] marks = this.faceMarks.apply(LABEL_FACES[i]);
+			int left = x - (marks.length * 4 - 1) / 2;
+			for (int m = 0; m < marks.length; m++) {
+				graphics.fill(left + 4 * m, y + 10, left + 4 * m + 3, y + 13, facing ? marks[m] : ARGB.color(0x90, marks[m]));
+			}
 		}
+		if (hovered >= 0) {
+			graphics.requestCursor(CursorTypes.POINTING_HAND);
+		}
+	}
+
+	/** The label under a screen position, as an index in {@link #LABEL_FACES}, or -1. The labels in front win. */
+	private int labelAt(double x, double y) {
+		if (!this.showDirections || this.cutBlend > 0.0F) {
+			Arrays.fill(this.labelBoxes, null);
+			return -1;
+		}
+		for (int i = LABEL_FACES.length - 1; i >= 0; i--) {
+			int[] box = this.labelBoxes[i];
+			if (box != null && x >= box[0] && x < box[2] && y >= box[1] && y < box[3]) {
+				return i;
+			}
+		}
+		return -1;
 	}
 
 	/** Moves the cube by one frame: a thrown spin, or its own turn after a pause, from the orientation it is in. */
 	private void advance(long now, long dt) {
+		this.cutBlend = Mth.clamp(this.cutBlend + (this.cutaway ? dt : -dt) / CUT_TURN_MS, 0.0F, 1.0F);
+		if (this.cutaway && this.cutBlend >= MINE_FROM_TURN && this.mined < 1.0F) {
+			int before = (int) (this.mined * CRACK_STAGES);
+			this.mined = Math.min(1.0F, this.mined + dt / MINE_MS);
+			int after = (int) (this.mined * CRACK_STAGES);
+			if (this.mined >= 1.0F) {
+				playSound(SoundEvents.STONE_BREAK, 0.8F);
+			} else if (after != before && after % 2 == 0) {
+				playSound(SoundEvents.STONE_HIT, 0.5F);
+			}
+		}
+		if (this.cutaway || this.cutBlend > 0.0F) {
+			// The cube holds still in the layer view and on its way there and back, and turns again after the pause.
+			this.spin.zero();
+			this.lastActive = now;
+			return;
+		}
 		if (this.dragging) {
 			this.lastActive = now;
+			return;
+		}
+		if (this.selectedFace != null) {
+			// The selected face turns to the viewer by the shortest way, and the cube holds still there.
+			this.spin.zero();
+			this.lastActive = now;
+			Vector3f facing = this.orientation.transform(vector(this.selectedFace.getUnitVec3i()));
+			Quaternionf step = new Quaternionf().slerp(new Quaternionf().rotationTo(facing, FOCUS), 1.0F - (float) Math.exp(-dt / FOCUS_MS));
+			this.orientation.set(step.mul(new Quaternionf(this.orientation)));
 			return;
 		}
 		float speed = this.spin.length();
@@ -345,6 +982,35 @@ final class CubePreviewWidget extends AbstractWidget {
 		return grid;
 	}
 
+	/**
+	 * Moves each edge of a quad out by a distance. Runs of adjacent rows end at different cells, and the rasterizer leaves
+	 * single-pixel specks along such joins. A small overlap of the runs covers them.
+	 */
+	private static void grow(float[] quads, int index, float distance) {
+		int o = index * 8;
+		float cx = (quads[o] + quads[o + 2] + quads[o + 4] + quads[o + 6]) / 4.0F;
+		float cy = (quads[o + 1] + quads[o + 3] + quads[o + 5] + quads[o + 7]) / 4.0F;
+		float[] moved = new float[8];
+		for (int i = 0; i < 4; i++) {
+			for (int edge : new int[] {(i + 3) % 4, i}) {
+				int a = o + 2 * edge;
+				int b = o + 2 * ((edge + 1) % 4);
+				float nx = quads[b + 1] - quads[a + 1];
+				float ny = quads[a] - quads[b];
+				float length = Mth.sqrt(nx * nx + ny * ny);
+				if (length > 0.0F) {
+					// Point the normal away from the center of the quad, whatever its winding.
+					float sign = nx * (quads[a] - cx) + ny * (quads[a + 1] - cy) < 0.0F ? -1.0F : 1.0F;
+					moved[2 * i] += sign * nx / length * distance;
+					moved[2 * i + 1] += sign * ny / length * distance;
+				}
+			}
+		}
+		for (int i = 0; i < 8; i++) {
+			quads[o + i] += moved[i];
+		}
+	}
+
 	/** Adds the run of cells from t0 to t1 in row s as a quad, wound the way the GUI draws its rectangles. */
 	private static void addQuad(float[] quads, int index, float[] grid, int side, int s, int t0, int t1) {
 		int[] corners = {s * (side + 1) + t0, (s + 1) * (side + 1) + t0, (s + 1) * (side + 1) + t1, s * (side + 1) + t1};
@@ -363,7 +1029,7 @@ final class CubePreviewWidget extends AbstractWidget {
 	}
 
 	/** The cell of a face under a screen position: where the ray from the eye through it meets the face plane. */
-	private @Nullable Holder<Biome> cellAt(Matrix3f view, Vector3f normal, int face, Holder<Biome>[] cells, int side, double x, double y) {
+	private @Nullable Holder<Biome> cellAt(Matrix3f view, Vector3f normal, int face, Holder<Biome>[] cells, int side, double x, double y, boolean cut) {
 		float scale = this.scale();
 		Vector3f ray = new Vector3f(
 			(float) (x - (this.getX() + this.width / 2.0)) / scale, (float) -(y - (this.getY() + this.height / 2.0)) / scale, -1.0F
@@ -378,7 +1044,7 @@ final class CubePreviewWidget extends AbstractWidget {
 		Vec3i[] axes = CubeBiomeMap.axes(face);
 		int s = Mth.floor((onCube.dot(vector(axes[0])) + 1.0F) * side / 2.0F);
 		int t = Mth.floor((onCube.dot(vector(axes[1])) + 1.0F) * side / 2.0F);
-		return s >= 0 && s < side && t >= 0 && t < side ? cells[s * side + t] : null;
+		return s >= 0 && s < side && t >= 0 && t < side && !(cut && inCut(face, side, s, t)) ? cells[s * side + t] : null;
 	}
 
 	private static Vector3f vector(Vec3i v) {
@@ -414,6 +1080,21 @@ final class CubePreviewWidget extends AbstractWidget {
 
 	@Override
 	public void onClick(MouseButtonEvent event, boolean doubleClick) {
+		this.pressX = event.x();
+		this.pressY = event.y();
+		int label = this.cutaway ? -1 : this.labelAt(event.x(), event.y());
+		this.labelPressed = label >= 0;
+		if (this.labelPressed) {
+			Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK.value(), 1.6F, 0.2F));
+			if (this.faceListener != null) {
+				this.faceListener.faceClicked(LABEL_FACES[label] == this.selectedFace ? null : LABEL_FACES[label]);
+			}
+			return;
+		}
+		if (this.cutaway) {
+			this.draggedRing = this.mined >= 1.0F ? this.ringAt(CUT_VIEW, event.x(), event.y()) : -1;
+			return;
+		}
 		this.rolling = !this.overCube(event.x(), event.y());
 		this.spin.zero();
 		this.dragging = true;
@@ -427,6 +1108,13 @@ final class CubePreviewWidget extends AbstractWidget {
 	 */
 	@Override
 	protected void onDrag(MouseButtonEvent event, double dx, double dy) {
+		if (this.labelPressed) {
+			return;
+		}
+		if (this.cutaway) {
+			this.dragRing(event.x(), event.y());
+			return;
+		}
 		long now = Util.getMillis();
 		Vector3f turn;
 		if (this.rolling) {
@@ -454,14 +1142,54 @@ final class CubePreviewWidget extends AbstractWidget {
 
 	@Override
 	public void onRelease(MouseButtonEvent event) {
+		if (this.labelPressed) {
+			this.labelPressed = false;
+			return;
+		}
+		if (this.cutaway) {
+			if (this.draggedRing >= 0 && this.layerListener != null) {
+				this.draggedRing = -1;
+				this.layerListener.layersChanged(this.deepslateDepth, this.coreDepth);
+			}
+			this.draggedRing = -1;
+			return;
+		}
 		long now = Util.getMillis();
 		this.dragging = false;
 		this.lastActive = now;
+		// A click beside the cube, with no drag, lets go of the selected face.
+		if (this.rolling && this.selectedFace != null && this.faceListener != null
+			&& Math.abs(event.x() - this.pressX) < CLICK_SLOP && Math.abs(event.y() - this.pressY) < CLICK_SLOP) {
+			this.faceListener.faceClicked(null);
+		}
 		float speed = this.spin.length();
 		if (now - this.lastDragMove > THROW_WINDOW_MS || speed <= THROW_DEADZONE) {
 			this.spin.zero();
 		} else {
 			this.spin.mul((speed - THROW_DEADZONE) / speed);
+		}
+	}
+
+	/**
+	 * Moves the dragged ring to the mouse. The deepslate stays over the core, and the core keeps a radius of at least 1
+	 * and lies no deeper than the deepest crust.
+	 */
+	private void dragRing(double x, double y) {
+		if (this.draggedRing < 0) {
+			return;
+		}
+		int depth = Math.round(this.ringDepth(this.ringThrough(CUT_VIEW, x, y)));
+		if (!Minecraft.getInstance().hasShiftDown()) {
+			// Small cubes take finer steps, so that a step stays a small share of the radius.
+			int span = Math.min(this.radiusBlocks, CubePlanetMath.MAX_CRUST_DEPTH);
+			int step = Math.max(1, Math.min(RING_SNAP, Integer.highestOneBit(Math.max(1, span / 32))));
+			depth = Math.round((float) depth / step) * step;
+		}
+		int deepest = Math.min(this.radiusBlocks - 1, CubePlanetMath.MAX_CRUST_DEPTH);
+		if (this.draggedRing == 0) {
+			this.deepslateDepth = Mth.clamp(depth, 1, this.coreDepth - 1);
+		} else {
+			this.coreDepth = Mth.clamp(depth, this.deepslateDepth + 1, deepest);
 		}
 	}
 
@@ -472,6 +1200,33 @@ final class CubePreviewWidget extends AbstractWidget {
 	@Override
 	protected void updateWidgetNarration(NarrationElementOutput output) {
 		this.defaultButtonNarrationText(output);
+	}
+
+	/** Textured quads with free corners, over the whole texture each. */
+	private record CrackRenderState(
+		Matrix3x2fc pose, float[] quads, float[] uvs, TextureSetup textureSetup, @Nullable ScreenRectangle scissorArea, @Nullable ScreenRectangle bounds
+	) implements GuiElementRenderState {
+		@Override
+		public void buildVertices(VertexConsumer vertexConsumer) {
+			for (int q = 0; q < this.quads.length / 8; q++) {
+				float area = 0.0F;
+				for (int i = 0; i < 4; i++) {
+					int n = (i + 1) % 4;
+					area += this.quads[q * 8 + 2 * i] * this.quads[q * 8 + 2 * n + 1] - this.quads[q * 8 + 2 * n] * this.quads[q * 8 + 2 * i + 1];
+				}
+				// The GUI culls quads of the other winding.
+				for (int k = 0; k < 4; k++) {
+					int i = area < 0.0F ? k : 3 - k;
+					vertexConsumer.addVertexWith2DPose(this.pose, this.quads[q * 8 + 2 * i], this.quads[q * 8 + 2 * i + 1])
+						.setUv(this.uvs[q * 8 + 2 * i], this.uvs[q * 8 + 2 * i + 1]).setColor(0xFFFFFFFF);
+				}
+			}
+		}
+
+		@Override
+		public RenderPipeline pipeline() {
+			return RenderPipelines.GUI_TEXTURED;
+		}
 	}
 
 	/** Flat colored quads with free corners. The rectangles of the GUI take an affine pose, which has no perspective. */

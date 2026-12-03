@@ -20,12 +20,15 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.function.ToDoubleFunction;
 import java.util.function.ToIntFunction;
 
 /**
  * Items with a check box, under a heading. A checked item is required: a seed search goes on until it finds a seed
  * with all of them. An item that the shown seed has is in white with a green mark, one that it lacks is in gray.
+ *
+ * <p>While the list edits another set, see {@link #edit}, the check boxes show and change that set instead.
  */
 final class FilterList<T> extends ObjectSelectionList<FilterList<T>.Row> {
 	private static final Identifier CHECKBOX = Identifier.withDefaultNamespace("widget/checkbox");
@@ -45,6 +48,9 @@ final class FilterList<T> extends ObjectSelectionList<FilterList<T>.Row> {
 	private @Nullable ToDoubleFunction<T> rates;
 	private @Nullable Consumer<T> markAction;
 	private @Nullable T highlighted;
+	private @Nullable Set<T> edited;
+	private Predicate<T> editable = item -> true;
+	private Runnable onEdit = () -> {};
 
 	/**
 	 * The list adds and removes items of {@code required} as the player checks them, then calls {@code onChange}.
@@ -89,6 +95,20 @@ final class FilterList<T> extends ObjectSelectionList<FilterList<T>.Row> {
 	/** The item whose mark shows an outline, or null. */
 	void setHighlighted(@Nullable T highlighted) {
 		this.highlighted = highlighted;
+	}
+
+	/**
+	 * Lets the check boxes edit {@code set}, and calls {@code onEdit} after each change. Items that {@code editable}
+	 * refuses show in gray and do not change. Null goes back to the required items.
+	 */
+	void edit(@Nullable Set<T> set, Predicate<T> editable, Runnable onEdit) {
+		this.edited = set;
+		this.editable = editable;
+		this.onEdit = onEdit;
+	}
+
+	private Set<T> checked() {
+		return this.edited != null ? this.edited : this.required;
 	}
 
 	/** The scrollbar sits inside the right edge of the list, and the rows stop before it. */
@@ -146,6 +166,15 @@ final class FilterList<T> extends ObjectSelectionList<FilterList<T>.Row> {
 		}
 
 		private void toggle() {
+			if (FilterList.this.edited != null) {
+				if (FilterList.this.editable.test(this.item)) {
+					if (!FilterList.this.edited.remove(this.item)) {
+						FilterList.this.edited.add(this.item);
+					}
+					FilterList.this.onEdit.run();
+				}
+				return;
+			}
 			if (!FilterList.this.required.remove(this.item)) {
 				FilterList.this.required.add(this.item);
 			}
@@ -159,7 +188,7 @@ final class FilterList<T> extends ObjectSelectionList<FilterList<T>.Row> {
 			int x = this.getContentX();
 			int y = this.getContentYMiddle();
 			graphics.blitSprite(
-				RenderPipelines.GUI_TEXTURED, FilterList.this.required.contains(this.item) ? CHECKBOX_SELECTED : CHECKBOX, x, y - box / 2, box, box
+				RenderPipelines.GUI_TEXTURED, FilterList.this.checked().contains(this.item) ? CHECKBOX_SELECTED : CHECKBOX, x, y - box / 2, box, box
 			);
 			x += box + 4;
 			ToIntFunction<T> swatches = FilterList.this.swatches;
@@ -174,7 +203,7 @@ final class FilterList<T> extends ObjectSelectionList<FilterList<T>.Row> {
 			String rate = null;
 			double share = -1.0;
 			ToDoubleFunction<T> rates = FilterList.this.rates;
-			if (rates != null && FilterList.this.required.contains(this.item)) {
+			if (rates != null && FilterList.this.edited == null && FilterList.this.required.contains(this.item)) {
 				share = rates.applyAsDouble(this.item);
 				if (share >= 0.0) {
 					rate = share == 0.0 ? "0%" : share < 0.01 ? String.format(Locale.ROOT, "%.1f%%", share * 100.0) : String.format(Locale.ROOT, "%.0f%%", share * 100.0);
@@ -182,7 +211,8 @@ final class FilterList<T> extends ObjectSelectionList<FilterList<T>.Row> {
 				}
 			}
 			String shown = fit(font, this.name.getString(), right - x);
-			graphics.text(font, shown, x, y - 4, present == null || has ? PRESENT_COLOR : ABSENT_COLOR);
+			boolean locked = FilterList.this.edited != null && !FilterList.this.editable.test(this.item);
+			graphics.text(font, shown, x, y - 4, !locked && (present == null || has) ? PRESENT_COLOR : ABSENT_COLOR);
 			if (rate != null) {
 				graphics.text(font, rate, right + 4, y - 4, share == 0.0 ? NO_HITS_COLOR : RATE_COLOR);
 				right += font.width(rate) + 4;

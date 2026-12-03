@@ -57,8 +57,10 @@ public final class CubeDensityFunctions {
 		return hundredths == 0 ? function : DensityFunctions.add(function, DensityFunctions.constant(hundredths / 100.0F));
 	}
 
-	public static NoiseRouter rewriteRouter(NoiseRouter router, int centerY, int radiusBlocks, int surfaceY, int innerBedrockRadius, int rounding) {
-		DfRewriteRule rule = cubeRule(centerY, radiusBlocks, radiusBlocks, surfaceY, innerBedrockRadius, rounding, false);
+	public static NoiseRouter rewriteRouter(
+		NoiseRouter router, int centerY, int radiusBlocks, int surfaceY, int innerBedrockRadius, int deepslateDepth, int rounding
+	) {
+		DfRewriteRule rule = cubeRule(centerY, radiusBlocks, radiusBlocks, surfaceY, innerBedrockRadius, deepslateDepth, rounding, false);
 		return new NoiseRouter(
 			rule.rewrite(router.temperature()),
 			rule.rewrite(router.vegetation()),
@@ -77,7 +79,8 @@ public final class CubeDensityFunctions {
 	 * {@code squareFloor}, gradients that end below {@link #SQUARE_FLOOR_TOP} measure height from the unrounded cube.
 	 */
 	public static DfRewriteRule cubeRule(
-		int centerY, int radiusBlocks, int surfaceNoiseRadius, int surfaceY, int innerBedrockRadius, int rounding, boolean squareFloor
+		int centerY, int radiusBlocks, int surfaceNoiseRadius, int surfaceY, int innerBedrockRadius, int deepslateDepth, int rounding,
+		boolean squareFloor
 	) {
 		Map<DensityFunction, DensityFunction> memo = new IdentityHashMap<>();
 		return new DfRewriteRule() {
@@ -120,7 +123,8 @@ public final class CubeDensityFunctions {
 
 				DensityFunction rewrittenChildren = unwrapped.rewriteChildren(this);
 				DensityFunction transformed = transformNode(
-					rewrittenChildren, autoShiftYNoise, centerY, radiusBlocks, surfaceNoiseRadius, surfaceY, innerBedrockRadius, rounding, squareFloor
+					rewrittenChildren, autoShiftYNoise, centerY, radiusBlocks, surfaceNoiseRadius, surfaceY, innerBedrockRadius, deepslateDepth, rounding,
+					squareFloor
 				);
 				memo.put(fn, transformed);
 				return transformed;
@@ -146,6 +150,7 @@ public final class CubeDensityFunctions {
 		int surfaceNoiseRadius,
 		int surfaceY,
 		int innerBedrockRadius,
+		int deepslateDepth,
 		int rounding,
 		boolean squareFloor
 	) {
@@ -188,6 +193,7 @@ public final class CubeDensityFunctions {
 				radiusBlocks,
 				surfaceY,
 				innerBedrockRadius,
+				deepslateDepth,
 				rounding,
 				squareFloor && Math.max(gf.fromCoordinate(), gf.toCoordinate()) <= SQUARE_FLOOR_TOP,
 				gf.range()
@@ -426,6 +432,7 @@ public final class CubeDensityFunctions {
 		int radiusBlocks,
 		int surfaceY,
 		int innerBedrockRadius,
+		int deepslateDepth,
 		int rounding,
 		boolean squareFloor,
 		Interval range
@@ -442,7 +449,8 @@ public final class CubeDensityFunctions {
 			int rounding = this.rounding;
 			boolean squareFloor = this.squareFloor;
 			float surface = this.surfaceY;
-			float invCrust = 128.0f / (float) Math.max(1, r - innerR);
+			int core = r - innerR;
+			int deepslate = this.deepslateDepth;
 
 			return new DensitySampler() {
 				@Override
@@ -453,15 +461,10 @@ public final class CubeDensityFunctions {
 				@Override
 				public float sampleValue(SamplerContext ctx, int x, int y, int z) {
 					float height = (float) (squareFloor ? squareCubeDistance(x, y - cy, z, r) : CubePlanetMath.roundedCubeDistance(x, y - cy, z, r, rounding));
-					float vanillaY;
-					// The crust down to the inner bedrock takes the 128 vanilla heights below the surface.
-					if (height >= 0.0f) {
-						vanillaY = surface + height;
-					} else if (height <= innerR - r) {
-						vanillaY = surface - 128.0f;
-					} else {
-						vanillaY = surface + height * invCrust;
-					}
+					// The crust down to the inner bedrock takes the 128 vanilla heights below the surface, band by band.
+					float vanillaY = height >= 0.0f ? surface + height
+						: height <= -core ? surface - 128.0f
+						: surface - CubePlanetMath.vanillaDepth(-height, deepslate, core);
 
 					float t = Mth.clamp((vanillaY - fromC) * invSpan, 0.0f, 1.0f);
 					return fromV + t * deltaV;

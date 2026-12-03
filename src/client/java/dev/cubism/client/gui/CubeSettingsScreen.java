@@ -3,7 +3,6 @@ package dev.cubism.client.gui;
 import dev.cubism.cube.CubePlanetMath;
 import dev.cubism.worldgen.CubePregen;
 import dev.cubism.worldgen.CubeSettings;
-import dev.cubism.worldgen.structure.StrongholdPositions;
 import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.CycleButton;
@@ -22,7 +21,7 @@ import java.util.function.Consumer;
 import java.util.function.IntConsumer;
 import java.util.function.IntFunction;
 
-/** Size, climate, pre-generation and edge rounding of the cube. Done gives the new settings to the Customize screen. */
+/** Pre-generation, extra item sources and edge rounding of the cube. The size is set on the Customize screen. Done gives the new settings to the Customize screen. */
 final class CubeSettingsScreen extends Screen {
 	private static final int WIDTH = 310;
 
@@ -46,23 +45,6 @@ final class CubeSettingsScreen extends Screen {
 		LinearLayout content = this.layout.addToContents(LinearLayout.vertical().spacing(8));
 		content.defaultCellSetting().alignHorizontallyCenter();
 
-		content.addChild(CycleButton.builder(CubeSettingsScreen::sizeName, this.settings.diameterChunks())
-			.withValues(sizes(this.settings.diameterChunks()))
-			.withTooltip(diameter -> Tooltip.create(Component.translatable(
-				"cubism.customize.size.tooltip", diameter, diameter * 16, StrongholdPositions.count(diameter)
-			)))
-			.create(0, 0, WIDTH, 20, Component.translatable("cubism.customize.size"), (button, diameter) -> {
-				this.update(this.settings.withDiameterChunks(diameter).withPregen(defaultPregen(diameter)));
-				this.pregenButton.setValue(this.settings.pregen());
-			}));
-		content.addChild(slider(
-			CubeSettings.MIN_CLIMATE_SHIFT, CubeSettings.MAX_CLIMATE_SHIFT, this.settings.temperature(),
-			shift -> climateText("cubism.customize.temperature", shift), shift -> this.update(this.settings.withTemperature(shift))
-		));
-		content.addChild(slider(
-			CubeSettings.MIN_CLIMATE_SHIFT, CubeSettings.MAX_CLIMATE_SHIFT, this.settings.humidity(),
-			shift -> climateText("cubism.customize.humidity", shift), shift -> this.update(this.settings.withHumidity(shift))
-		));
 		this.pregenButton = content.addChild(CycleButton.builder(
 				(CubeSettings.Pregen pregen) -> Component.translatable("cubism.customize.pregen." + pregen.getSerializedName()), this.settings.pregen()
 			)
@@ -96,7 +78,7 @@ final class CubeSettingsScreen extends Screen {
 	private static final String[] SIZE_NAMES = {"tiny", "small", "medium", "large", "huge", "massive", "colossal", "planetary"};
 
 	/** The three sizes, and the size of the world if a world preset gave it another one. */
-	private static List<Integer> sizes(int current) {
+	static List<Integer> sizes(int current) {
 		List<Integer> sizes = new ArrayList<>();
 		for (int size : SIZES) {
 			sizes.add(size);
@@ -108,7 +90,7 @@ final class CubeSettingsScreen extends Screen {
 		return sizes;
 	}
 
-	private static Component sizeName(int diameter) {
+	static Component sizeName(int diameter) {
 		for (int i = 0; i < SIZES.length; i++) {
 			if (SIZES[i] == diameter) {
 				return Component.translatable("cubism.customize.size." + SIZE_NAMES[i]);
@@ -121,15 +103,11 @@ final class CubeSettingsScreen extends Screen {
 	 * A whole small cube generates in moments. On a larger cube, the spawn face alone shows the planet sooner. Past
 	 * {@link CubePregen#MAX_DIAMETER_CHUNKS}, the world loads like a vanilla world.
 	 */
-	private static CubeSettings.Pregen defaultPregen(int diameter) {
+	static CubeSettings.Pregen defaultPregen(int diameter) {
 		if (diameter > CubePregen.MAX_DIAMETER_CHUNKS) {
 			return CubeSettings.Pregen.OFF;
 		}
 		return diameter <= SIZES[1] ? CubeSettings.Pregen.WHOLE_CUBE : CubeSettings.Pregen.SPAWN_FACE;
-	}
-
-	private static Component climateText(String key, int shift) {
-		return Component.translatable(key, shift == 0 ? Component.translatable("cubism.customize.climate.normal") : Component.literal(String.format("%+d%%", shift)));
 	}
 
 	private static AbstractSliderButton slider(int min, int max, int initial, IntFunction<Component> text, IntConsumer onChange) {

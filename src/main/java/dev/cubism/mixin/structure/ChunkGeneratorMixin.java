@@ -4,6 +4,7 @@ import dev.cubism.CubismMod;
 import dev.cubism.cube.CubePlanetMath;
 import dev.cubism.cube.SeamLayout;
 import dev.cubism.mixin.worldgen.RandomStateAccessor;
+import dev.cubism.worldgen.CubeClimate;
 import dev.cubism.worldgen.CubeDensityFunctions;
 import dev.cubism.worldgen.CubeSettings;
 import dev.cubism.worldgen.SeamRandomState;
@@ -46,12 +47,14 @@ public abstract class ChunkGeneratorMixin {
 		} else if ((Object) this instanceof NoiseBasedChunkGenerator generator && generator.generatorSettings().is(CubismMod.SEAM_SETTINGS)) {
 			CubeSettings settings = CubeSettings.of(generator);
 			CubePlanetMath.setEdgeRounding(settings.edgeRounding());
-			SeamLayout layout = new SeamLayout(settings.diameterChunks());
+			SeamLayout layout = SeamLayout.of(settings);
 			((CubeSettings.Holder) (Object) generator).cubism$setLayout(layout);
 			((SeamRandomState) (Object) randomState).cubism$enableSeams(layout);
 			if (settings.shiftsClimate()) {
 				RandomStateAccessor router = (RandomStateAccessor) (Object) randomState;
 				router.cubism$setRouter(CubeDensityFunctions.withClimateShift(router.cubism$getRouter(), settings.temperature(), settings.humidity()));
+			}			if (generator.getBiomeSource() instanceof CubeClimate.Source source) {
+				source.cubism$setClimate(CubeClimate.of(settings, source.cubism$parameters(), layout));
 			}
 		}
 	}

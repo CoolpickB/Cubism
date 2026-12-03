@@ -28,6 +28,8 @@ import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
 import net.minecraft.world.level.levelgen.NoiseGeneratorSettings;
 import net.minecraft.world.level.levelgen.RandomState;
 import net.minecraft.world.level.levelgen.SpawnTargetPoint;
+import net.minecraft.world.level.levelgen.synth.SimplexNoise;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.levelgen.densityfunction.DensitySamplerSet;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
@@ -172,22 +174,83 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 		});
 	}
 
+	/** The edge of the lava sea wanders this far in and out along the face. */
+	@Unique
+	private static final float LAVA_SHORE_WOBBLE = 12.0F;
+
+	/** Blocks along the face per turn of the shore wobble. */
+	@Unique
+	private static final float LAVA_SHORE_WAVELENGTH = 96.0F;
+
+	/** The bank under the lava climbs from the floor to over the lava over this many blocks. */
+	@Unique
+	private static final float LAVA_SHORE_RAMP_IN = 16.0F;
+
+	/** Past the shore, the bank goes down to the floor again over this many blocks, short of the edge of the cube. */
+	@Unique
+	private static final float LAVA_SHORE_RAMP_OUT = 20.0F;
+
+	@Unique
+	private static final SimplexNoise LAVA_SHORE_NOISE = new SimplexNoise(RandomSource.create(0x1A7A5EAL));
+
 	/**
 	 * True for the cube position of a storage position that lies over the face of the bedrock cube up to
-	 * {@link #LAVA_SEA_HEIGHT}, at least {@link #LAVA_SEA_EDGE_MARGIN} from its nearest edge. The nearest edge of a face is
-	 * across the larger of the two cube axes that are not the face axis.
+	 * {@link #LAVA_SEA_HEIGHT}, inside the shore, see {@link #cubism$pastShore}.
 	 */
 	@Unique
 	private static boolean cubism$inLavaSea(SeamLayout layout, int x, int y, int z) {
 		int[] cube = new int[3];
 		layout.toCube(layout.faceIndexAt(x), x, y, z, cube);
+		int half = layout.innerBedrockRadius + CoreCavern.BEDROCK_TOP;
+		int top = Math.max(Math.abs(cube[0]), Math.max(Math.abs(cube[1] - layout.centerY), Math.abs(cube[2])));
+		return top - half <= LAVA_SEA_HEIGHT && cubism$pastShore(cube, layout.centerY, half) <= 0.0F;
+	}
+
+	/**
+	 * How far a cube position lies past the shore of the lava sea, toward the nearest edge of the face of the bedrock
+	 * cube. The nearest edge is across the larger of the two cube axes that are not the face axis. The shore lies about
+	 * {@link #LAVA_SEA_EDGE_MARGIN} in from the edges and wanders, so that it does not run as a straight line across an
+	 * open cave of a large cube. The wobble reads the position on the bedrock cube, so two faces that see one position
+	 * agree, and the height above the floor does not tilt the shore.
+	 */
+	@Unique
+	private static float cubism$pastShore(int[] cube, int centerY, int half) {
 		int a = Math.abs(cube[0]);
-		int b = Math.abs(cube[1] - layout.centerY);
+		int b = Math.abs(cube[1] - centerY);
 		int c = Math.abs(cube[2]);
 		int top = Math.max(a, Math.max(b, c));
 		int across = a + b + c - top - Math.min(a, Math.min(b, c));
+		double k = (double) half / Math.max(1, top) / LAVA_SHORE_WAVELENGTH;
+		float wobble = LAVA_SHORE_NOISE.get(cube[0] * k, (cube[1] - centerY) * k, cube[2] * k) * LAVA_SHORE_WOBBLE;
+		return across - (half - LAVA_SEA_EDGE_MARGIN) + wobble;
+	}
+
+	/**
+	 * The lava sea is decided once per aquifer cell, so it stopped on the cell lines near its edge, as straight walls of
+	 * lava with no bank in front of them. A bank of stone now rises under the lava to over its surface at the shore and
+	 * goes down again behind it, where open caves reach the floor of the core. Lava of a cell that reaches past the
+	 * shore turns to air. Returns null for the bank, air for cut lava, or the state of the aquifer.
+	 */
+	@Unique
+	private static @Nullable BlockState cubism$lavaShore(SeamLayout layout, int x, int y, int z, @Nullable BlockState state) {
 		int half = layout.innerBedrockRadius + CoreCavern.BEDROCK_TOP;
-		return top - half <= LAVA_SEA_HEIGHT && across <= half - LAVA_SEA_EDGE_MARGIN;
+		// The face axis of the storage frame is Y, so a block higher than this lies over the band in every frame.
+		if (y - layout.centerY > half + LAVA_SEA_HEIGHT + 1 || half <= LAVA_SEA_EDGE_MARGIN) {
+			return state;
+		}
+		int[] cube = new int[3];
+		layout.toCube(layout.faceIndexAt(x), x, y, z, cube);
+		int height = Math.max(Math.abs(cube[0]), Math.max(Math.abs(cube[1] - layout.centerY), Math.abs(cube[2]))) - half;
+		if (height < 1 || height > LAVA_SEA_HEIGHT + 1) {
+			return state;
+		}
+		float past = cubism$pastShore(cube, layout.centerY, half);
+		float crest = LAVA_SEA_HEIGHT + 1;
+		float bank = past <= 0.0F ? crest * (1.0F + past / LAVA_SHORE_RAMP_IN) : crest * (1.0F - past / LAVA_SHORE_RAMP_OUT);
+		if (height <= bank) {
+			return null;
+		}
+		return past > 0.0F && state != null && state.is(Blocks.LAVA) ? Blocks.AIR.defaultBlockState() : state;
 	}
 
 	/**
@@ -205,12 +268,21 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 	)
 	private @Nullable BlockState cubism$seaInsteadOfBarrier(Aquifer aquifer, int x, int y, int z, double density, Operation<BlockState> original) {
 		BlockState state = original.call(aquifer, x, y, z, density);
-		if (density > 0.0 || state != null && state.is(Blocks.LAVA)) {
+		if (density > 0.0) {
 			return state;
 		}
 		NoiseBasedChunkGenerator generator = (NoiseBasedChunkGenerator) (Object) this;
 		SeamLayout layout = SeamLayout.of(generator);
 		if (layout == null) {
+			return state;
+		}
+		if (!layout.nether) {
+			BlockState shore = cubism$lavaShore(layout, x, y, z, state);
+			if (shore != state) {
+				return shore;
+			}
+		}
+		if (state != null && state.is(Blocks.LAVA)) {
 			return state;
 		}
 		if (state == null) {

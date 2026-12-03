@@ -11,17 +11,19 @@ import net.minecraft.resources.Identifier;
 
 import java.util.function.Consumer;
 
-/** A compass icon that switches the direction markers of the cube preview on and off. */
-final class CompassToggle extends AbstractWidget {
+/** An icon over the cube preview that switches one of its views on and off. A switched off icon is gray. */
+final class IconToggle extends AbstractWidget {
 	private static final int SIZE = 20;
-	private static final Identifier ICON = Identifier.withDefaultNamespace("textures/item/compass_16.png");
+	private final Identifier icon;
 	private final Consumer<Boolean> onChange;
-	private boolean on = true;
+	private boolean on;
 
-	CompassToggle(Consumer<Boolean> onChange) {
-		super(0, 0, SIZE, SIZE, Component.translatable("cubism.customize.compass"));
+	IconToggle(Identifier icon, String key, boolean on, Consumer<Boolean> onChange) {
+		super(0, 0, SIZE, SIZE, Component.translatable(key));
+		this.icon = icon;
+		this.on = on;
 		this.onChange = onChange;
-		this.setTooltip(Tooltip.create(Component.translatable("cubism.customize.compass.tooltip")));
+		this.setTooltip(Tooltip.create(Component.translatable(key)));
 	}
 
 	@Override
@@ -35,7 +37,7 @@ final class CompassToggle extends AbstractWidget {
 		int x = this.getX();
 		int y = this.getY();
 		int tint = this.on ? 0xFFFFFFFF : this.isHovered() ? 0xFFB0B0B0 : 0xFF707070;
-		graphics.blit(RenderPipelines.GUI_TEXTURED, ICON, x + 2, y + 2, 0.0F, 0.0F, 16, 16, 16, 16, tint);
+		graphics.blit(RenderPipelines.GUI_TEXTURED, this.icon, x + 2, y + 2, 0.0F, 0.0F, 16, 16, 16, 16, tint);
 	}
 
 	@Override

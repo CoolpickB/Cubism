@@ -57,7 +57,7 @@ public class CubismClient implements ClientModInitializer {
 
 		ClientPlayNetworking.registerGlobalReceiver(CubeNetworking.SeamPayload.TYPE, (payload, context) -> {
 			CubePlanetMath.setEdgeRounding(payload.edgeRounding());
-			SeamLayout overworld = new SeamLayout(payload.diameterChunks());
+			SeamLayout overworld = new SeamLayout(payload.diameterChunks(), payload.deepslateDepth(), payload.coreDepth());
 			SeamLayout.setClient(overworld, payload.cubeNether() ? SeamLayout.nether(overworld) : null);
 			ClientLevel level = context.client().level;
 			SeamClient.layout = level == null ? null : SeamLayout.of(level);

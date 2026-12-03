@@ -60,8 +60,9 @@ public final class CubeBiomeMap {
 		private final Climate.Sampler climate;
 		private final int radius;
 		private final int centerY;
-		private final int innerBedrockRadius;
+		private final SeamLayout layout;
 		private final int edgeRounding;
+		private final @Nullable CubeClimate rules;
 
 		public Sampler(
 			HolderGetter<NormalNoise> noises, NoiseGeneratorSettings settings, MultiNoiseBiomeSource biomes, CubeSettings cube, long seed
@@ -70,13 +71,14 @@ public final class CubeBiomeMap {
 			this.seed = seed;
 			this.radius = CubePlanetMath.getRadiusBlocks(cube.diameterChunks());
 			this.centerY = CubePlanetMath.getCenterY(cube.diameterChunks());
-			this.innerBedrockRadius = CubePlanetMath.getInnerBedrockRadius(cube.diameterChunks());
+			this.layout = SeamLayout.of(cube);
 			this.edgeRounding = cube.edgeRounding();
+			this.rules = CubeClimate.of(cube, ((CubeClimate.Source) biomes).cubism$parameters(), this.layout);
 			RandomState state = RandomState.create(
 				noises, seed, settings.useLegacyRandomSource(), settings.defaultBlock(), settings.seaLevel(),
 				CubeDensityFunctions.rewriteRouter(
 					CubeDensityFunctions.withClimateShift(settings.noiseRouter(), cube.temperature(), cube.humidity()),
-					this.centerY, this.radius, CubePlanetMath.TOP_SURFACE_Y, this.innerBedrockRadius, this.edgeRounding
+					this.centerY, this.radius, CubePlanetMath.TOP_SURFACE_Y, this.layout.innerBedrockRadius, this.layout.deepslateDepth, this.edgeRounding
 				)
 			);
 			this.randomState = state;
@@ -110,7 +112,6 @@ public final class CubeBiomeMap {
 			Set<Holder<Biome>> present = new HashSet<>();
 			Set<Holder<Biome>> missing = wanted == null ? null : new HashSet<>(wanted);
 			double step = 2.0 * this.radius / cells;
-			float crustScale = (this.radius - this.innerBedrockRadius) / 128.0F;
 			for (int face = 0; face < SeamLayout.FACES.length; face++) {
 				if (stop.getAsBoolean()) {
 					return null;
@@ -126,7 +127,7 @@ public final class CubeBiomeMap {
 						present.add(biome);
 						if (s % CAVE_STEP == 0 && t % CAVE_STEP == 0) {
 							for (int vanillaY : CAVE_LAYERS_VANILLA_Y) {
-								present.add(this.caveBiome(point(axes, n, u, v, this.radius - (64 - vanillaY) * crustScale)));
+								present.add(this.caveBiome(point(axes, n, u, v, this.radius - this.crustDepth(vanillaY))));
 							}
 						}
 					}
@@ -138,15 +139,18 @@ public final class CubeBiomeMap {
 			return new CubeBiomeMap(cells, surface, present);
 		}
 
+		private float crustDepth(int vanillaY) {
+			return CubePlanetMath.crustDepth(CubePlanetMath.TOP_SURFACE_Y - vanillaY, this.layout.deepslateDepth, this.layout.coreDepth);
+		}
+
 		/**
 		 * The cave biomes under a surface position of the level, on the layers that {@link #sample} looks at. The normal
 		 * is that of the face that the position is on.
 		 */
 		public List<Holder<Biome>> caveBiomesBelow(int[] surface, Vec3i normal) {
-			float crustScale = (this.radius - this.innerBedrockRadius) / 128.0F;
 			List<Holder<Biome>> found = new ArrayList<>();
 			for (int vanillaY : CAVE_LAYERS_VANILLA_Y) {
-				float depth = (64 - vanillaY) * crustScale;
+				float depth = this.crustDepth(vanillaY);
 				found.add(this.caveBiome(new int[] {
 					(int) Math.floor(surface[0] - normal.getX() * depth),
 					(int) Math.floor(surface[1] - normal.getY() * depth),
@@ -157,19 +161,21 @@ public final class CubeBiomeMap {
 		}
 
 		private Holder<Biome> caveBiome(int[] p) {
-			return this.biomes.getNoiseBiome(this.climate.sample(p[0] >> 2, p[1] >> 2, p[2] >> 2));
+			Climate.TargetPoint target = this.climate.sample(p[0] >> 2, p[1] >> 2, p[2] >> 2);
+			return this.rules == null ? this.biomes.getNoiseBiome(target) : this.rules.atCube(p[0], p[1], p[2], target);
 		}
 
 		private Holder<Biome> surfaceBiome(int[] p) {
 			Climate.Sampler c = this.climate;
-			return this.biomes.getNoiseBiome(Climate.target(
+			Climate.TargetPoint target = Climate.target(
 				c.temperature().sampleValue(p[0], p[1], p[2]),
 				c.humidity().sampleValue(p[0], p[1], p[2]),
 				c.continentalness().sampleValue(p[0], p[1], p[2]),
 				c.erosion().sampleValue(p[0], p[1], p[2]),
 				0.0F,
 				c.weirdness().sampleValue(p[0], p[1], p[2])
-			));
+			);
+			return this.rules == null ? this.biomes.getNoiseBiome(target) : this.rules.atCube(p[0], p[1], p[2], target);
 		}
 
 		/** A block position of the level at {@code a * u + b * v + n * height} from the cube center. */

@@ -102,7 +102,7 @@ public final class CubePregen {
 		if (settings.pregen() == CubeSettings.Pregen.OFF || !supports(settings)) {
 			return 0;
 		}
-		SeamLayout layout = new SeamLayout(settings.diameterChunks());
+		SeamLayout layout = SeamLayout.of(settings);
 		int face = settings.spawnFaceIndex();
 		return columns(layout, settings.pregen(), face).length;
 	}

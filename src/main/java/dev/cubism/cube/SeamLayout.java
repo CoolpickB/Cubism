@@ -77,25 +77,40 @@ public final class SeamLayout {
 	public final SeamFold fold;
 	public final CubeGravity gravity;
 	public final int innerBedrockRadius;
+	/** Depths under the surface of the top of the deepslate and of the bedrock core, see {@link CubePlanetMath#vanillaDepth}. */
+	public final int deepslateDepth;
+	public final int coreDepth;
 	/** Distance between region centers. A wedge is 2(R + open height) + 1 blocks wide at the top, and region edges are chunk-aligned. */
 	public final int spacing;
 	private final int[][] rotations = new int[FACES.length + 1][];
 	private final int[][][] motions = new int[FACES.length + 1][FACES.length + 1][];
 
+	/** The overworld cube of a size with the default layers. */
 	public SeamLayout(int diameterChunks) {
+		this(diameterChunks, CubePlanetMath.DEFAULT_DEEPSLATE_DEPTH, CubePlanetMath.DEFAULT_CORE_DEPTH);
+	}
+
+	public SeamLayout(int diameterChunks, int deepslateDepth, int coreDepth) {
 		this(
 			CubePlanetMath.getRadiusBlocks(diameterChunks), CubePlanetMath.TOP_SURFACE_Y, CubePlanetMath.ATMOSPHERE_HEIGHT,
-			CubePlanetMath.getInnerBedrockRadius(diameterChunks), false
+			CubePlanetMath.getInnerBedrockRadius(diameterChunks, coreDepth), deepslateDepth, false
 		);
 	}
 
-	private SeamLayout(int radius, int surfaceY, int openHeight, int innerBedrockRadius, boolean nether) {
+	public static SeamLayout of(CubeSettings settings) {
+		int[] depths = settings.generatedLayerDepths();
+		return new SeamLayout(settings.diameterChunks(), depths[0], depths[1]);
+	}
+
+	private SeamLayout(int radius, int surfaceY, int openHeight, int innerBedrockRadius, int deepslateDepth, boolean nether) {
 		this.nether = nether;
 		this.radius = radius;
 		this.surfaceY = surfaceY;
 		this.centerY = surfaceY - radius;
 		this.openHeight = openHeight;
 		this.innerBedrockRadius = innerBedrockRadius;
+		this.coreDepth = radius - innerBedrockRadius;
+		this.deepslateDepth = Math.clamp(deepslateDepth, 1, this.coreDepth - 1);
 		this.spacing = (Math.floorDiv(this.radius + openHeight, 16) + 1) * 32;
 		for (int i = 0; i < FACES.length; i++) {
 			this.rotations[i] = rotation(FACES[i]);
@@ -117,7 +132,16 @@ public final class SeamLayout {
 	 */
 	public static SeamLayout nether(SeamLayout overworld) {
 		int radius = overworld.radius / NETHER_SCALE - NETHER_LAVA_LEVEL;
-		return new SeamLayout(radius, 0, NETHER_CAVE_HEIGHT, radius - NETHER_DEPTH_SPAN, true);
+		return new SeamLayout(radius, 0, NETHER_CAVE_HEIGHT, radius - NETHER_DEPTH_SPAN, NETHER_DEPTH_SPAN / 2, true);
+	}
+
+	/**
+	 * The storage Y of a vanilla Y. Ores, carvers, structures and the deepslate rule pick their heights in vanilla Y,
+	 * and the crust bands stretch them to the layers of this cube. Above the surface the two are the same.
+	 */
+	public int storageY(int vanillaY) {
+		int depth = this.surfaceY - vanillaY;
+		return depth <= 0 ? vanillaY : this.surfaceY - Math.round(CubePlanetMath.crustDepth(depth, this.deepslateDepth, this.coreDepth));
 	}
 
 	/** The radius of the overworld cube that this cube belongs to. */

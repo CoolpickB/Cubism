@@ -27,6 +27,8 @@ Every system in the mod obeys these rules:
 - **Edge contacts.** Near an edge, you can stand on the side of a block from the next face. That block gives its step sound and particles. Slime, honey, ice, soul sand, magma, hay and some other blocks act on you from any side: slime bounces you, and ice is slippery. Other blocks act only from their top, so the side of a bed does not bounce you.
 - **Edge redstone.** Redstone dust, repeaters, comparators and observers work across an edge. Dust on two faces joins under the edge block, as it does when it climbs a block. Hoppers move items into containers on the next face, through the turned side. A comparator reads a container or an item frame on the next face. Powered rails pass power over an edge, and sculk sensors hear vibrations from the next face. A piston does not push into a block of the next face that cannot turn, such as stairs.
 - **Terrain.** Terrain continues across edges with no cliffs or gaps. Heights, biomes, caves, ores and decoration follow the vanilla rules.
+- **Layers.** On the Customize screen, the pickaxe opens a cut through the cube. Drag the rings to set where the deepslate starts and how deep the bedrock core is. Deepslate, caves and ores follow these layers. Diamonds and redstone stay just above the core, and ores keep their vanilla density. The default layers are the vanilla layers.
+- **Climate.** The climate can be even, or have cold poles at two opposite corners. You can also change the temperature and the humidity. Click a face name on the preview to give that face its own set of biomes. Oceans, rivers, beaches and caves stay.
 - **Light.** Sky light comes from the local up of each face. The bottom face is not dark at noon.
 - **Navigation.** Commands, F3 and `/locate` use cube coordinates. Compasses and eyes of ender point across edges. The clock shows the local time of the face.
 - **Structures.** Structures generate on all faces. Villages, ancient cities, trial chambers and mineshafts fold across an edge. Other structures move in from the edge, or they do not generate. Each world has 1 to 3 strongholds, by size.
@@ -75,6 +77,7 @@ The Steadfast effect keeps you on the face where you stand. Use it to mine near 
 - Chunks are not culled across faces. On a small cube at a high view distance, the whole opposite face is sent.
 - Entities and particles use the light of the face the camera is on.
 - Of the shader packs, only Complementary Unbound r5.9.3 follows the shape of the cube.
+- The core of the generated world is at most 191 blocks under the surface. The layer view lets you set it deeper.
 - Maps are blank past the edge of a face.
 - Sometimes a short strip of chunks near an edge does not show. Fly away and come back to load it again.
 
