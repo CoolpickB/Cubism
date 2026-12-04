@@ -717,7 +717,7 @@ public final class CubeFlight {
 		return ground.slerp(physical, blend * blend * (3.0F - 2.0F * blend));
 	}
 
-	/** Smooth body/eye up, independent of movement gravity and the camera-tilt preference. Server rays use this too. */
+	/** Smooth center-based eye/free-flight reference. The grounded avatar uses {@link #modelFrame} instead. */
 	public static Quaternionf bodyFrame(Entity entity, float partialTicks) {
 		SeamLayout layout = SeamLayout.of(entity.level());
 		if (layout == null) {
@@ -729,6 +729,23 @@ public final class CubeFlight {
 		return entity instanceof LocalPlayer && hasSpaceFrame && SeamInteraction.regionFace(layout, center.x, center.z) == SeamLayout.SPACE
 			? new Quaternionf().rotationTo(spaceFrame.transform(new Vector3f(0.0F, 1.0F, 0.0F)), up).mul(spaceFrame)
 			: new Quaternionf().rotationTo(0.0F, 1.0F, 0.0F, up.x, up.y, up.z);
+	}
+
+	/**
+	 * The avatar stands upright in its supporting face, including ordinary jumps. Tilting the whole model with the
+	 * analytic eye reference raised its feet off level ground. Powered flight follows its control frame; gliding
+	 * and space retain their free orientation. The collision center remains the pivot of a turned airborne model.
+	 */
+	public static Quaternionf modelFrame(LocalPlayer player, float partialTicks) {
+		SeamLayout layout = SeamLayout.of(player.level());
+		int face = layout == null ? -1 : SeamInteraction.regionFace(layout, player.getX(), player.getZ());
+		if (face < 0) {
+			return new Quaternionf();
+		}
+		if (SeamCrossing.flies(player)) {
+			return frame(player, partialTicks);
+		}
+		return face == SeamLayout.SPACE ? bodyFrame(player, partialTicks) : new Quaternionf();
 	}
 
 	/**

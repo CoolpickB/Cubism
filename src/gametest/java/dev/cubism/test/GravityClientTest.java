@@ -46,6 +46,7 @@ public final class GravityClientTest implements FabricClientGameTest {
 		}).create()) {
 			world.getConnection().waitForChunksDownload();
 			context.waitFor(client -> client.level != null && SeamLayout.of(client.level) != null);
+			AvatarModelClientTest.run(context, world);
 			ItemTargetingClientTest.run(context, world);
 			FlightMotionTest.run(context, world);
 			PitchOnlyClientTest.run(context, world);
@@ -449,6 +450,7 @@ public final class GravityClientTest implements FabricClientGameTest {
 
 	/** Exercises actual camera and pick mixins at multiple render fractions, not just matching helper calculations. */
 	static void checkCameraAim(Minecraft client) {
+		AvatarModelClientTest.checkFacing(client);
 		var player = client.player;
 		var camera = client.gameRenderer.mainCamera();
 		for (float partial : new float[] {0, 0.25F, 0.5F, 0.75F, 1}) {

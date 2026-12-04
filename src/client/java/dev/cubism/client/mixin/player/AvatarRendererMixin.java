@@ -2,6 +2,7 @@ package dev.cubism.client.mixin.player;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import dev.cubism.client.CubeFlight;
+import dev.cubism.cube.SeamLayout;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.entity.player.AvatarRenderer;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
@@ -20,43 +21,43 @@ import java.util.Map;
 import java.util.WeakHashMap;
 
 /**
- * The local player's model uses the same physical orientation and body-center anchor as its eye and collision body.
- * Rotating about the feet on the ground displaced the model from that body, by almost a block at a corner. A stable
- * center also keeps ordinary jumps, landing, flight transitions and storage handoffs from swinging the model sideways.
+ * The local avatar stands on its supporting ground, while its head follows the precise interpolated gaze.
+ * Airborne flight frames turn about the collision center. The camera's separate analytic eye reference must not
+ * lean a grounded model or carry a storage-yaw offset into a different model frame.
  */
 @Mixin(AvatarRenderer.class)
 public abstract class AvatarRendererMixin {
-	/** The physical frame of each render state that shows the local player near an edge. Render thread only. */
+	/** The flight frame of each render state that shows the local player. Render thread only. */
 	@Unique
 	private static final Map<AvatarRenderState, Quaternionf> AIR = new WeakHashMap<>();
 
 	@Inject(method = "extractRenderState(Lnet/minecraft/world/entity/Avatar;Lnet/minecraft/client/renderer/entity/state/AvatarRenderState;F)V", at = @At("TAIL"))
 	private void cubism$poseInAirFrame(Avatar entity, AvatarRenderState state, float partialTicks, CallbackInfo ci) {
-		if (!(entity instanceof LocalPlayer player)) {
+		AIR.remove(state);
+		if (!(entity instanceof LocalPlayer player) || SeamLayout.of(entity.level()) == null) {
 			return;
 		}
-		Quaternionf air = CubeFlight.bodyFrame(player, partialTicks);
-		if (Math.abs(air.x) < 1.0E-6F && Math.abs(air.y) < 1.0E-6F && Math.abs(air.z) < 1.0E-6F) {
-			AIR.remove(state);
-			return;
+		Quaternionf air = CubeFlight.modelFrame(player, partialTicks);
+		if (Math.abs(air.x) > 1.0E-6F || Math.abs(air.y) > 1.0E-6F || Math.abs(air.z) > 1.0E-6F) {
+			AIR.put(state, air);
 		}
-		AIR.put(state, air);
-		float headRot = Mth.rotLerp(partialTicks, entity.yHeadRotO, entity.yHeadRot);
-		// The look of this frame. The head yaw follows it a tick late, and close to straight down in a tilted frame the
-		// yaw turns far for a small turn of the look, so the late yaw with the pitch of this frame jerked the model.
-		float[] head = CubeFlight.anglesIn(air, player.getViewYRot(partialTicks), player.getViewXRot(partialTicks));
-		// The body keeps its yaw relative to the head. Its own direction turned into the air frame would point off the
-		// look, because the horizontal of the face is not the horizontal of the air frame. In a glide, vanilla turns the
-		// body toward the horizontal flight of the face frame, which next to an edge points away from the look, and
-		// after a crossing the body takes seconds to turn back. The bank of the glide already shows the flight, so the
-		// body follows the head there.
-		float bodyRot = state.isFallFlying ? head[0] : head[0] + Mth.wrapDegrees(state.bodyRot - headRot);
-		state.bodyRot = bodyRot;
-		state.yRot = Mth.wrapDegrees(head[0] - bodyRot);
-		state.xRot = head[1];
-		// The bank of the glide compares the flight with the look across the horizontal of the air frame.
 		Quaternionf toAir = new Quaternionf(air).conjugate();
-		Vec3 look = cubism$turn(toAir, entity.getViewVector(partialTicks));
+		Vec3 look = cubism$turn(toAir, CubeFlight.viewLook(player, partialTicks, entity.getViewVector(partialTicks)));
+		Vector3f body = toAir.transform(CubeFlight.look(state.bodyRot, 0.0F));
+		float headRot = look.horizontalDistanceSqr() > 1.0E-10
+			? (float) Math.toDegrees(Math.atan2(-look.x, look.z)) : state.bodyRot;
+		float bodyRot = state.isFallFlying || body.x * body.x + body.z * body.z < 1.0E-10F ? headRot
+			: (float) Math.toDegrees(Math.atan2(-body.x, body.z));
+		// Keep vanilla's torso lag and walking heading, but turn a quick mouse reversal before twisting the neck.
+		bodyRot = headRot - Mth.clamp(Mth.wrapDegrees(headRot - bodyRot), -85.0F, 85.0F);
+		state.bodyRot = bodyRot;
+		state.yRot = Mth.wrapDegrees(headRot - bodyRot);
+		state.xRot = (float) Math.toDegrees(Math.atan2(-look.y, look.horizontalDistance()));
+		if (state.isUpsideDown) {
+			state.yRot = -state.yRot;
+			state.xRot = -state.xRot;
+		}
+		// Glide banking compares two directions expressed in the same model frame.
 		Vec3 movement = cubism$turn(toAir, player.avatarState().deltaMovementOnPreviousTick().lerp(entity.getDeltaMovement(), partialTicks));
 		if (movement.horizontalDistanceSqr() > 1.0E-5F && look.horizontalDistanceSqr() > 1.0E-5F) {
 			double dot = movement.horizontal().normalize().dot(look.horizontal().normalize());

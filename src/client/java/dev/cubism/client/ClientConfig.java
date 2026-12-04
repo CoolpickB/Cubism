@@ -41,7 +41,7 @@ public final class ClientConfig {
 	/**
 	 * Whether stabilized pitch follows the smooth cube-field orientation reference across the face. Off, its target
 	 * stays upright until near a seam. The screen levels sideways against the surface; movement pulls toward the
-	 * supporting ground, while the body and eye retain the smooth orientation reference.
+	 * supporting ground. The avatar stands on that ground; eye placement retains the smooth orientation reference.
 	 */
 	private static boolean edgeCameraTilt = Boolean.parseBoolean(PROPERTIES.getProperty(EDGE_CAMERA_TILT, "true"));
 

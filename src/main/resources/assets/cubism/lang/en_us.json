@@ -108,7 +108,7 @@
   "cubism.customize.history.back": "Previous seed",
   "cubism.customize.history.forward": "Next seed",
   "options.cubism.edgeCameraTilt": "Edge Camera Tilt",
-  "options.cubism.edgeCameraTilt.tooltip": "The camera gently follows the forward/backward incline, keeping the ground level sideways with smooth edge transitions and immediate mouse input. Turn this off for reduced pitch on foot: its target stays level with the face until the last 2 blocks before a seam. Movement gravity pulls toward the ground; the body and eye follow the smooth cube-field orientation.",
+  "options.cubism.edgeCameraTilt.tooltip": "The camera gently follows the forward/backward incline, keeping the ground level sideways with smooth edge transitions and immediate mouse input. Turn this off for reduced pitch on foot: its target stays level with the face until the last 2 blocks before a seam. Movement gravity and the grounded player model follow the ground; eye placement uses the smooth cube-field orientation.",
   "item.cubism.heavy_boots": "Heavy Boots",
   "item.cubism.heavy_upgrade_smithing_template": "Heavy Upgrade",
   "item.cubism.smithing_template.heavy_upgrade.applies_to": "Iron Boots",

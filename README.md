@@ -45,7 +45,7 @@ The client options are in `config/cubism-client.properties`. The game writes thi
 | Key | Default | Effect |
 |---|---|---|
 | `debugCommands` | `false` | Adds the `/cubelight` and `/cubevoxy` commands. For debugging. |
-| `edgeCameraTilt` | `true` | Stabilized forward/backward tilt follows the smooth cube-field orientation reference, with sideways screen leveling. When false, reduced pitch on foot delays the target turn until the last 2 blocks before a seam. Movement gravity follows the ground; body/eye placement uses the smooth reference. Also available in Accessibility options. |
+| `edgeCameraTilt` | `true` | Stabilized forward/backward tilt follows the smooth cube-field orientation reference, with sideways screen leveling. When false, reduced pitch on foot delays the target turn until the last 2 blocks before a seam. Movement gravity and the grounded avatar follow the ground; eye placement uses the smooth reference. Also available in Accessibility options. |
 | `showStorageLine` | `false` | F3 shows the storage position and the chunks that are missing near you. For debugging. |
 | `traceLoads` | `false` | Each world load writes a timeline to `logs/cubism-load-<time>.log`. For debugging. |
 | `traceLook` | `false` | The look and the face of the player go to `logs/cubism-look.log`. For debugging. |

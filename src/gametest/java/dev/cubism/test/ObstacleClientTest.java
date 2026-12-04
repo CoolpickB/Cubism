@@ -3,7 +3,6 @@ package dev.cubism.test;
 import com.mojang.blaze3d.vertex.PoseStack;
 import dev.cubism.client.CubeFlight;
 import dev.cubism.cube.SeamLayout;
-import dev.cubism.gravity.GravityMotion;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.fabricmc.loader.api.FabricLoader;
@@ -220,9 +219,8 @@ final class ObstacleClientTest {
 			}
 			float half = player.getBbHeight() / 2;
 			Vector3f center = pose.last().pose().transformPosition(0, half / state.scale, 0, new Vector3f());
-			Vec3 up = GravityMotion.down(player, player.getPosition(partial).add(0, half, 0)).reverse();
 			Vec3 eye = new Vec3(pose.last().pose().transformPosition(0, player.getEyeHeight() / state.scale, 0, new Vector3f()));
-			Vec3 expectedEye = new Vec3(0, half, 0).add(up.scale(player.getEyeHeight() - half));
+			Vec3 expectedEye = new Vec3(0, player.getEyeHeight(), 0);
 			error = Math.max(error, Math.max(new Vec3(center).distanceTo(new Vec3(0, half, 0)), eye.distanceTo(expectedEye)));
 		}
 		return error;
