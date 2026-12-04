@@ -64,7 +64,7 @@ public final class CubeFlight {
 	private static final Quaternionf spaceFrame = new Quaternionf();
 	private static boolean hasSpaceFrame;
 	/**
-	 * The view frame of flight above the build height and of space past the exosphere. It does not follow the pull:
+	 * The view frame of flight in the space region and of space past the exosphere. It does not follow the pull:
 	 * the look turns about its up, as on the ground, and a look past straight up or down turns the frame over with it,
 	 * so the view can loop with no roll. The weight is 1 while it holds.
 	 */
@@ -580,8 +580,8 @@ public final class CubeFlight {
 	}
 
 	/**
-	 * Starts, keeps or ends {@link #freeFrame}. It holds in creative or spectator flight above the build height, and
-	 * for every player past the exosphere, where the pull fades out. It starts from the view frame of the last tick,
+	 * Starts, keeps or ends {@link #freeFrame}. It holds in creative or spectator flight in the space region, and for
+	 * every player past the exosphere, where the pull fades out. It starts from the view frame of the last tick,
 	 * which leaves the screen as it was: past the pull, the view frame of this tick is the storage frame. When it ends,
 	 * the view frame of the pull holds at once and the camera eases to it, as at a crossing (see {@link #freeEnded}).
 	 */
@@ -598,10 +598,10 @@ public final class CubeFlight {
 		boolean free = false;
 		if (region >= 0 && !held && !player.isFallFlying() && !player.isPassenger() && !BarrelRoll.rolling(player)) {
 			Vec3 p = layout.cubeOffset(region, player.getX(), player.getY(), player.getZ());
-			// A gap on the way back keeps the frame from starting and ending each tick at a limit.
+			// A gap on the way back keeps the frame from starting and ending each tick at the exosphere. The space
+			// region has its own gap between the limits to leave and to come back.
 			double gap = freeWeight >= 1.0F ? FREE_RETURN_GAP : 0.0;
-			double level = Math.max(Math.abs(p.x), Math.max(Math.abs(p.y), Math.abs(p.z)));
-			free = flying && level > layout.stratosphereTop() - gap || p.length() > layout.gravity.exosphereRadius() - gap;
+			free = region == SeamLayout.SPACE && (flying || p.length() > layout.gravity.exosphereRadius() - gap);
 		}
 		if (!free) {
 			if (freeWeight > 0.0F) {
