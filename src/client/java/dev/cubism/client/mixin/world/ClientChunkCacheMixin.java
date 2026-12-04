@@ -143,7 +143,8 @@ public abstract class ClientChunkCacheMixin {
 
 	@Inject(method = "getChunk(IILnet/minecraft/world/level/chunk/status/ChunkStatus;Z)Lnet/minecraft/world/level/chunk/LevelChunk;", at = @At("HEAD"), cancellable = true)
 	private void cubism$getSeamChunk(int chunkX, int chunkZ, ChunkStatus status, boolean loadOrGenerate, CallbackInfoReturnable<LevelChunk> cir) {
-		if (!this.seamChunks.isEmpty() && this.cubism$isSeamChunk(chunkX, chunkZ)) {
+		// Not seamChunks.isEmpty() first: on a ConcurrentHashMap it sums the counters, which cost more than the test.
+		if (this.cubism$isSeamChunk(chunkX, chunkZ)) {
 			LevelChunk chunk = this.seamChunks.get(cubism$key(ChunkPos.pack(chunkX, chunkZ)));
 			if (chunk != null) {
 				cir.setReturnValue(chunk);
