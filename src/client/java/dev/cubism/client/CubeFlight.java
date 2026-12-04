@@ -64,9 +64,9 @@ public final class CubeFlight {
 	private static final Quaternionf spaceFrame = new Quaternionf();
 	private static boolean hasSpaceFrame;
 	/**
-	 * The view frame past the exosphere. It does not follow the pull: the look turns about its up, as on the ground,
-	 * and a look past straight up or down turns the frame over with it, so the view can loop with no roll. The weight
-	 * is 1 while it holds, and eases the view back to the pull when it ends.
+	 * The view frame of flight above the build height and of space past the exosphere. It does not follow the pull:
+	 * the look turns about its up, as on the ground, and a look past straight up or down turns the frame over with it,
+	 * so the view can loop with no roll. The weight is 1 while it holds.
 	 */
 	private static final Quaternionf freeFrame = new Quaternionf();
 	private static float freeWeight;
@@ -74,6 +74,7 @@ public final class CubeFlight {
 	private static int freeRegion = -1;
 	private static final Quaternionf lastView = new Quaternionf();
 	private static final double FREE_RETURN_GAP = 8.0;
+	private static boolean freeEnded;
 	/** The last ticks before a crossing and the ticks after it, for the load trace. */
 	private static final ArrayDeque<String> RECENT_TICKS = new ArrayDeque<>();
 	private static int traceTicksLeft;
@@ -163,7 +164,7 @@ public final class CubeFlight {
 		float crossYRot = player.getYRot();
 		float crossXRot = player.getXRot();
 		tickSpaceFrame(player);
-		tickFreeFrame(player, held);
+		tickFreeFrame(player, wide, held);
 		tickViewY(player, flies);
 		carryLook(player);
 		traceTick(player);
@@ -243,10 +244,12 @@ public final class CubeFlight {
 			lastUp.set(up);
 		}
 		screenUpO.set(screenUp);
-		// Free flight turns the look and the frame together. When it ends, the screen rolls upright with the frame and
+		// The free frame turns only with the look. When it ends, the screen turns upright in the frame of the pull and
 		// the look stays: carried, a look at the planet would swing to the horizon.
-		if (freeWeight > 0.0F || freeWeightO > 0.0F) {
+		if (freeWeight > 0.0F || freeEnded) {
 			upright(screenUp, syncedLook, view);
+			// At the end the camera eases from the last view, so the screen up does not also move over the tick.
+			screenUpO.set(screenUp);
 			return;
 		}
 		// The tilt ended and the yaw took the screen heading. The last step of the tilt is a fraction of a degree, but
@@ -577,13 +580,14 @@ public final class CubeFlight {
 	}
 
 	/**
-	 * Starts, keeps or ends {@link #freeFrame}. It holds in space past the pull, where no down is left to follow. It
-	 * starts from the view frame of the last tick: the pull fades out toward the exosphere, so that frame is the one the
-	 * view had, and past the pull the view frame of this tick is the storage frame.
+	 * Starts, keeps or ends {@link #freeFrame}. It holds in creative or spectator flight above the build height, and
+	 * for every player past the exosphere, where the pull fades out. It starts from the view frame of the last tick,
+	 * which leaves the screen as it was: past the pull, the view frame of this tick is the storage frame. When it ends,
+	 * the view frame of the pull holds at once and the camera eases to it, as at a crossing (see {@link #freeEnded}).
 	 */
-	private static void tickFreeFrame(LocalPlayer player, boolean held) {
+	private static void tickFreeFrame(LocalPlayer player, boolean flying, boolean held) {
 		SeamLayout layout = SeamLayout.of(player.level());
-		int region = layout == null ? -1 : SeamInteraction.regionFace(layout, player.getX(), player.getZ());
+		int region = layout == null || !layout.hasSpace() ? -1 : SeamInteraction.regionFace(layout, player.getX(), player.getZ());
 		if (freeRegion >= 0 && region >= 0 && region != freeRegion) {
 			Quaternionf motion = SeamRenderer.motionRotation(layout.motion(freeRegion, region));
 			freeFrame.premul(motion);
@@ -591,11 +595,20 @@ public final class CubeFlight {
 		}
 		freeRegion = region;
 		freeWeightO = freeWeight;
-		// The pull fades out from the exosphere on. A gap on the way back keeps the frame from starting and ending each tick there.
-		boolean past = region == SeamLayout.SPACE && layout.cubeOffset(region, player.getX(), player.getY(), player.getZ()).length()
-			> layout.gravity.exosphereRadius() - (freeWeight >= 1.0F ? FREE_RETURN_GAP : 0.0);
-		if (held || !past || player.isFallFlying() || player.isPassenger() || BarrelRoll.rolling(player)) {
-			freeWeight = Math.max(0.0F, freeWeight - 1.0F / EASE_TICKS);
+		boolean free = false;
+		if (region >= 0 && !held && !player.isFallFlying() && !player.isPassenger() && !BarrelRoll.rolling(player)) {
+			Vec3 p = layout.cubeOffset(region, player.getX(), player.getY(), player.getZ());
+			// A gap on the way back keeps the frame from starting and ending each tick at a limit.
+			double gap = freeWeight >= 1.0F ? FREE_RETURN_GAP : 0.0;
+			double level = Math.max(Math.abs(p.x), Math.max(Math.abs(p.y), Math.abs(p.z)));
+			free = flying && level > layout.stratosphereTop() - gap || p.length() > layout.gravity.exosphereRadius() - gap;
+		}
+		if (!free) {
+			if (freeWeight > 0.0F) {
+				freeWeight = 0.0F;
+				freeWeightO = 0.0F;
+				freeEnded = true;
+			}
 			lastView.set(viewFrame(player, 1.0F));
 			return;
 		}
@@ -604,6 +617,13 @@ public final class CubeFlight {
 		}
 		freeWeight = 1.0F;
 		freeWeightO = 1.0F;
+	}
+
+	/** True once after the free frame ended, for the camera to ease from the view it showed. */
+	public static boolean takeFreeEnded() {
+		boolean ended = freeEnded;
+		freeEnded = false;
+		return ended;
 	}
 
 	private static float freeAt(float partialTicks) {

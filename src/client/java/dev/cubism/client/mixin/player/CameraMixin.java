@@ -131,6 +131,9 @@ public abstract class CameraMixin {
 			this.cubism$viewBefore = this.cubism$view;
 		}
 		this.cubism$turnAcrossSeam(partialTicks, now, airTurn);
+		if (this.entity instanceof LocalPlayer && CubeFlight.takeFreeEnded()) {
+			this.cubism$easeFrom(this.rotation, partialTicks, now, airTurn);
+		}
 		this.cubism$rotationBefore.set(this.rotation);
 		this.cubism$timeBefore = this.cubism$lastTime;
 		this.cubism$lastTime = now;
@@ -256,6 +259,22 @@ public abstract class CameraMixin {
 		}
 		this.cubism$lastFace = face;
 		this.cubism$lastPosition = position;
+	}
+
+	/**
+	 * Eases the camera from a rotation that it showed to the rotation of now, as at a crossing. The free frame of
+	 * flight ends in one tick, and the view frame of the pull can hold the screen upside down from it.
+	 */
+	@Unique
+	private void cubism$easeFrom(Quaternionf shown, float partialTicks, float now, Quaternionf airTurn) {
+		float yRot = this.entity.getViewYRot(partialTicks);
+		float xRot = this.entity.getViewXRot(partialTicks);
+		boolean mirrored = Minecraft.getInstance().options.getCameraType().isMirrored();
+		Quaternionf view = new Quaternionf(airTurn).mul(mirrored ? CubeFlight.rolledView(yRot + 180.0F, -xRot, 0.0F) : CubeFlight.rolledView(yRot, xRot, 0.0F));
+		this.cubism$correction.set(new Quaternionf(shown).mul(view.conjugate()));
+		this.cubism$eyeCorrection.identity();
+		this.cubism$flipTime = now;
+		this.cubism$smoothTicks = SMOOTH_TICKS;
 	}
 
 	/** A rotation of the last frame, turned on to the given time at its rate since the frame before. */
