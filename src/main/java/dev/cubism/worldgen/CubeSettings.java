@@ -46,6 +46,11 @@ public record CubeSettings(
 		CubePlanetMath.DEFAULT_DEEPSLATE_DEPTH, CubePlanetMath.DEFAULT_CORE_DEPTH, ClimateMode.EVEN, Map.of(), Optional.empty()
 	);
 
+	/** A climate shift in hundredths of its range. Presets share it. */
+	public static final Codec<Integer> CLIMATE_SHIFT_CODEC = Codec.intRange(MIN_CLIMATE_SHIFT, MAX_CLIMATE_SHIFT);
+	public static final Codec<Map<Direction, List<ResourceKey<Biome>>>> FACE_BIOMES_CODEC =
+		Codec.unboundedMap(Direction.CODEC, ResourceKey.codec(Registries.BIOME).listOf());
+
 	public static final Codec<CubeSettings> CODEC = RecordCodecBuilder.create(i -> i.group(
 		Codec.intRange(CubePlanetMath.MIN_DIAMETER_CHUNKS, CubePlanetMath.MAX_DIAMETER_CHUNKS)
 			.fieldOf("diameter_chunks").forGetter(CubeSettings::diameterChunks),
@@ -55,9 +60,9 @@ public record CubeSettings(
 		// Pre-generation runs only when the world is created, so a world without the field loses nothing.
 		Pregen.CODEC.optionalFieldOf("pregen", Pregen.OFF).forGetter(CubeSettings::pregen),
 		// A world without the fields has the climate of the vanilla noise.
-		Codec.intRange(MIN_CLIMATE_SHIFT, MAX_CLIMATE_SHIFT).optionalFieldOf("temperature", 0).forGetter(CubeSettings::temperature),
-		Codec.intRange(MIN_CLIMATE_SHIFT, MAX_CLIMATE_SHIFT).optionalFieldOf("humidity", 0).forGetter(CubeSettings::humidity),
-		Codec.intRange(MIN_CLIMATE_SHIFT, MAX_CLIMATE_SHIFT).optionalFieldOf("land", 0).forGetter(CubeSettings::land),
+		CLIMATE_SHIFT_CODEC.optionalFieldOf("temperature", 0).forGetter(CubeSettings::temperature),
+		CLIMATE_SHIFT_CODEC.optionalFieldOf("humidity", 0).forGetter(CubeSettings::humidity),
+		CLIMATE_SHIFT_CODEC.optionalFieldOf("land", 0).forGetter(CubeSettings::land),
 		// A world without the field keeps the vanilla trades, gifts and drops.
 		Codec.BOOL.optionalFieldOf("extra_item_sources", false).forGetter(CubeSettings::extraItemSources),
 		Codec.intRange(1, CubePlanetMath.MAX_CRUST_DEPTH)
@@ -65,8 +70,7 @@ public record CubeSettings(
 		Codec.intRange(1, CubePlanetMath.MAX_CRUST_DEPTH)
 			.optionalFieldOf("core_depth", CubePlanetMath.DEFAULT_CORE_DEPTH).forGetter(CubeSettings::coreDepth),
 		ClimateMode.CODEC.optionalFieldOf("climate", ClimateMode.EVEN).forGetter(CubeSettings::climate),
-		Codec.unboundedMap(Direction.CODEC, ResourceKey.codec(Registries.BIOME).listOf())
-			.optionalFieldOf("face_biomes", Map.of()).forGetter(CubeSettings::faceBiomes),
+		FACE_BIOMES_CODEC.optionalFieldOf("face_biomes", Map.of()).forGetter(CubeSettings::faceBiomes),
 		// A world without the field has the terrain of the noise.
 		FlatLayers.CODEC.optionalFieldOf("flat").forGetter(CubeSettings::flat)
 	).apply(i, CubeSettings::new));

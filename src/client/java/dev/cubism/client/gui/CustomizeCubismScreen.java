@@ -1097,11 +1097,11 @@ public class CustomizeCubismScreen extends Screen {
 			Codec.STRING.optionalFieldOf("name", "").forGetter(preset -> preset.name.getString()),
 			Identifier.CODEC.listOf().optionalFieldOf("biomes", List.of()).forGetter(preset -> List.copyOf(preset.biomes)),
 			Identifier.CODEC.listOf().optionalFieldOf("structures", List.of()).forGetter(preset -> List.copyOf(preset.structures)),
-			Codec.intRange(CubeSettings.MIN_CLIMATE_SHIFT, CubeSettings.MAX_CLIMATE_SHIFT).optionalFieldOf("temperature", 0).forGetter(Preset::temperature),
-			Codec.intRange(CubeSettings.MIN_CLIMATE_SHIFT, CubeSettings.MAX_CLIMATE_SHIFT).optionalFieldOf("humidity", 0).forGetter(Preset::humidity),
-			Codec.intRange(CubeSettings.MIN_CLIMATE_SHIFT, CubeSettings.MAX_CLIMATE_SHIFT).optionalFieldOf("land", 0).forGetter(Preset::land),
+			CubeSettings.CLIMATE_SHIFT_CODEC.optionalFieldOf("temperature", 0).forGetter(Preset::temperature),
+			CubeSettings.CLIMATE_SHIFT_CODEC.optionalFieldOf("humidity", 0).forGetter(Preset::humidity),
+			CubeSettings.CLIMATE_SHIFT_CODEC.optionalFieldOf("land", 0).forGetter(Preset::land),
 			CubeSettings.ClimateMode.CODEC.optionalFieldOf("climate", CubeSettings.ClimateMode.EVEN).forGetter(Preset::climate),
-			Codec.unboundedMap(Direction.CODEC, ResourceKey.codec(Registries.BIOME).listOf()).optionalFieldOf("face_biomes", Map.of()).forGetter(Preset::faceBiomes)
+			CubeSettings.FACE_BIOMES_CODEC.optionalFieldOf("face_biomes", Map.of()).forGetter(Preset::faceBiomes)
 		).apply(i, (name, biomes, structures, temperature, humidity, land, climate, faceBiomes) -> new Preset(
 			Component.literal(name), null, SAVED_ICON, Set.copyOf(biomes), Set.copyOf(structures), temperature, humidity, land, climate, faceBiomes
 		)));
