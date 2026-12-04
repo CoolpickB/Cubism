@@ -1,6 +1,7 @@
 package dev.cubism.client;
 
 import dev.cubism.client.compat.BarrelRoll;
+import dev.cubism.client.render.SeamRenderer;
 import dev.cubism.cube.SeamLayout;
 import dev.cubism.debug.LoadTrace;
 import dev.cubism.gravity.GravityEntityAccess;
@@ -62,6 +63,15 @@ public final class CubeFlight {
 	 */
 	private static final Quaternionf spaceFrame = new Quaternionf();
 	private static boolean hasSpaceFrame;
+	/**
+	 * The view frame of creative and spectator flight in space. It does not follow the pull: it turns only with the
+	 * mouse, about the axes of the screen, so the planet can be straight ahead and no corner rolls the view. Its up is
+	 * the screen up. The weight is 1 while it holds, and eases the view back to the pull when it ends.
+	 */
+	private static final Quaternionf freeFrame = new Quaternionf();
+	private static float freeWeight;
+	private static float freeWeightO;
+	private static int freeRegion = -1;
 	/** The last ticks before a crossing and the ticks after it, for the load trace. */
 	private static final ArrayDeque<String> RECENT_TICKS = new ArrayDeque<>();
 	private static int traceTicksLeft;
@@ -151,6 +161,7 @@ public final class CubeFlight {
 		float crossYRot = player.getYRot();
 		float crossXRot = player.getXRot();
 		tickSpaceFrame(player);
+		tickFreeFrame(player, wide, held);
 		tickViewY(player, flies);
 		carryLook(player);
 		traceTick(player);
@@ -230,6 +241,12 @@ public final class CubeFlight {
 			lastUp.set(up);
 		}
 		screenUpO.set(screenUp);
+		// Free flight turns the look and the frame together. When it ends, the screen rolls upright with the frame and
+		// the look stays: carried, a look at the planet would swing to the horizon.
+		if (freeWeight > 0.0F || freeWeightO > 0.0F) {
+			upright(screenUp, syncedLook, view);
+			return;
+		}
 		// The tilt ended and the yaw took the screen heading. The last step of the tilt is a fraction of a degree, but
 		// carried after that it moved a yaw close to straight down by 20 degrees, and the screen rolled with it.
 		if (placed || tiltEnds) {
@@ -478,7 +495,7 @@ public final class CubeFlight {
 			return new Quaternionf();
 		}
 		Vec3 center = entity.getPosition(partialTicks).add(0.0, entity.getBbHeight() / 2.0, 0.0);
-		return withLock(layout, entity, partialTicks, () -> frameAt(layout, center, t, radiusAt(layout, center, layout.gravity.turnRadius(), partialTicks), true));
+		return withLock(layout, entity, partialTicks, () -> frameAt(layout, center, t, radiusAt(layout, center, layout.gravity.turnRadius(), partialTicks), true, freeAt(partialTicks)));
 	}
 
 	/**
@@ -515,15 +532,21 @@ public final class CubeFlight {
 	}
 
 	/** The air frame at a body center for a radius of the turn over an edge, eased in by a weight. */
-	private static Quaternionf frameAt(SeamLayout layout, Vec3 center, float t, double radius, boolean local) {
-		Vec3 gravity = layout.gravity.pullAt(center.x, center.y, center.z, radius);
-		if (gravity == null || t <= 0.0F) {
+	private static Quaternionf frameAt(SeamLayout layout, Vec3 center, float t, double radius, boolean local, float free) {
+		if (t <= 0.0F) {
 			return new Quaternionf();
 		}
-		Vector3f up = new Vector3f((float) -gravity.x, (float) -gravity.y, (float) -gravity.z);
-		Quaternionf full = local && hasSpaceFrame && SeamInteraction.regionFace(layout, center.x, center.z) == SeamLayout.SPACE
-			? new Quaternionf().rotationTo(spaceFrame.transform(new Vector3f(0.0F, 1.0F, 0.0F)), up).mul(spaceFrame)
-			: new Quaternionf().rotationTo(new Vector3f(0.0F, 1.0F, 0.0F), up);
+		Vec3 gravity = layout.gravity.pullAt(center.x, center.y, center.z, radius);
+		Quaternionf full = new Quaternionf();
+		if (gravity != null) {
+			Vector3f up = new Vector3f((float) -gravity.x, (float) -gravity.y, (float) -gravity.z);
+			full = local && hasSpaceFrame && SeamInteraction.regionFace(layout, center.x, center.z) == SeamLayout.SPACE
+				? new Quaternionf().rotationTo(spaceFrame.transform(new Vector3f(0.0F, 1.0F, 0.0F)), up).mul(spaceFrame)
+				: new Quaternionf().rotationTo(new Vector3f(0.0F, 1.0F, 0.0F), up);
+		}
+		if (free > 0.0F) {
+			full.slerp(freeFrame, free);
+		}
 		return new Quaternionf().slerp(full, t * t * (3.0F - 2.0F * t));
 	}
 
@@ -549,6 +572,40 @@ public final class CubeFlight {
 			hasSpaceFrame = true;
 		}
 		spaceFrame.premul(new Quaternionf().rotationTo(spaceFrame.transform(new Vector3f(0.0F, 1.0F, 0.0F)), up)).normalize();
+	}
+
+	/**
+	 * Starts, keeps or ends {@link #freeFrame}: it holds in creative or spectator flight in space, and past the pull,
+	 * where no down is left to follow. It starts from the view frame tilted about the screen right until its up is the
+	 * screen up, which leaves the screen as it was, so it starts at once.
+	 */
+	private static void tickFreeFrame(LocalPlayer player, boolean flying, boolean held) {
+		SeamLayout layout = SeamLayout.of(player.level());
+		int region = layout == null ? -1 : SeamInteraction.regionFace(layout, player.getX(), player.getZ());
+		if (freeWeight > 0.0F && freeRegion >= 0 && region >= 0 && region != freeRegion) {
+			freeFrame.premul(SeamRenderer.motionRotation(layout.motion(freeRegion, region)));
+		}
+		freeRegion = region;
+		freeWeightO = freeWeight;
+		boolean drifting = !player.isFallFlying() && !player.isPassenger() && !hasSpaceFrame;
+		if (held || !flying && !drifting || region != SeamLayout.SPACE || BarrelRoll.rolling(player)) {
+			freeWeight = Math.max(0.0F, freeWeight - 1.0F / EASE_TICKS);
+			return;
+		}
+		Quaternionf view = viewFrame(player, 1.0F);
+		syncScreenUp(player, view);
+		if (freeWeight <= 0.0F) {
+			freeFrame.set(view);
+		}
+		// Each turn moves the up of the frame with the look, and this also takes away the drift of the rounding.
+		freeFrame.premul(new Quaternionf().rotationTo(freeFrame.transform(new Vector3f(0.0F, 1.0F, 0.0F)), screenUp)).normalize();
+		freeWeight = 1.0F;
+		freeWeightO = 1.0F;
+	}
+
+	private static float freeAt(float partialTicks) {
+		float t = Mth.lerp(partialTicks, freeWeightO, freeWeight);
+		return t * t * (3.0F - 2.0F * t);
 	}
 
 	private static boolean isIdentity(Quaternionf q) {
@@ -596,12 +653,12 @@ public final class CubeFlight {
 		Vec3 center = entity.getPosition(partialTicks).add(0.0, entity.getBbHeight() / 2.0, 0.0);
 		double base = layout.gravity.turnRadius();
 		if (!(entity instanceof LocalPlayer)) {
-			return frameAt(layout, center, 1.0F, base, false);
+			return frameAt(layout, center, 1.0F, base, false, 0.0F);
 		}
 		// With the tilt off the view on the ground turns only over the last blocks before the diagonal, so it does not
 		// snap at the crossing.
 		boolean tilt = ClientConfig.edgeCameraTilt();
-		Quaternionf ground = frameAt(layout, center.add(viewOffsetO.lerp(viewOffset, partialTicks)), 1.0F, tilt ? base : TILT_OFF_RADIUS, true);
+		Quaternionf ground = frameAt(layout, center.add(viewOffsetO.lerp(viewOffset, partialTicks)), 1.0F, tilt ? base : TILT_OFF_RADIUS, true, freeAt(partialTicks));
 		float wide = Mth.lerp(partialTicks, wideWeightO, wideWeight);
 		float blend = tilt ? wide : flightWeight(partialTicks);
 		if (blend <= 0.0F) {
@@ -609,7 +666,7 @@ public final class CubeFlight {
 		}
 		// The frames blend, not the radius and the point: those two moved the tilt at different rates, and a take-off
 		// whose tilt began and ended the same still swung between.
-		Quaternionf air = frameAt(layout, center, 1.0F, wide > 0.0F ? flightRadiusAt(layout, center, base) : base, true);
+		Quaternionf air = frameAt(layout, center, 1.0F, wide > 0.0F ? flightRadiusAt(layout, center, base) : base, true, freeAt(partialTicks));
 		return ground.slerp(air, blend * blend * (3.0F - 2.0F * blend));
 	}
 
@@ -638,7 +695,8 @@ public final class CubeFlight {
 	 */
 	public static boolean turn(LocalPlayer player, double xo, double yo) {
 		Quaternionf frame = viewFrame(player, 1.0F);
-		if (isIdentity(frame)) {
+		// Free flight turns about the screen axes, which vanilla clamps at straight up or down of the storage.
+		if (isIdentity(frame) && freeWeight < 1.0F) {
 			return false;
 		}
 		// The mouse handler turns the player every frame, also by nothing. The look through the frame and back changes
@@ -662,6 +720,9 @@ public final class CubeFlight {
 		Vector3f oldLook = turn.transform(look(player.yRotO, player.xRotO));
 		turn.transform(screenUp);
 		turn.transform(screenUpO);
+		if (freeWeight >= 1.0F) {
+			freeFrame.premul(turn);
+		}
 		float newYRot = yaw(turned, player.getYRot());
 		float newXRot = pitch(turned);
 		// The hand sways by the turn the screen shows, as in vanilla, and not by the larger turn of the yaw near straight down.
