@@ -181,14 +181,13 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 			BlockState fluid = generator.generatorSettings().value().defaultFluid();
 			return (x, y, z) -> {
 				Aquifer.FluidStatus status = picker.computeFluid(x, y, z);
-				if (!status.fluidType().is(Blocks.LAVA)) {
-					return new Aquifer.FluidStatus(layout.seaLevelAt(x, z, seaLevel), fluid);
-				}
-				if (layout.nether) {
-					return status;
-				}
-				if (cubism$inLavaSea(layout, x, y, z)) {
-					return new Aquifer.FluidStatus(layout.centerY + layout.innerBedrockRadius + CoreCavern.BEDROCK_TOP + CoreCavern.LAVA_SEA_HEIGHT + 1, status.fluidType());
+				if (status.fluidType().is(Blocks.LAVA)) {
+					if (layout.nether) {
+						return status;
+					}
+					if (cubism$inLavaSea(layout, x, y, z)) {
+						return new Aquifer.FluidStatus(layout.centerY + layout.innerBedrockRadius + CoreCavern.BEDROCK_TOP + CoreCavern.LAVA_SEA_HEIGHT + 1, status.fluidType());
+					}
 				}
 				return new Aquifer.FluidStatus(layout.seaLevelAt(x, z, seaLevel), fluid);
 			};
@@ -223,8 +222,13 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 		int[] cube = new int[3];
 		layout.toCube(layout.faceIndexAt(x), x, y, z, cube);
 		int half = layout.innerBedrockRadius + CoreCavern.BEDROCK_TOP;
-		int top = Math.max(Math.abs(cube[0]), Math.max(Math.abs(cube[1] - layout.centerY), Math.abs(cube[2])));
-		return top - half <= CoreCavern.LAVA_SEA_HEIGHT && cubism$pastShore(cube, layout.centerY, half) <= 0.0F;
+		return cubism$top(cube, layout.centerY) - half <= CoreCavern.LAVA_SEA_HEIGHT && cubism$pastShore(cube, layout.centerY, half) <= 0.0F;
+	}
+
+	/** The distance of a cube position from the center along its largest axis. */
+	@Unique
+	private static int cubism$top(int[] cube, int centerY) {
+		return Math.max(Math.abs(cube[0]), Math.max(Math.abs(cube[1] - centerY), Math.abs(cube[2])));
 	}
 
 	/**
@@ -261,7 +265,7 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 		}
 		int[] cube = new int[3];
 		layout.toCube(layout.faceIndexAt(x), x, y, z, cube);
-		int height = Math.max(Math.abs(cube[0]), Math.max(Math.abs(cube[1] - layout.centerY), Math.abs(cube[2]))) - half;
+		int height = cubism$top(cube, layout.centerY) - half;
 		if (height < 1 || height > CoreCavern.LAVA_SEA_HEIGHT + 1) {
 			return state;
 		}
