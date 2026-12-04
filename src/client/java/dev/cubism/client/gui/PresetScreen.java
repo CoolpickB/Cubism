@@ -6,10 +6,8 @@ import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.ObjectSelectionList;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.MouseButtonEvent;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 import org.jspecify.annotations.Nullable;
 
@@ -22,7 +20,6 @@ import java.util.function.Consumer;
  * pasted code works too. The player can save the code in the box under a name, and delete a saved preset.
  */
 final class PresetScreen extends Screen {
-	private static final Identifier SLOT_SPRITE = Identifier.withDefaultNamespace("container/slot");
 	private static final Component SHARE_TEXT = Component.translatable("createWorld.customize.presets.share");
 	private static final Component LIST_TEXT = Component.translatable("createWorld.customize.presets.list");
 	private static final int LABEL_COLOR = 0xFFA0A0A0;
@@ -188,11 +185,7 @@ final class PresetScreen extends Screen {
 
 			@Override
 			public void extractContent(GuiGraphicsExtractor graphics, int mouseX, int mouseY, boolean hovered, float a) {
-				int x = this.getContentX();
-				int y = this.getContentY();
-				graphics.blitSprite(RenderPipelines.GUI_TEXTURED, SLOT_SPRITE, x + 1, y + 1, 18, 18);
-				graphics.fakeItem(new ItemStack(this.preset.icon()), x + 2, y + 2);
-				graphics.text(PresetScreen.this.font, this.preset.name(), x + 23, y + 6, 0xFFFFFFFF);
+				BlockPickerScreen.drawRow(graphics, PresetScreen.this.font, this.getContentX(), this.getContentY(), new ItemStack(this.preset.icon()), this.preset.name());
 			}
 
 			@Override

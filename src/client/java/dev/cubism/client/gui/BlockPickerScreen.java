@@ -1,5 +1,6 @@
 package dev.cubism.client.gui;
 
+import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
@@ -82,6 +83,13 @@ final class BlockPickerScreen extends Screen {
 		this.minecraft.gui.setScreen(this.parent);
 	}
 
+	/** A list row with an item in a slot and a name beside it, as the vanilla Superflat screens draw them. */
+	static void drawRow(GuiGraphicsExtractor graphics, Font font, int x, int y, ItemStack icon, Component name) {
+		graphics.blitSprite(RenderPipelines.GUI_TEXTURED, SLOT_SPRITE, x + 1, y + 1, 18, 18);
+		graphics.fakeItem(icon, x + 2, y + 2);
+		graphics.text(font, name, x + 23, y + 6, 0xFFFFFFFF);
+	}
+
 	/** The name of a block, with air shown as hollow. */
 	static Component name(Block block) {
 		return block == Blocks.AIR ? Component.translatable("cubism.customize.flat.hollow") : block.getName();
@@ -139,11 +147,7 @@ final class BlockPickerScreen extends Screen {
 
 			@Override
 			public void extractContent(GuiGraphicsExtractor graphics, int mouseX, int mouseY, boolean hovered, float a) {
-				int x = this.getContentX();
-				int y = this.getContentY();
-				graphics.blitSprite(RenderPipelines.GUI_TEXTURED, SLOT_SPRITE, x + 1, y + 1, 18, 18);
-				graphics.fakeItem(icon(this.block), x + 2, y + 2);
-				graphics.text(BlockPickerScreen.this.font, name(this.block), x + 23, y + 6, 0xFFFFFFFF);
+				drawRow(graphics, BlockPickerScreen.this.font, this.getContentX(), this.getContentY(), icon(this.block), name(this.block));
 			}
 
 			@Override
