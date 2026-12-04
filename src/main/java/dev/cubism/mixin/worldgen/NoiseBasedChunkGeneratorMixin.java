@@ -321,7 +321,8 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 			Aquifer.FluidStatus sea = this.globalFluidPicker.get().computeFluid(x, y, z);
 			return Math.abs(y - sea.fluidLevel()) <= SEA_BARRIER_RANGE ? sea.at(y) : state;
 		}
-		if (!layout.inRoundedEdgeBand(x, z)) {
+		// The aquifer cell at the edge reaches one cell in from the band, and its low level left air under the sea there.
+		if (!layout.nearEdge(x, z, layout.edgeRounding() + AQUIFER_CELL_WIDTH)) {
 			return state;
 		}
 		Aquifer.FluidStatus sea = this.globalFluidPicker.get().computeFluid(x, y, z);
