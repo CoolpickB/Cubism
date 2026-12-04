@@ -74,6 +74,11 @@ public final class CubeSky {
 
 	private static @Nullable GpuBuffer box;
 	private static @Nullable DynamicTexture table;
+	// The colors of the table change at most once a tick. 96 times 4 attribute samples each frame were 7% of the
+	// render thread (#19).
+	private static long tableTick = Long.MIN_VALUE;
+	private static float tableOrbit;
+	private static @Nullable ClientLevel tableLevel;
 	private static boolean active;
 	private static final Matrix4f FRAME = new Matrix4f();
 	private static final Vector3f SUN = new Vector3f();
@@ -102,6 +107,8 @@ public final class CubeSky {
 	private static float core;
 	/** The sky color of the full day at the camera, the brightest of the day. */
 	private static final Vector3f DAY_SKY = new Vector3f();
+	/** The brightest channel of {@link #DAY_SKY}. */
+	private static float daySkyMax = 1.0E-4F;
 	private static float centerY;
 
 	private CubeSky() {}
@@ -254,26 +261,7 @@ public final class CubeSky {
 		return starMax;
 	}
 
-	/**
-	 * Samples the colors of the day and the position of the camera and the sun for the next frame. The local time and
-	 * the up come from the body center, the same point as the attribute probe of the camera (see CameraMixin).
-	 */
-	public static void extract(ClientLevel level, Vec3 camera, Vec3 body, double ticks) {
-		SeamLayout layout = SeamLayout.of(level);
-		CubeTime.State time = ((CubeTimeLevel) level).cubism$cubeTime();
-		active = layout != null && time != null;
-		if (!active) {
-			return;
-		}
-		// A shader pack reads the texture of the planet on the ground too, for its auroras.
-		PlanetView.prepare();
-		Vec3 sample = layout.ownerStorage(camera);
-		Vec3 planet = new Vec3(layout.offsetX(0) + 0.5, layout.centerY + layout.radius, 0.5);
-		DynamicTexture texture = table;
-		if (texture == null) {
-			texture = new DynamicTexture(() -> "Cube sky colors", TABLE_SIZE, 3, false);
-			table = texture;
-		}
+	private static void fillTable(ClientLevel level, CubeTime.State time, DynamicTexture texture, Vec3 sample, Vec3 planet) {
 		float maxStars = 0.0F;
 		float maxSky = 1.0E-4F;
 		for (int i = 0; i < TABLE_SIZE; i++) {
@@ -306,6 +294,35 @@ public final class CubeSky {
 		}
 		texture.upload();
 		starMax = Math.max(maxStars, 0.01F);
+		daySkyMax = maxSky;
+	}
+
+	/**
+	 * Samples the colors of the day and the position of the camera and the sun for the next frame. The local time and
+	 * the up come from the body center, the same point as the attribute probe of the camera (see CameraMixin).
+	 */
+	public static void extract(ClientLevel level, Vec3 camera, Vec3 body, double ticks) {
+		SeamLayout layout = SeamLayout.of(level);
+		CubeTime.State time = ((CubeTimeLevel) level).cubism$cubeTime();
+		active = layout != null && time != null;
+		if (!active) {
+			return;
+		}
+		// A shader pack reads the texture of the planet on the ground too, for its auroras.
+		PlanetView.prepare();
+		Vec3 sample = layout.ownerStorage(camera);
+		Vec3 planet = new Vec3(layout.offsetX(0) + 0.5, layout.centerY + layout.radius, 0.5);
+		DynamicTexture texture = table;
+		if (texture == null) {
+			texture = new DynamicTexture(() -> "Cube sky colors", TABLE_SIZE, 3, false);
+			table = texture;
+		}
+		if (level.getGameTime() != tableTick || orbit != tableOrbit || level != tableLevel) {
+			tableTick = level.getGameTime();
+			tableOrbit = orbit;
+			tableLevel = level;
+			fillTable(level, time, texture, sample, planet);
+		}
 		radius = layout.radius;
 		double[] up = CubeTime.surfaceNormal(layout, body.x, body.y, body.z);
 		SURFACE_UP.set((float) up[0], (float) up[1], (float) up[2]).normalize();
@@ -348,7 +365,7 @@ public final class CubeSky {
 		SUN.set(sun[0], sun[1], sun[2]);
 
 		Vector3fc cameraSky = level.environmentAttributes().getValue(EnvironmentAttributes.SKY_COLOR, sample, null);
-		float daylight = Math.max(cameraSky.x(), Math.max(cameraSky.y(), cameraSky.z())) / maxSky;
+		float daylight = Math.max(cameraSky.x(), Math.max(cameraSky.y(), cameraSky.z())) / daySkyMax;
 		planetSkyEnd = level.environmentAttributes().getValue(EnvironmentAttributes.SKY_FOG_END_DISTANCE, new Vec3(layout.offsetX(0) + 0.5, layout.centerY + layout.radius, 0.5), null);
 		// From orbit the moon is lit by the sun whatever the local time under the camera is.
 		moonBrightness = Mth.lerp(orbit, 1.0F - 0.85F * Mth.clamp(daylight, 0.0F, 1.0F), 1.0F);
