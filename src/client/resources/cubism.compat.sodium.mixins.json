@@ -5,8 +5,10 @@
 	"compatibilityLevel": "JAVA_25",
 	"client": [
 		"ChunkBuilderMeshingTaskMixin",
+		"ChunkTrackerMixin",
 		"DefaultChunkRendererMixin",
 		"LevelSliceMixin",
+		"RenderSectionManagerMixin",
 		"ShaderChunkRendererMixin",
 		"ShaderManagerMixin",
 		"SodiumWorldRendererMixin",

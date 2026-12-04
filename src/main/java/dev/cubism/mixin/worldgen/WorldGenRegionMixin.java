@@ -3,6 +3,7 @@ package dev.cubism.mixin.worldgen;
 import dev.cubism.CubismMod;
 import dev.cubism.worldgen.structure.FeatureTransaction;
 import dev.cubism.cube.SeamLayout;
+import dev.cubism.debug.StructureAudit;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.WorldGenRegion;
@@ -73,7 +74,11 @@ public abstract class WorldGenRegionMixin {
 	@Inject(method = "setBlock", at = @At("HEAD"), cancellable = true)
 	private void cubism$noWriteOutside(BlockPos pos, BlockState state, int flags, int updateLimit, CallbackInfoReturnable<Boolean> cir) {
 		FeatureTransaction transaction = this.cubism$layout() == null ? null : FeatureTransaction.open();
-		if (this.cubism$outsideState(pos) != null) {
+		boolean outside = this.cubism$outsideState(pos) != null;
+		if (StructureAudit.ENABLED && this.cubism$layout() != null) {
+			StructureAudit.write(pos, !outside);
+		}
+		if (outside) {
 			if (transaction != null) {
 				transaction.refused(pos);
 			}

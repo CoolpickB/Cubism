@@ -54,7 +54,29 @@ void main() {
     vec3 q0 = camera - clamp(camera, -inner, inner);
     float ground = min(-48.0, length(q0) - EDGE - 16.0);
 
-    float far = 2.0 * (inner + EDGE + TOP) * 1.7320508;
+    // The steps span only the part of the ray inside the box around the air. A fixed span of the cube diagonal grew
+    // with the size of the cube: on a cube 65536 blocks across the first step was 50 blocks long, so a ray going up
+    // took two or three samples in the air, and the jitter showed as grain.
+    float outer = inner + EDGE + TOP;
+    vec3 inverse = 1.0 / mix(direction, vec3(1.0E-6), lessThan(abs(direction), vec3(1.0E-6)));
+    vec3 t0 = (-outer - camera) * inverse;
+    vec3 t1 = (outer - camera) * inverse;
+    vec3 tNear = min(t0, t1);
+    vec3 tFar = max(t0, t1);
+    float near = max(max(tNear.x, tNear.y), max(tNear.z, 0.0));
+    float exit = min(min(tFar.x, tFar.y), tFar.z);
+    // A ray near the horizon crosses a whole face before it meets the ground, and its last steps were thousands of
+    // blocks long there. The span also ends where the ray goes into the core box, which lies under the rounded surface
+    // everywhere, so the terrain hides all air past it.
+    vec3 g0 = (-inner - camera) * inverse;
+    vec3 g1 = (inner - camera) * inverse;
+    vec3 gNear = min(g0, g1);
+    vec3 gFar = max(g0, g1);
+    float hit = max(max(gNear.x, gNear.y), gNear.z);
+    if (hit > near && hit < min(min(gFar.x, gFar.y), gFar.z)) {
+        exit = min(exit, hit);
+    }
+    float far = max(exit - near, 0.0);
     float transmittance = 1.0;
     float starlight = 0.0;
     vec3 color = vec3(0.0);
@@ -68,7 +90,7 @@ void main() {
         float f = float(i) / float(STEPS);
         float distance = far * f * f;
         float step = distance - previous;
-        vec3 p = camera + direction * (previous + jitter * step);
+        vec3 p = camera + direction * (near + previous + jitter * step);
         previous = distance;
 
         vec3 q = p - clamp(p, -inner, inner);

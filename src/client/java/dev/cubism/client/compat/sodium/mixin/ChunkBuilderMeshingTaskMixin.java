@@ -13,7 +13,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
 /**
- * A section draws only the blocks inside its wedge, see {@code SectionCompilerMixin}, and tells the slice which block
+ * A section draws only the blocks inside its wedge, or in space, see {@code SectionCompilerMixin}, and tells the slice which block
  * it renders, for the shade of its faces.
  */
 @Mixin(value = ChunkBuilderMeshingTask.class, remap = false)
@@ -30,7 +30,7 @@ public abstract class ChunkBuilderMeshingTaskMixin {
 		if (layout == null) {
 			return original.call(slice, x, y, z);
 		}
-		if (!layout.insideWedge(x, y, z)) {
+		if (!layout.drawsBlock(x, y, z)) {
 			return Blocks.AIR.defaultBlockState();
 		}
 		((ShadeSlice) (Object) slice).cubism$setShadePos(x, y, z);

@@ -1,5 +1,6 @@
 package dev.cubism.mixin.worldgen;
 
+import dev.cubism.worldgen.FlatDensitySampler;
 import dev.cubism.worldgen.SeamDensity;
 import dev.cubism.cube.SeamLayout;
 import dev.cubism.worldgen.SeamRandomState;
@@ -28,18 +29,32 @@ public abstract class RandomStateMixin implements SeamRandomState {
 	@Shadow @Final private DensityFunctionCompiler densityFunctionCompiler;
 
 	@Unique private @Nullable SeamDensity seamDensity;
+	@Unique private @Nullable SeamLayout seamLayout;
 	@Unique private final Map<DensityFunction, DensitySampler> seamSamplers = new ConcurrentHashMap<>();
+	@Unique private @Nullable DensityFunction flatTarget;
+	@Unique private @Nullable DensitySampler flatSampler;
 
 	@Override
 	public void cubism$enableSeams(SeamLayout layout) {
 		this.seamDensity = new SeamDensity(layout);
+		this.seamLayout = layout;
 		this.seamSamplers.clear();
+		this.flatTarget = null;
+		this.flatSampler = null;
+	}
+
+	@Override
+	public void cubism$enableFlat(DensityFunction finalDensity) {
+		this.flatTarget = finalDensity;
+		this.flatSampler = new FlatDensitySampler(this.seamLayout);
 	}
 
 	@Inject(method = "getSampler", at = @At("HEAD"), cancellable = true)
 	private void cubism$seamSampler(DensityFunction function, CallbackInfoReturnable<DensitySampler> cir) {
 		SeamDensity seams = this.seamDensity;
-		if (seams != null) {
+		if (seams != null && function == this.flatTarget) {
+			cir.setReturnValue(this.flatSampler);
+		} else if (seams != null) {
 			cir.setReturnValue(this.seamSamplers.computeIfAbsent(function, f -> this.densityFunctionCompiler.getSampler(seams.rewrite(f))));
 		}
 	}

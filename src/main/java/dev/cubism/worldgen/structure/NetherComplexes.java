@@ -26,7 +26,8 @@ import java.util.function.Predicate;
 /**
  * Fortresses and bastions of a cube Nether. With the vanilla spread, a small cube Nether gets one or two in all and
  * often no fortress, which a finite world cannot do without. Here each of them is placed like a stronghold: one per face
- * on faces from the seed, as many as there are strongholds, and no face holds both.
+ * on faces from the seed, as many as there are strongholds on a small cube, and no face holds both. A cube larger than
+ * that keeps these and also gets the vanilla spread, which there gives many more.
  */
 public final class NetherComplexes {
 	private static final int FORTRESS_SALT = 30084232;
@@ -42,11 +43,13 @@ public final class NetherComplexes {
 	 * The vanilla set of fortresses and bastions, split into one set for each. A set with fixed positions is a set of
 	 * concentric rings, and {@link #positions} gives the positions in place of the rings.
 	 */
-	public static List<Holder<StructureSet>> split(List<Holder<StructureSet>> sets) {
-		List<Holder<StructureSet>> result = new ArrayList<>(sets.size() + 1);
+	public static List<Holder<StructureSet>> split(List<Holder<StructureSet>> sets, boolean keepVanilla) {
+		List<Holder<StructureSet>> result = new ArrayList<>(sets.size() + 2);
 		for (Holder<StructureSet> set : sets) {
-			if (!set.is(BuiltinStructureSets.NETHER_COMPLEXES)) {
+			if (!set.is(BuiltinStructureSets.NETHER_COMPLEXES) || keepVanilla) {
 				result.add(set);
+			}
+			if (!set.is(BuiltinStructureSets.NETHER_COMPLEXES)) {
 				continue;
 			}
 			for (StructureSet.StructureSelectionEntry entry : set.value().structures()) {
@@ -80,7 +83,7 @@ public final class NetherComplexes {
 			faces.add(face);
 		}
 		Collections.shuffle(faces, random);
-		int count = StrongholdPositions.count(nether.overworldRadius() / 8);
+		int count = StrongholdPositions.smallCount(nether.overworldRadius() / 8);
 		Holder<Structure> structure = set.structures().get(0).structure();
 		boolean fortress = structure.is(BuiltinStructures.FORTRESS);
 		Predicate<ChunkPos> valid = chunk -> {
@@ -95,16 +98,18 @@ public final class NetherComplexes {
 			}
 			return true;
 		};
-		int reach = StructureMargins.faceReach(nether);
+		// A bastion starts at Y 33, where the wedge is narrower than the face reach. Its start piece lies up to about 24
+		// blocks from the start chunk, and a start outside the wedge does not generate.
+		int reach = fortress ? StructureMargins.faceReach(nether) : Math.min(StructureMargins.faceReach(nether), nether.radius + BIOME_Y - BIOME_SAMPLES[1][0]);
 		List<ChunkPos> positions = new ArrayList<>();
 		for (int i = 0; i < 2 * count; i++) {
 			// Both kinds draw every position, so the faces of one kind do not move with the count of the other.
 			int x = Math.floorDiv(nether.offsetX(faces.get(i)) + towardCenter(random, reach), 16);
 			int z = Math.floorDiv(towardCenter(random, reach), 16);
 			if (i < count == fortress) {
-				ChunkPos found = nearestValid(nether, new ChunkPos(x, z), faces.get(i), valid);
+				ChunkPos found = nearestValid(nether, new ChunkPos(x, z), faces.get(i), reach, valid);
 				for (int spare = 2 * count; found == null && spare < faces.size(); spare++) {
-					found = nearestValid(nether, new ChunkPos(Math.floorDiv(nether.offsetX(faces.get(spare)), 16), 0), faces.get(spare), valid);
+					found = nearestValid(nether, new ChunkPos(Math.floorDiv(nether.offsetX(faces.get(spare)), 16), 0), faces.get(spare), reach, valid);
 				}
 				positions.add(found == null ? new ChunkPos(x, z) : found);
 			}
@@ -121,20 +126,43 @@ public final class NetherComplexes {
 		return (int) Math.round((random.nextDouble() + random.nextDouble() - 1) * reach);
 	}
 
-	/** The chunk within {@link StructureMargins#faceReach} of the middle of the face, nearest to {@code start}, that passes {@code valid}, or null. */
-	private static @Nullable ChunkPos nearestValid(SeamLayout nether, ChunkPos start, int face, Predicate<ChunkPos> valid) {
-		int min = Math.floorDiv(-StructureMargins.faceReach(nether), 16);
-		int max = Math.floorDiv(StructureMargins.faceReach(nether) - 1, 16);
+	/**
+	 * The chunk within {@code reach} of the middle of the face, nearest to {@code start}, that passes
+	 * {@code valid}, or null. It searches in square rings out from the start, and stops at the first ring that is farther
+	 * than the best chunk so far: a full scan of a large Nether face took most of a minute.
+	 */
+	private static @Nullable ChunkPos nearestValid(SeamLayout nether, ChunkPos start, int face, int reach, Predicate<ChunkPos> valid) {
 		int faceChunk = nether.offsetX(face) / 16;
+		int minX = faceChunk + Math.floorDiv(-reach, 16);
+		int maxX = faceChunk + Math.floorDiv(reach - 1, 16);
+		int minZ = Math.floorDiv(-reach, 16);
+		int maxZ = Math.floorDiv(reach - 1, 16);
+		int maxRing = Math.max(Math.max(start.x() - minX, maxX - start.x()), Math.max(start.z() - minZ, maxZ - start.z()));
 		ChunkPos best = null;
 		long bestDistance = Long.MAX_VALUE;
-		for (int dx = min; dx <= max; dx++) {
-			for (int z = min; z <= max; z++) {
-				ChunkPos chunk = new ChunkPos(faceChunk + dx, z);
-				long distance = (long) (chunk.x() - start.x()) * (chunk.x() - start.x()) + (long) (z - start.z()) * (z - start.z());
-				if (distance < bestDistance && valid.test(chunk)) {
-					best = chunk;
-					bestDistance = distance;
+		for (int ring = 0; ring <= maxRing && (long) ring * ring <= bestDistance; ring++) {
+			for (int dx = -ring; dx <= ring; dx++) {
+				int x = start.x() + dx;
+				if (x < minX || x > maxX) {
+					continue;
+				}
+				// The rows at both ends of the ring are whole. In between, only the two end chunks lie on the ring.
+				int step = Math.abs(dx) == ring ? 1 : Math.max(1, 2 * ring);
+				for (int dz = -ring; dz <= ring; dz += step) {
+					int z = start.z() + dz;
+					if (z < minZ || z > maxZ) {
+						continue;
+					}
+					long distance = (long) dx * dx + (long) dz * dz;
+					// Ties go to the lowest x, then the lowest z, as in the old full scan, so that old worlds keep their places.
+					boolean earlier = best != null && (x < best.x() || x == best.x() && z < best.z());
+					if (distance < bestDistance || distance == bestDistance && earlier) {
+						ChunkPos chunk = new ChunkPos(x, z);
+						if (valid.test(chunk)) {
+							best = chunk;
+							bestDistance = distance;
+						}
+					}
 				}
 			}
 		}

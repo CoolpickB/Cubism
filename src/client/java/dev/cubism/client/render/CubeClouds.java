@@ -48,6 +48,12 @@ public final class CubeClouds {
 	 * motion does. Cube positions here are measured from that center.
 	 */
 	private static final double CENTER = 0.5;
+	/**
+	 * A fade distance past every cloud distance option. The shader interpolates it across each triangle, and also reads
+	 * it as the flag for the cut at the wedge. Float.MAX_VALUE overflowed to infinity or NaN near the camera, which
+	 * turned the cut off there, so a layer showed past its face around a camera inside it.
+	 */
+	private static final float NO_FADE = 1.0E6F;
 	/** Vanilla puts the clouds this far along Z from the camera. */
 	private static final double VANILLA_Z_OFFSET = 3.96;
 
@@ -60,7 +66,6 @@ public final class CubeClouds {
 	/** The cloud cells of the unrolled belt: rows along X from {@link #firstRow}, columns along the loop. */
 	private static boolean @Nullable [][] pattern;
 	private static int firstRow;
-	private static float fadeEnd;
 
 	static {
 		Arrays.fill(TEXTURE_KEYS, Long.MIN_VALUE);
@@ -83,11 +88,12 @@ public final class CubeClouds {
 	}
 
 	/**
-	 * The distance where the clouds fade out. Vanilla fades them over the cloud distance option, which is wider than the
-	 * cube, so without this the clouds of the far faces stay half visible.
+	 * The fade distance of the cube layers. Every layer fades with the cloud distance option alone, so no layer pops in
+	 * or out at a crossing. On a large cube the far layers lie past that distance, so they never show through ground
+	 * that is not loaded.
 	 */
 	public static float fadeEnd() {
-		return fadeEnd;
+		return NO_FADE;
 	}
 
 	/** In the OIT passes, only the first layer copies the main depth. */
@@ -119,20 +125,14 @@ public final class CubeClouds {
 			firstRow = -rows / 2;
 			Arrays.fill(TEXTURE_KEYS, Long.MIN_VALUE);
 		}
-		fadeEnd = (float) (2.0 * height);
+		int cameraFace = layout.regionOfX(Mth.floor(cameraPos.x));
 		long loopTicks = Math.round(8.0 * height / SPEED);
 		double drift = (Math.floorMod(gameTime, loopTicks) + partialTicks) * SPEED;
 		float layerY = (float) (layout.centerY + CENTER + height);
 
-		int cameraFace = layout.regionOfX(Mth.floor(cameraPos.x));
 		for (int face = 0; face < LAYERS.length; face++) {
 			int[] toCamera = layout.motion(face, cameraFace);
 			PLACEMENTS[face] = null;
-			// The opposite face is under the camera face, out of sight. In space the camera frame is the one of UP, and
-			// DOWN is then in view on the far side of the cube.
-			if (toCamera[4] == -1 && cameraFace != SeamLayout.SPACE) {
-				continue;
-			}
 			CloudRenderer layer = LAYERS[face];
 			if (layer == null) {
 				layer = new CloudRenderer();

@@ -106,7 +106,7 @@ public abstract class ChunkMapMixin {
 			seamChunks, nearSeamChunks, simulatedSeamChunks
 		);
 		if (!next.equals(player.getChunkTrackingView())) {
-			next.addTickets(this.level);
+			next.addTickets(this.level, player);
 			this.applyChunkTrackingView(player, next);
 		}
 	}

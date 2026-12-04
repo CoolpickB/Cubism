@@ -15,7 +15,7 @@ import net.minecraft.world.level.levelgen.feature.Feature;
 /**
  * The face of the inner bedrock cube. The caves of the terrain reach down to it (see {@code CubeCoreFloorFunction}),
  * and this feature only dresses the cube. Its face is made plain bedrock, so the vanilla bedrock noise does not roughen
- * it. Budding bedrock replaces bedrock on the edges and corners of the cube where a block touches air, and some of the
+ * it, and the inside under the shell is made air. Budding bedrock replaces bedrock on the edges and corners of the cube where a block touches air, and some of the
  * air next to it starts with heavy cores grown. Each cube position is written by the face that owns it, and the air
  * is read in the frame of that face, so air across a diagonal is not seen by the owner of an edge block.
  */
@@ -24,9 +24,22 @@ public record CoreCavern() implements Feature {
 
 	/** The vanilla bedrock band is 5 blocks thick from the bottom of the storage. The cube face is its top. */
 	public static final int BEDROCK_TOP = 3;
+	/** The lava sea over the core reaches this many blocks above its face. */
+	public static final int LAVA_SEA_HEIGHT = 8;
+	/** The lava sea stays this far, along the face, from every edge of the core. */
+	public static final int LAVA_SEA_EDGE_MARGIN = 40;
+	/** The bedrock of the core is a shell as thick as the vanilla bedrock band. Inside it is air, down to the center. */
+	private static final int SHELL = 5;
 	/** Budding bedrock grows only on the edges and corners of the cube, where it juts into the caves. */
 	private static final double BUDDING_EDGE = 1.0 / 60.0;
 	private static final double BUDDING_CORNER = 1.0 / 2.0;
+	/**
+	 * A large core has long stretches of edge in open caves, and at the edge rate of a small core they showed few or no
+	 * heavy cores. The edge rate grows with the square root of the size of the core, from the core of a Tiny cube with
+	 * default layers, up to this many times.
+	 */
+	private static final double BUDDING_EDGE_MAX_SCALE = 4.0;
+	private static final int BUDDING_EDGE_BASE_RADIUS = 64;
 	private static final double PREGROWN_CHANCE = 1.0 / 3.0;
 	private static final int EDGE_REACH = 1;
 
@@ -47,8 +60,10 @@ public record CoreCavern() implements Feature {
 		int baseA = layout.innerBedrockRadius + BEDROCK_TOP;
 		int y0 = layout.centerY + baseA - 1;
 		long seed = level.getSeed();
+		double buddingEdge = BUDDING_EDGE * Math.clamp(Math.sqrt((double) layout.innerBedrockRadius / BUDDING_EDGE_BASE_RADIUS), 1.0, BUDDING_EDGE_MAX_SCALE);
 
 		BlockState bedrock = Blocks.BEDROCK.defaultBlockState();
+		BlockState air = Blocks.AIR.defaultBlockState();
 		BlockState budding = CoreBlocks.BUDDING_BEDROCK.defaultBlockState();
 		BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
 		boolean placed = false;
@@ -70,11 +85,11 @@ public record CoreCavern() implements Feature {
 					int ay = Math.abs(cy);
 					int az = Math.abs(cube[2]);
 					int a = Math.max(ax, Math.max(ay, az));
-					BlockState state = bedrock;
-					if (a - baseA <= 0) {
+					BlockState state = a <= baseA - SHELL ? air : bedrock;
+					if (a == baseA) {
 						int c = Math.min(ax, Math.min(ay, az));
 						int b = ax + ay + az - a - c;
-						double chance = a - c <= EDGE_REACH ? BUDDING_CORNER : a - b <= EDGE_REACH ? BUDDING_EDGE : 0.0;
+						double chance = a - c <= EDGE_REACH ? BUDDING_CORNER : a - b <= EDGE_REACH ? buddingEdge : 0.0;
 						if (chance > 0.0 && touchesAir(layout, level, pos, sx, sy, sz) && unit(seed + 31L, cube[0], cy, cube[2]) < chance) {
 							state = budding;
 							buddingPositions.add(new int[] {sx, sy, sz});

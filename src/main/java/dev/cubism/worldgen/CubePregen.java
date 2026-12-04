@@ -61,6 +61,16 @@ public final class CubePregen {
 		this.order = order;
 	}
 
+	/**
+	 * The largest cube that pre-generates and shows its chunks on the loading screen. The screen keeps a byte for every
+	 * chunk column of the cube, and a larger spawn face takes too long to generate before the first join.
+	 */
+	public static final int MAX_DIAMETER_CHUNKS = 128;
+
+	public static boolean supports(CubeSettings settings) {
+		return settings.diameterChunks() <= MAX_DIAMETER_CHUNKS;
+	}
+
 	/** Chunks past each edge of the spawn face that {@link CubeSettings.Pregen#SPAWN_FACE} also generates. */
 	public static final int SPAWN_FACE_MARGIN = 4;
 
@@ -81,7 +91,7 @@ public final class CubePregen {
 
 	/** The pre-generation that the settings ask for, or null for none. */
 	public static @Nullable CubePregen start(ServerLevel level, SeamLayout layout, CubeSettings settings, ChunkPos spawn) {
-		if (settings.pregen() == CubeSettings.Pregen.OFF) {
+		if (settings.pregen() == CubeSettings.Pregen.OFF || !supports(settings)) {
 			return null;
 		}
 		return new CubePregen(level, columns(layout, settings.pregen(), layout.faceIndexAt(spawn.getMiddleBlockX())));
@@ -89,10 +99,10 @@ public final class CubePregen {
 
 	/** Columns that a new world with these settings generates first. */
 	public static int count(CubeSettings settings) {
-		if (settings.pregen() == CubeSettings.Pregen.OFF) {
+		if (settings.pregen() == CubeSettings.Pregen.OFF || !supports(settings)) {
 			return 0;
 		}
-		SeamLayout layout = new SeamLayout(settings.diameterChunks());
+		SeamLayout layout = SeamLayout.of(settings);
 		int face = settings.spawnFaceIndex();
 		return columns(layout, settings.pregen(), face).length;
 	}

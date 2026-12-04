@@ -57,7 +57,8 @@ public final class SeamDensity {
 		// the cube is a block of the climate map, as in vanilla.
 		int surfaceNoiseRadius = layout.nether ? layout.radius + layout.openHeight / 2 : layout.radius;
 		this.cubeRule = CubeDensityFunctions.cubeRule(
-			layout.centerY, layout.radius, surfaceNoiseRadius, layout.surfaceY, layout.innerBedrockRadius, layout.edgeRounding(), layout.nether
+			layout.centerY, layout.radius, surfaceNoiseRadius, layout.surfaceY, layout.innerBedrockRadius, layout.deepslateDepth, layout.edgeRounding(),
+			layout.land(), layout.nether
 		);
 	}
 

@@ -1,13 +1,21 @@
 package dev.cubism.client.gui;
 
+import dev.cubism.worldgen.FlatLayers;
 import com.mojang.logging.LogUtils;
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
+import dev.cubism.CubismMod;
+import dev.cubism.cube.CubePlanetMath;
+import dev.cubism.cube.SeamLayout;
 import dev.cubism.worldgen.CubeBiomeMap;
+import dev.cubism.worldgen.CubeClimate;
 import dev.cubism.worldgen.CubeSettings;
 import dev.cubism.worldgen.structure.CubeStructureMap;
 import dev.cubism.worldgen.structure.StructureVerifier;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.layouts.HeaderAndFooterLayout;
 import net.minecraft.client.gui.layouts.LinearLayout;
@@ -15,6 +23,7 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.worldselection.CreateWorldScreen;
 import net.minecraft.client.gui.screens.worldselection.WorldCreationContext;
 import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.core.Direction;
 import net.minecraft.core.Holder;
 import net.minecraft.core.HolderGetter;
 import net.minecraft.core.HolderLookup;
@@ -23,10 +32,11 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.locale.Language;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.ComponentUtils;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.util.Mth;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.MultiNoiseBiomeSource;
 import net.minecraft.world.level.chunk.ChunkGenerator;
@@ -38,6 +48,7 @@ import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
 import net.minecraft.world.level.levelgen.NoiseGeneratorSettings;
 import net.minecraft.world.level.levelgen.WorldDimensions;
 import net.minecraft.world.level.levelgen.WorldOptions;
+import net.minecraft.world.level.levelgen.structure.BuiltinStructureSets;
 import net.minecraft.world.level.levelgen.structure.StructureSet;
 import net.minecraft.world.level.levelgen.synth.NormalNoise;
 import org.joml.Vector3f;
@@ -46,8 +57,11 @@ import org.jspecify.annotations.Nullable;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.EnumMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Random;
@@ -58,6 +72,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
+import java.util.function.IntConsumer;
 
 /**
  * Customizes a new cube world, laid out like the Superflat screen. The middle shows the biomes of the seed on a cube
@@ -71,6 +86,9 @@ public class CustomizeCubismScreen extends Screen {
 	private static final int PREVIEW_CELLS = 64;
 	private static final int SEARCH_CELLS = 24;
 	private static final int GAP = 4;
+	private static final int PATTERN_WIDTH = 82;
+	/** The climate sliders move in steps of this many hundredths of the climate range. */
+	private static final int CLIMATE_STEP = 5;
 	private static final int ARROW_WIDTH = 14;
 	private static final int SEARCH_WIDTH = 52;
 	/** Searches pick seeds below this, so that they fit in the seed box: at most 7 digits. */
@@ -83,27 +101,48 @@ public class CustomizeCubismScreen extends Screen {
 	/** A typed seed loads after this many ticks without a key. */
 	private static final int TYPING_PAUSE_TICKS = 20;
 	private static final float SIDE_SHARE = 0.32F;
+	private static final Identifier COMPASS_ICON = Identifier.withDefaultNamespace("textures/item/compass_16.png");
+	private static final Identifier PICKAXE_ICON = Identifier.withDefaultNamespace("textures/item/iron_pickaxe.png");
+	private static final Identifier FLAT_PICKAXE_ICON = Identifier.withDefaultNamespace("textures/item/golden_pickaxe.png");
 	private static final Identifier LIST_BACKGROUND = Identifier.withDefaultNamespace("textures/gui/menu_list_background.png");
 
 	static final List<Preset> PRESETS = List.of(
-		Preset.of("none", List.of(), List.of()),
-		Preset.of("every_climate", List.of("desert", "jungle", "snowy_plains", "savanna", "taiga"), List.of()),
-		Preset.of("mushroom_island", List.of("mushroom_fields"), List.of()),
-		Preset.planet("desert_planet", 60, -50, List.of("desert")),
-		Preset.planet("frozen_planet", -70, 0, List.of("snowy_plains", "snowy_taiga", "ice_spikes", "frozen_peaks")),
-		Preset.planet("jungle_planet", 40, 70, List.of("jungle", "bamboo_jungle", "sparse_jungle")),
-		Preset.planet("swamp_planet", 0, 80, List.of("swamp", "mangrove_swamp")),
-		Preset.planet("badlands_planet", 70, -40, List.of("badlands", "eroded_badlands", "wooded_badlands")),
-		Preset.planet("savanna_planet", 40, -20, List.of("savanna", "savanna_plateau", "windswept_savanna")),
-		Preset.of("mountains", List.of("jagged_peaks", "stony_peaks", "snowy_slopes", "windswept_hills", "grove"), List.of()),
-		Preset.of("ocean_world", List.of("warm_ocean", "lukewarm_ocean", "cold_ocean", "frozen_ocean", "deep_ocean"), List.of()),
-		Preset.of("wonderland", List.of("cherry_grove", "flower_forest", "sunflower_plains", "meadow"), List.of()),
-		Preset.of("haunted_woods", List.of("dark_forest", "pale_garden", "swamp"), List.of()),
-		Preset.of("giant_trees", List.of("old_growth_pine_taiga", "old_growth_spruce_taiga", "old_growth_birch_forest", "bamboo_jungle"), List.of()),
-		Preset.of("caves", List.of("lush_caves", "dripstone_caves", "deep_dark", "sulfur_caves"), List.of()),
-		Preset.of("structure_hunter", List.of(), List.of("villages", "pillager_outposts", "woodland_mansions", "ocean_monuments", "ancient_cities")),
-		Preset.of("temple_tour", List.of(), List.of("desert_pyramids", "jungle_temples", "igloos", "swamp_huts")),
-		Preset.of("treasure_hunter", List.of(), List.of("buried_treasures", "shipwrecks", "ocean_ruins", "trail_ruins", "ruined_portals"))
+		Preset.of("none", Items.BARRIER, List.of(), List.of()),
+		Preset.faces("six_realms", Items.GRASS_BLOCK, CubeSettings.ClimateMode.EVEN, Map.of(
+			Direction.UP, List.of("plains", "sunflower_plains", "meadow"),
+			Direction.DOWN, List.of("dark_forest", "pale_garden"),
+			Direction.NORTH, List.of("snowy_plains", "ice_spikes", "frozen_peaks"),
+			Direction.SOUTH, List.of("desert", "badlands"),
+			Direction.EAST, List.of("jungle", "bamboo_jungle"),
+			Direction.WEST, List.of("cherry_grove", "flower_forest")
+		)),
+		Preset.faces("fire_and_ice", Items.MAGMA_BLOCK, CubeSettings.ClimateMode.EVEN, Map.of(
+			Direction.UP, List.of("desert", "badlands", "savanna"),
+			Direction.NORTH, List.of("desert", "badlands", "savanna"),
+			Direction.EAST, List.of("desert", "badlands", "savanna"),
+			Direction.DOWN, List.of("snowy_plains", "ice_spikes", "snowy_taiga"),
+			Direction.SOUTH, List.of("snowy_plains", "ice_spikes", "snowy_taiga"),
+			Direction.WEST, List.of("snowy_plains", "ice_spikes", "snowy_taiga")
+		)),
+		Preset.land("ocean_world", Items.TROPICAL_FISH, CubeSettings.MIN_CLIMATE_SHIFT),
+		Preset.land("archipelago", Items.OAK_BOAT, -60),
+		Preset.faces("polar_planet", Items.BLUE_ICE, CubeSettings.ClimateMode.POLES, Map.of()),
+		Preset.of("wonderland", Items.CHERRY_SAPLING, List.of("cherry_grove", "flower_forest", "sunflower_plains", "meadow"), List.of()),
+		Preset.of("mushroom_island", Items.RED_MUSHROOM_BLOCK, List.of("mushroom_fields"), List.of()),
+		Preset.of("haunted_woods", Items.PALE_OAK_SAPLING, List.of("dark_forest", "pale_garden", "swamp"), List.of()),
+		Preset.of("giant_trees", Items.SPRUCE_LOG, List.of("old_growth_pine_taiga", "old_growth_spruce_taiga", "old_growth_birch_forest", "bamboo_jungle"), List.of()),
+		Preset.planet("desert_planet", Items.SAND, 60, -50, List.of("desert")),
+		Preset.planet("frozen_planet", Items.PACKED_ICE, -70, 0, List.of("snowy_plains", "snowy_taiga", "ice_spikes", "frozen_peaks")),
+		Preset.planet("jungle_planet", Items.JUNGLE_SAPLING, 40, 70, List.of("jungle", "bamboo_jungle", "sparse_jungle")),
+		Preset.planet("swamp_planet", Items.LILY_PAD, 0, 80, List.of("swamp", "mangrove_swamp")),
+		Preset.planet("badlands_planet", Items.RED_SAND, 70, -40, List.of("badlands", "eroded_badlands", "wooded_badlands")),
+		Preset.planet("savanna_planet", Items.ACACIA_SAPLING, 40, -20, List.of("savanna", "savanna_plateau", "windswept_savanna")),
+		Preset.of("mountains", Items.STONE, List.of("jagged_peaks", "stony_peaks", "snowy_slopes", "windswept_hills", "grove"), List.of()),
+		Preset.of("caves", Items.POINTED_DRIPSTONE, List.of("lush_caves", "dripstone_caves", "deep_dark", "sulfur_caves"), List.of()),
+		Preset.of("every_climate", Items.COMPASS, List.of("desert", "jungle", "snowy_plains", "savanna", "taiga"), List.of()),
+		Preset.of("structure_hunter", Items.BELL, List.of(), List.of("villages", "pillager_outposts", "woodland_mansions", "ocean_monuments", "ancient_cities")),
+		Preset.of("temple_tour", Items.CHISELED_SANDSTONE, List.of(), List.of("desert_pyramids", "jungle_temples", "igloos", "swamp_huts")),
+		Preset.of("treasure_hunter", Items.CHEST, List.of(), List.of("buried_treasures", "shipwrecks", "ocean_ruins", "trail_ruins", "ruined_portals"))
 	);
 
 	private final CreateWorldScreen parent;
@@ -131,7 +170,18 @@ public class CustomizeCubismScreen extends Screen {
 	private String seedText;
 	private int searchWidth = SEARCH_WIDTH;
 	private Button climateButton;
-	private CompassToggle compass;
+	private ClimateSlider temperatureSlider;
+	private ClimateSlider humiditySlider;
+	private ClimateSlider landSlider;
+	private Button terrainButton;
+	private final BandButton[] bandButtons = new BandButton[3];
+	/** The face whose biomes the list edits, or null. */
+	private @Nullable Direction editedFace;
+	private final Set<Holder<Biome>> editedBiomes = new HashSet<>();
+	private Set<Holder<Biome>> caveBiomes = Set.of();
+	private IconToggle compass;
+	private IconToggle layers;
+	private AbstractSliderButton sizeSlider;
 	private boolean searching;
 	/** The biome that the cube highlights, which the player picked with its mark in the list. */
 	private @Nullable Holder<Biome> highlighted;
@@ -194,17 +244,57 @@ public class CustomizeCubismScreen extends Screen {
 			this.minecraft, this.structureCandidates.stream().flatMap(set -> set.unwrapKey().stream()).toList(), this.requiredStructures,
 			CustomizeCubismScreen::structureName, null, this::clearRates
 		));
+		this.structureList.setIds(key -> Component.literal(key.identifier().toString()));
+		this.structureList.addFixed(BuiltinStructureSets.STRONGHOLDS);
 		this.biomeList.setMarkAction(this::highlight);
 		this.structureList.setMarkAction(this::pin);
 		this.preview = this.addRenderableWidget(new CubePreviewWidget());
-		CompassToggle compass = this.addRenderableWidget(new CompassToggle(this.preview::setShowDirections));
-		this.preview.addOverlay(compass);
-		this.compass = compass;
+		this.compass = this.addRenderableWidget(new IconToggle(COMPASS_ICON, "cubism.customize.compass", true, this.preview::setShowDirections));
+		this.preview.addOverlay(this.compass);
+		this.layers = this.addRenderableWidget(new IconToggle(PICKAXE_ICON, "cubism.customize.layers", false, cutaway -> {
+			this.preview.setCutaway(cutaway);
+			this.refreshClimateButton();
+		}));
+		this.preview.addOverlay(this.layers);
+		this.preview.setLayerListener((deepslate, core) -> {
+			this.settings = this.settings.withLayerDepths(deepslate, core);
+			this.showFound();
+		});
+		this.caveBiomes = CubeClimate.caveBiomes(((CubeClimate.Source) this.biomeSource).cubism$parameters());
 		this.climateButton = this.addRenderableWidget(Button.builder(Component.empty(), button -> {
-			this.settings = this.settings.withTemperature(0).withHumidity(0);
+			CubeSettings.ClimateMode[] modes = CubeSettings.ClimateMode.values();
+			this.settings = this.settings.withClimate(modes[(this.settings.climate().ordinal() + 1) % modes.length]);
 			this.refresh();
-		}).tooltip(Tooltip.create(Component.translatable("cubism.customize.climate.reset"))).build());
-		this.preview.addOverlay(this.climateButton);
+		}).build());
+		this.temperatureSlider = this.addRenderableWidget(new ClimateSlider("cubism.customize.temperature.short", shift -> {
+			this.settings = this.settings.withTemperature(shift);
+			this.refresh();
+		}));
+		this.humiditySlider = this.addRenderableWidget(new ClimateSlider("cubism.customize.humidity.short", shift -> {
+			this.settings = this.settings.withHumidity(shift);
+			this.refresh();
+		}));
+		this.landSlider = this.addRenderableWidget(new ClimateSlider("cubism.customize.land.short", land -> {
+			this.settings = this.settings.withLand(land);
+			this.refresh();
+		}));
+		this.terrainButton = this.addRenderableWidget(Button.builder(Component.empty(), button -> {
+			this.settings = this.settings.withFlat(this.settings.flat().isPresent() ? Optional.empty() : Optional.of(FlatLayers.DEFAULT));
+			this.refresh();
+		}).build());
+		for (int i = 0; i < this.bandButtons.length; i++) {
+			int band = i;
+			Component name = Component.translatable("cubism.customize.flat.band." + band);
+			this.bandButtons[i] = this.addRenderableWidget(new BandButton(name, () -> {
+				FlatLayers flat = this.settings.flat().orElse(FlatLayers.DEFAULT);
+				this.minecraft.gui.setScreen(new BlockPickerScreen(this, Component.translatable("cubism.customize.flat.pick", name), flat.band(band), block -> {
+					this.settings = this.settings.withFlat(Optional.of(flat.withBand(band, block)));
+				}));
+			}));
+		}
+		this.preview.setFaceListener(this::editFace);
+		this.preview.setFaceMarks(this::faceColors);
+		this.sizeSlider = this.addRenderableWidget(this.sizeSlider());
 		this.seedBox = this.addRenderableWidget(new EditBox(this.font, 100, 20, Component.translatable("selectWorld.enterSeed")) {
 			@Override
 			public void setFocused(boolean focused) {
@@ -227,9 +317,7 @@ public class CustomizeCubismScreen extends Screen {
 		if (this.history.isEmpty()) {
 			this.history.add(this.seedText);
 		}
-		this.searchButton = this.addRenderableWidget(Button.builder(Component.empty(), button -> this.toggleSearch())
-			.tooltip(Tooltip.create(Component.translatable("cubism.customize.search.tooltip")))
-			.build());
+		this.searchButton = this.addRenderableWidget(Button.builder(Component.empty(), button -> this.toggleSearch()).build());
 
 		LinearLayout footer = this.layout.addToFooter(LinearLayout.vertical().spacing(4));
 		footer.defaultCellSetting().alignVerticallyMiddle();
@@ -239,7 +327,7 @@ public class CustomizeCubismScreen extends Screen {
 			this.minecraft.gui.setScreen(new CubeSettingsScreen(this, this.settings, settings -> this.settings = settings))
 		).build());
 		topButtons.addChild(Button.builder(Component.translatable("cubism.customize.presets"), button ->
-			this.minecraft.gui.setScreen(new PresetScreen(this, PRESETS, this::usePreset))
+			this.minecraft.gui.setScreen(new PresetScreen(this, PRESETS, this.currentPreset(), this::usePreset))
 		).build());
 		bottomButtons.addChild(Button.builder(CommonComponents.GUI_DONE, button -> {
 			this.applySettings();
@@ -266,7 +354,7 @@ public class CustomizeCubismScreen extends Screen {
 	private void refresh() {
 		this.refreshClimateButton();
 		this.showFound();
-		if (!this.searching && (this.found == null || this.foundSeed != this.seed || !this.settings.equals(this.foundSettings))) {
+		if (!this.searching && (this.found == null || this.foundSeed != this.seed || !sameMap(this.settings, this.foundSettings))) {
 			this.sample();
 		}
 		this.refreshSearchButton();
@@ -286,11 +374,25 @@ public class CustomizeCubismScreen extends Screen {
 		int left = side + GAP;
 		int inner = middle - 2 * GAP;
 		int seedRow = top + height - GAP - 20;
-		int previewSize = Math.max(0, Math.min(inner, seedRow - GAP - (top + GAP)));
+		int sizeRow = seedRow - 4 - 20;
+		int climateRow = sizeRow - 4 - 20;
+		int previewSize = Math.max(0, Math.min(inner, climateRow - GAP - (top + GAP)));
 		this.preview.setRectangle(previewSize, previewSize, left + (inner - previewSize) / 2, top + GAP);
 		this.compass.setPosition(this.preview.getX() + 2, this.preview.getY() + 2);
-		this.climateButton.setHeight(14);
-		this.climateButton.setPosition(this.preview.getX(), this.preview.getY() + previewSize - 14);
+		this.layers.setPosition(this.preview.getX() + previewSize - 22, this.preview.getY() + 2);
+		int slider = (inner - 2 * 4) / 3;
+		this.temperatureSlider.setRectangle(slider, 20, left, climateRow);
+		this.humiditySlider.setRectangle(slider, 20, left + slider + 4, climateRow);
+		this.landSlider.setRectangle(inner - 2 * (slider + 4), 20, left + 2 * (slider + 4), climateRow);
+		int terrain = PATTERN_WIDTH / 2;
+		this.terrainButton.setRectangle(terrain, 20, left, climateRow);
+		int band = (inner - terrain - 4 - 2 * 4) / 3;
+		for (int i = 0; i < this.bandButtons.length; i++) {
+			int x = left + terrain + 4 + i * (band + 4);
+			this.bandButtons[i].setRectangle(i == 2 ? left + inner - x : band, 20, x, climateRow);
+		}
+		this.climateButton.setRectangle(PATTERN_WIDTH, 20, left, sizeRow);
+		this.sizeSlider.setRectangle(inner - PATTERN_WIDTH - 4, 20, left + PATTERN_WIDTH + 4, sizeRow);
 		this.backButton.setRectangle(ARROW_WIDTH, 20, left, seedRow);
 		this.forwardButton.setRectangle(ARROW_WIDTH, 20, left + ARROW_WIDTH + 2, seedRow);
 		int seedLeft = left + 2 * ARROW_WIDTH + 2 + GAP;
@@ -344,9 +446,22 @@ public class CustomizeCubismScreen extends Screen {
 		this.sample();
 	}
 
+	/** The filters and the climate on the screen, as a preset without a name. */
+	private Preset currentPreset() {
+		Set<Identifier> biomes = new HashSet<>();
+		this.requiredBiomes.forEach(biome -> biome.unwrapKey().ifPresent(key -> biomes.add(key.identifier())));
+		Set<Identifier> structures = new HashSet<>();
+		this.requiredStructures.forEach(key -> structures.add(key.identifier()));
+		return new Preset(
+			Component.empty(), null, Preset.SAVED_ICON, biomes, structures, this.settings.temperature(), this.settings.humidity(), this.settings.land(), this.settings.climate(), this.settings.faceBiomes()
+		);
+	}
+
 	private void usePreset(Preset preset) {
-		// A preset sets the climate to its own, and to the normal climate when it has none.
-		this.settings = this.settings.withTemperature(preset.temperature).withHumidity(preset.humidity);
+		// A preset replaces the whole climate: what it does not set goes back to the default.
+		this.settings = this.settings.withTemperature(preset.temperature).withHumidity(preset.humidity).withLand(preset.land)
+			.withClimate(preset.climate).withFaceBiomes(preset.faceBiomes);
+		this.editFace(null);
 		this.requiredBiomes.clear();
 		for (Holder<Biome> biome : this.biomeSource.possibleBiomes()) {
 			if (biome.unwrapKey().map(key -> preset.biomes.contains(key.identifier())).orElse(false)) {
@@ -424,12 +539,12 @@ public class CustomizeCubismScreen extends Screen {
 		int id = this.task.incrementAndGet();
 		BooleanSupplier stop = () -> this.task.get() != id;
 		Set<Holder<Biome>> wantedBiomes = Set.copyOf(this.requiredBiomes);
-		Set<ResourceKey<StructureSet>> wantedStructures = Set.copyOf(this.requiredStructures);
+		Set<ResourceKey<StructureSet>> wantedStructures = this.structuresOff() ? Set.of() : Set.copyOf(this.requiredStructures);
 		CubeSettings settings = this.settings;
 		SearchStats stats = SearchStats.of(wantedBiomes, wantedStructures);
 		this.stats = stats;
 		this.biomeList.setRates(stats::biomeRate);
-		this.structureList.setRates(stats::structureRate);
+		this.structureList.setRates(this.structuresOff() ? null : stats::structureRate);
 		this.searching = true;
 		this.refreshSearchButton();
 		BooleanSupplier halt = () -> stop.getAsBoolean() || stats.finished().get();
@@ -464,7 +579,7 @@ public class CustomizeCubismScreen extends Screen {
 			StructureVerifier verifier = null;
 			if (!wantedStructures.isEmpty() && score + wantedStructures.size() > stats.best().get().score()) {
 				verifier = this.verifier(settings, seed);
-				Set<ResourceKey<StructureSet>> structures = this.structures(sampler, settings, wantedStructures, verifier);
+				Set<ResourceKey<StructureSet>> structures = this.structures(sampler, settings, wantedStructures, verifier, quick);
 				stats.structuresChecked().incrementAndGet();
 				structures.forEach(key -> stats.structureHits().get(key).incrementAndGet());
 				score += structures.size();
@@ -483,7 +598,7 @@ public class CustomizeCubismScreen extends Screen {
 			// Both maps are samples of the same world, so a biome in either one is in the world.
 			Set<Holder<Biome>> biomes = new HashSet<>(full.present);
 			biomes.addAll(quick.present);
-			Found result = new Found(full, biomes, this.structures(sampler, settings, null, verifier != null ? verifier : this.verifier(settings, seed)));
+			Found result = new Found(full, biomes, this.structures(sampler, settings, null, verifier != null ? verifier : this.verifier(settings, seed), full));
 			this.minecraft.execute(() -> {
 				if (!stop.getAsBoolean()) {
 					this.searching = false;
@@ -537,7 +652,7 @@ public class CustomizeCubismScreen extends Screen {
 			CubeBiomeMap.Sampler sampler = this.sampler(settings, seed);
 			CubeBiomeMap map = sampler.sample(PREVIEW_CELLS, null, stop);
 			if (map != null) {
-				Found result = new Found(map, map.present, this.structures(sampler, settings, null, this.verifier(settings, seed)));
+				Found result = new Found(map, map.present, this.structures(sampler, settings, null, this.verifier(settings, seed), map));
 						this.minecraft.execute(() -> {
 					if (!stop.getAsBoolean()) {
 						this.setFound(result, seed, settings);
@@ -548,9 +663,10 @@ public class CustomizeCubismScreen extends Screen {
 	}
 
 	private Set<ResourceKey<StructureSet>> structures(
-		CubeBiomeMap.Sampler sampler, CubeSettings settings, @Nullable Set<ResourceKey<StructureSet>> wanted, @Nullable StructureVerifier verifier
+		CubeBiomeMap.Sampler sampler, CubeSettings settings, @Nullable Set<ResourceKey<StructureSet>> wanted, @Nullable StructureVerifier verifier,
+		CubeBiomeMap map
 	) {
-		return CubeStructureMap.find(sampler, settings, this.structureSets, this.biomeSource, this.structureCandidates, wanted, verifier);
+		return CubeStructureMap.find(sampler, settings, this.structureSets, this.biomeSource, this.structureCandidates, wanted, verifier, map);
 	}
 
 	/** The generator check for a seed, or null when the templates of structures cannot load: the map then shows where structures can start. */
@@ -616,8 +732,13 @@ public class CustomizeCubismScreen extends Screen {
 		CubeSettings settings = this.foundSettings;
 		long seed = this.foundSeed;
 		run(() -> {
-			Holder<StructureSet> set = this.structureCandidates.stream().filter(candidate -> candidate.is(key)).findFirst().orElseThrow();
-			List<Vector3f> points = CubeStructureMap.positions(this.sampler(settings, seed), settings, this.structureSets, this.biomeSource, set, this.verifier(settings, seed));
+			List<Vector3f> points;
+			if (key == BuiltinStructureSets.STRONGHOLDS) {
+				points = CubeStructureMap.strongholdPositions(settings, seed);
+			} else {
+				Holder<StructureSet> set = this.structureCandidates.stream().filter(candidate -> candidate.is(key)).findFirst().orElseThrow();
+				points = CubeStructureMap.positions(this.sampler(settings, seed), settings, this.structureSets, this.biomeSource, set, this.verifier(settings, seed));
+			}
 			this.minecraft.execute(() -> {
 				if (this.pinned == key && this.pinnedFound == found) {
 					this.pins = points;
@@ -627,8 +748,95 @@ public class CustomizeCubismScreen extends Screen {
 		});
 	}
 
+	/**
+	 * A slider over the sizes on offer. A new size also takes the pre-generation that suits it, as the old size button of
+	 * the Cube Settings screen did.
+	 */
+	/** The sizes on offer, closer together at the small end, where a few chunks change a cube more. */
+	private static final int[] SIZES = {7, 12, 24, 32, 48, 80, 128, 512, 4096, 62500};
+	private static final String[] SIZE_NAMES = {
+		"pocket_edition", "dwarf_planet", "tiny", "small", "medium", "large", "huge", "colossal", "absurd", "basically_infinite"
+	};
+
+	/** The sizes on offer, and the size of the world if a world preset gave it another one. */
+	private static List<Integer> sizes(int current) {
+		List<Integer> sizes = new ArrayList<>();
+		for (int size : SIZES) {
+			sizes.add(size);
+		}
+		if (!sizes.contains(current)) {
+			sizes.add(current);
+			sizes.sort(null);
+		}
+		return sizes;
+	}
+
+	private static Component sizeName(int diameter) {
+		for (int i = 0; i < SIZES.length; i++) {
+			if (SIZES[i] == diameter) {
+				return Component.translatable("cubism.customize.size." + SIZE_NAMES[i]);
+			}
+		}
+		return Component.translatable("cubism.customize.size.custom", diameter);
+	}
+
+	/** A whole small cube generates in moments. A larger cube loads like a vanilla world unless the player picks pre-generation. */
+	private static CubeSettings.Pregen defaultPregen(int diameter) {
+		return diameter <= 32 ? CubeSettings.Pregen.WHOLE_CUBE : CubeSettings.Pregen.OFF;
+	}
+
+	private AbstractSliderButton sizeSlider() {
+		List<Integer> sizes = sizes(this.settings.diameterChunks());
+		int last = sizes.size() - 1;
+		int start = sizes.indexOf(this.settings.diameterChunks());
+		return new AbstractSliderButton(0, 0, 100, 20, Component.empty(), (double) start / last) {
+			{
+				this.updateMessage();
+			}
+
+			private int diameter() {
+				return sizes.get(Mth.clamp((int) Math.round(this.value * last), 0, last));
+			}
+
+			@Override
+			protected void updateMessage() {
+				int diameter = this.diameter();
+				this.setMessage(Component.translatable("cubism.customize.size.slider", sizeName(diameter), diameter * 16));
+			}
+
+			@Override
+			protected void applyValue() {
+				int diameter = this.diameter();
+				if (diameter != CustomizeCubismScreen.this.settings.diameterChunks()) {
+					CubeSettings settings = CustomizeCubismScreen.this.settings;
+					CustomizeCubismScreen.this.settings = settings.withDiameterChunks(diameter).withPregen(defaultPregen(diameter));
+					CustomizeCubismScreen.this.refresh();
+				}
+			}
+		};
+	}
+
+	/** Whether two settings give the same map. The layers and the blocks of a flat cube change nothing in the biome map. */
+	private static boolean sameMap(CubeSettings a, @Nullable CubeSettings b) {
+		return b != null && mapKey(a).equals(mapKey(b));
+	}
+
+	/** The settings with what does not change the map made the same. A flat cube does change it, but not its blocks. */
+	private static CubeSettings mapKey(CubeSettings settings) {
+		return settings.withLayerDepths(1, 2).withFlat(settings.flat().map(flat -> FlatLayers.DEFAULT));
+	}
+
+	/** Whether Generate Structures is off in the world options. The structure list then has no effect. */
+	private boolean structuresOff() {
+		return !this.parent.getUiState().isGenerateStructures();
+	}
+
 	private void showFound() {
 		Found found = this.found;
+		if (this.structuresOff()) {
+			this.pinned = null;
+			this.pins = List.of();
+		}
 		// The picked structure and biome stay picked when the seed changes, and the cube shows their places on the new seed.
 		if (this.pinned != null && found != null && found != this.pinnedFound) {
 			this.loadPins();
@@ -639,40 +847,129 @@ public class CustomizeCubismScreen extends Screen {
 		this.biomeList.setHighlighted(this.highlighted);
 		this.preview.setMap(found == null ? null : found.map);
 		this.preview.setPlaceholder(Component.translatable("cubism.customize.preview.loading"));
-		this.preview.setLoading(!this.searching && (found == null || this.foundSeed != this.seed || !this.settings.equals(this.foundSettings)));
-		this.biomeList.setPresent(found == null ? null : found.biomes);
+		this.preview.setLoading(!this.searching && (found == null || this.foundSeed != this.seed || !sameMap(this.settings, this.foundSettings)));
+		int[] depths = this.settings.layerDepths();
+		this.preview.setLayers(CubePlanetMath.getRadiusBlocks(this.settings.diameterChunks()), depths[0], depths[1]);
+		this.biomeList.setPresent(
+			found == null ? null : this.editedFace != null ? found.map.presentOnFace.get(SeamLayout.indexOf(this.editedFace)) : found.biomes);
 		this.structureList.setPresent(found == null ? null : found.structures);
 		int biomes = this.biomeSource.possibleBiomes().size();
 		int structures = this.structureCandidates.size();
-		this.biomeList.setTitle(found == null
+		this.biomeList.setTitle(this.editedFace != null
+			? Component.translatable("cubism.customize.face.editing", Component.translatable("cubism.customize.face." + this.editedFace.getSerializedName()))
+			: found == null
 			? Component.translatable("cubism.customize.biomes")
 			: Component.translatable("cubism.customize.biomes.count", this.biomeSource.possibleBiomes().stream().filter(found.biomes::contains).count(), biomes));
-		this.structureList.setTitle(found == null
+		this.structureList.setDisabled(this.structuresOff());
+		this.structureList.setTitle(this.structuresOff()
+			? Component.translatable("cubism.customize.structures.off")
+			: found == null
 			? Component.translatable("cubism.customize.structures")
-			: Component.translatable("cubism.customize.structures.count", found.structures.size(), structures));
+			: Component.translatable("cubism.customize.structures.count", found.structures.size() + 1, structures + 1));
 	}
 
-	/** The button over the corner of the cube shows the climate shift of the settings, and resets it. */
+	/** The climate row shows the climate of the settings, which a preset can change. */
 	private void refreshClimateButton() {
-		boolean shifted = this.settings.shiftsClimate();
-		this.climateButton.visible = shifted;
-		this.climateButton.active = shifted;
-		if (shifted) {
-			List<Component> words = new ArrayList<>();
-			climateWord(words, "cold", "hot", this.settings.temperature());
-			climateWord(words, "dry", "wet", this.settings.humidity());
-			Component label = Component.translatable("cubism.customize.climate", ComponentUtils.formatList(words, Component.literal(", ")));
-			this.climateButton.setMessage(label);
-			this.climateButton.setWidth(this.font.width(label) + 8);
+		this.climateButton.setMessage(Component.translatable("cubism.customize.climate.mode." + this.settings.climate().getSerializedName()));
+		this.temperatureSlider.show(this.settings.temperature());
+		this.humiditySlider.show(this.settings.humidity());
+		this.landSlider.show(this.settings.land());
+		this.preview.setSelectedFace(this.editedFace);
+		// The layer view has the terrain row in place of the climate row: the climate does not change the layers.
+		boolean layerView = this.layers.on();
+		FlatLayers flat = this.settings.flat().orElse(null);
+		this.temperatureSlider.visible = !layerView;
+		this.humiditySlider.visible = !layerView;
+		this.landSlider.visible = !layerView;
+		// A flat cube has no sea for the land setting to move.
+		this.landSlider.active = flat == null;
+		this.terrainButton.visible = layerView;
+		this.terrainButton.setMessage(Component.translatable(flat == null ? "cubism.customize.terrain.normal" : "cubism.customize.terrain.flat"));
+		for (int i = 0; i < this.bandButtons.length; i++) {
+			this.bandButtons[i].visible = layerView && flat != null;
+			if (flat != null) {
+				this.bandButtons[i].show(flat.band(i));
+			}
+		}
+		this.preview.setFlat(flat);
+		this.layers.setIcon(flat == null ? PICKAXE_ICON : FLAT_PICKAXE_ICON);
+	}
+
+	/** A slider for a climate shift, from {@link CubeSettings#MIN_CLIMATE_SHIFT} to {@link CubeSettings#MAX_CLIMATE_SHIFT}. */
+	private static final class ClimateSlider extends AbstractSliderButton {
+		private static final int RANGE = CubeSettings.MAX_CLIMATE_SHIFT - CubeSettings.MIN_CLIMATE_SHIFT;
+		private final String key;
+		private final IntConsumer onChange;
+		private int current;
+
+		ClimateSlider(String key, IntConsumer onChange) {
+			super(0, 0, 100, 20, Component.empty(), 0.5);
+			this.key = key;
+			this.onChange = onChange;
+			this.updateMessage();
+		}
+
+		/** Shows a shift without calling back, for a change that came from elsewhere. */
+		void show(int shift) {
+			this.current = shift;
+			this.value = (double) (shift - CubeSettings.MIN_CLIMATE_SHIFT) / RANGE;
+			this.updateMessage();
+		}
+
+		@Override
+		protected void updateMessage() {
+			this.setMessage(Component.translatable(this.key, this.current == 0
+				? Component.translatable("cubism.customize.climate.normal")
+				: Component.literal(String.format(Locale.ROOT, "%+d%%", this.current))));
+		}
+
+		@Override
+		protected void applyValue() {
+			int shift = Math.round((float) (CubeSettings.MIN_CLIMATE_SHIFT + this.value * RANGE) / CLIMATE_STEP) * CLIMATE_STEP;
+			if (shift != this.current) {
+				this.current = shift;
+				this.onChange.accept(shift);
+			}
 		}
 	}
 
-	/** Adds a word for a shift: from 40 in hundredths of the range it is very much so. */
-	private static void climateWord(List<Component> words, String negative, String positive, int shift) {
-		if (shift != 0) {
-			String key = shift < 0 ? negative : positive;
-			words.add(Component.translatable("cubism.customize.climate." + (Math.abs(shift) >= 40 ? "very_" : "") + key));
+	/** The colors of the biomes of a face, for the marks under its label. A face of every biome has none. */
+	private int[] faceColors(Direction face) {
+		return this.settings.faceBiomes().getOrDefault(face, List.of()).stream()
+			.flatMap(key -> this.biomeSource.possibleBiomes().stream().filter(biome -> biome.is(key)))
+			.mapToInt(BiomeColors::color).toArray();
+	}
+
+	/**
+	 * Lets the biome list edit the biomes of a face, or go back to the search filters with null. Cave biomes are gray,
+	 * since a face set changes only the surface.
+	 */
+	private void editFace(@Nullable Direction face) {
+		this.editedFace = face;
+		this.editedBiomes.clear();
+		if (face == null) {
+			this.biomeList.edit(null, biome -> true, () -> {});
+		} else {
+			List<ResourceKey<Biome>> keys = this.settings.faceBiomes().getOrDefault(face, List.of());
+			this.biomeSource.possibleBiomes().stream().filter(biome -> biome.unwrapKey().filter(keys::contains).isPresent()).forEach(this.editedBiomes::add);
+			this.biomeList.edit(this.editedBiomes, biome -> !this.caveBiomes.contains(biome), this::storeFaceBiomes);
 		}
+		this.refreshClimateButton();
+		this.showFound();
+	}
+
+	private void storeFaceBiomes() {
+		Map<Direction, List<ResourceKey<Biome>>> faces = new EnumMap<>(Direction.class);
+		faces.putAll(this.settings.faceBiomes());
+		List<ResourceKey<Biome>> keys = this.editedBiomes.stream().flatMap(biome -> biome.unwrapKey().stream())
+			.sorted(Comparator.comparing(key -> key.identifier().toString())).toList();
+		if (keys.isEmpty()) {
+			faces.remove(this.editedFace);
+		} else {
+			faces.put(this.editedFace, keys);
+		}
+		this.settings = this.settings.withFaceBiomes(faces);
+		this.refresh();
 	}
 
 	private void refreshSearchButton() {
@@ -722,8 +1019,12 @@ public class CustomizeCubismScreen extends Screen {
 			}
 			NoiseBasedChunkGenerator generator = new NoiseBasedChunkGenerator(noise.getBiomeSource(), noise.generatorSettings());
 			((CubeSettings.Holder) (Object) generator).cubism$setSettings(settings);
-			LevelStem overworld = dimensions.get(LevelStem.OVERWORLD).orElseThrow();
-			return new WorldDimensions(WorldDimensions.withOverworld(dimensions.dimensions(), overworld.type(), generator));
+			Holder<DimensionType> type = dimensions.get(LevelStem.OVERWORLD).orElseThrow().type();
+			// A core deeper than the default column needs the dimension type with a deeper column.
+			if (CubismMod.isCubeOverworld(type)) {
+				type = registryAccess.lookupOrThrow(Registries.DIMENSION_TYPE).getOrThrow(CubismMod.cubeOverworldType(settings.columnMinY()));
+			}
+			return new WorldDimensions(WorldDimensions.withOverworld(dimensions.dimensions(), type, generator));
 		});
 	}
 
@@ -774,27 +1075,73 @@ public class CustomizeCubismScreen extends Screen {
 		}
 	}
 
-	/** A set of required biomes and structures, by their ids in the minecraft namespace. */
-	record Preset(Component name, Component description, Set<Identifier> biomes, Set<Identifier> structures, int temperature, int humidity) {
-		static Preset of(String key, List<String> biomes, List<String> structures) {
-			return new Preset(
-				Component.translatable("cubism.customize.preset." + key),
-				Component.translatable("cubism.customize.preset." + key + ".description"),
-				ids(biomes), ids(structures), 0, 0
-			);
+	/**
+	 * A set of required biomes and structures, and a climate: the shifts, the pattern and the biomes of each face. A
+	 * preset that the player saves has no description, and its name is the text that the player gave it.
+	 */
+	record Preset(
+		Component name, @Nullable Component description, Item icon, Set<Identifier> biomes, Set<Identifier> structures, int temperature, int humidity, int land,
+		CubeSettings.ClimateMode climate, Map<Direction, List<ResourceKey<Biome>>> faceBiomes
+	) {
+		static final Item SAVED_ICON = Items.FILLED_MAP;
+
+		/** A saved preset, and the share code of the Presets screen. */
+		static final Codec<Preset> CODEC = RecordCodecBuilder.create(i -> i.group(
+			Codec.STRING.optionalFieldOf("name", "").forGetter(preset -> preset.name.getString()),
+			Identifier.CODEC.listOf().optionalFieldOf("biomes", List.of()).forGetter(preset -> List.copyOf(preset.biomes)),
+			Identifier.CODEC.listOf().optionalFieldOf("structures", List.of()).forGetter(preset -> List.copyOf(preset.structures)),
+			CubeSettings.CLIMATE_SHIFT_CODEC.optionalFieldOf("temperature", 0).forGetter(Preset::temperature),
+			CubeSettings.CLIMATE_SHIFT_CODEC.optionalFieldOf("humidity", 0).forGetter(Preset::humidity),
+			CubeSettings.CLIMATE_SHIFT_CODEC.optionalFieldOf("land", 0).forGetter(Preset::land),
+			CubeSettings.ClimateMode.CODEC.optionalFieldOf("climate", CubeSettings.ClimateMode.EVEN).forGetter(Preset::climate),
+			CubeSettings.FACE_BIOMES_CODEC.optionalFieldOf("face_biomes", Map.of()).forGetter(Preset::faceBiomes)
+		).apply(i, (name, biomes, structures, temperature, humidity, land, climate, faceBiomes) -> new Preset(
+			Component.literal(name), null, SAVED_ICON, Set.copyOf(biomes), Set.copyOf(structures), temperature, humidity, land, climate, faceBiomes
+		)));
+
+		Preset {
+			faceBiomes = Map.copyOf(faceBiomes);
+		}
+
+		static Preset of(String key, Item icon, List<String> biomes, List<String> structures) {
+			return builtIn(key, icon, biomes, structures, 0, 0, 0, CubeSettings.ClimateMode.EVEN, Map.of());
+		}
+
+		/** A preset that sets how much of the cube is land, see {@link CubeSettings#land}. */
+		static Preset land(String key, Item icon, int land) {
+			return builtIn(key, icon, List.of(), List.of(), 0, 0, land, CubeSettings.ClimateMode.EVEN, Map.of());
 		}
 
 		/** A preset that shifts the climate, in hundredths of its range, so that the biomes are common. */
-		static Preset planet(String key, int temperature, int humidity, List<String> biomes) {
+		static Preset planet(String key, Item icon, int temperature, int humidity, List<String> biomes) {
+			return builtIn(key, icon, biomes, List.of(), temperature, humidity, 0, CubeSettings.ClimateMode.EVEN, Map.of());
+		}
+
+		/** A preset that gives faces their own biomes. */
+		static Preset faces(String key, Item icon, CubeSettings.ClimateMode climate, Map<Direction, List<String>> faces) {
+			Map<Direction, List<ResourceKey<Biome>>> faceBiomes = new EnumMap<>(Direction.class);
+			faces.forEach((face, paths) -> faceBiomes.put(face, paths.stream()
+				.map(path -> ResourceKey.create(Registries.BIOME, Identifier.withDefaultNamespace(path))).toList()));
+			return builtIn(key, icon, List.of(), List.of(), 0, 0, 0, climate, faceBiomes);
+		}
+
+		private static Preset builtIn(
+			String key, Item icon, List<String> biomes, List<String> structures, int temperature, int humidity, int land,
+			CubeSettings.ClimateMode climate, Map<Direction, List<ResourceKey<Biome>>> faceBiomes
+		) {
 			return new Preset(
 				Component.translatable("cubism.customize.preset." + key),
-				Component.translatable("cubism.customize.preset." + key + ".description"),
-				ids(biomes), Set.of(), temperature, humidity
+				Component.translatable("cubism.customize.preset." + key + ".description"), icon,
+				ids(biomes), ids(structures), temperature, humidity, land, climate, faceBiomes
 			);
 		}
 
 		private static Set<Identifier> ids(List<String> paths) {
 			return Set.copyOf(paths.stream().map(Identifier::withDefaultNamespace).toList());
+		}
+
+		Preset named(String name) {
+			return new Preset(Component.literal(name), null, this.icon, this.biomes, this.structures, this.temperature, this.humidity, this.land, this.climate, this.faceBiomes);
 		}
 	}
 }

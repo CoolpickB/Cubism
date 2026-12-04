@@ -119,14 +119,15 @@ public final class SeamInteraction {
 
 	/**
 	 * Where a block of another face region shows in the region of {@code storageX}: outside the wedge of that
-	 * region, at the place that the seam rendering draws it. Returns null when both are in the same region.
+	 * region, at the place that the seam rendering draws it, or at its cube position in space. Returns null when both are in the same region.
 	 */
 	public static @Nullable BlockPos inRegionOf(SeamLayout layout, BlockPos pos, int storageX) {
 		if (!layout.inRegion(pos.getX(), pos.getZ())) {
 			return null;
 		}
 		int from = layout.faceIndexAt(pos.getX());
-		int to = layout.faceIndexAt(storageX);
+		// From space, a block of a face shows at its cube position in the space region.
+		int to = layout.regionOfX(storageX);
 		if (from == to) {
 			return null;
 		}

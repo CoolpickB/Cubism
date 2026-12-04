@@ -39,11 +39,14 @@ public final class CubeBiomeMap {
 	public final Holder<Biome>[][] surface;
 	/** Every biome on the surface or in the cave layers. */
 	public final Set<Holder<Biome>> present;
+	/** The biomes of {@link #present} on each face, by face index. A face that a search did not sample is empty. */
+	public final List<Set<Holder<Biome>>> presentOnFace;
 
-	private CubeBiomeMap(int cells, Holder<Biome>[][] surface, Set<Holder<Biome>> present) {
+	private CubeBiomeMap(int cells, Holder<Biome>[][] surface, Set<Holder<Biome>> present, List<Set<Holder<Biome>>> presentOnFace) {
 		this.cells = cells;
 		this.surface = surface;
 		this.present = present;
+		this.presentOnFace = presentOnFace;
 	}
 
 	/** The two axes of a face as the map lays it out. */
@@ -58,25 +61,23 @@ public final class CubeBiomeMap {
 		private final RandomState randomState;
 		private final long seed;
 		private final Climate.Sampler climate;
-		private final int radius;
-		private final int centerY;
-		private final int innerBedrockRadius;
+		private final SeamLayout layout;
 		private final int edgeRounding;
+		private final @Nullable CubeClimate rules;
 
 		public Sampler(
 			HolderGetter<NormalNoise> noises, NoiseGeneratorSettings settings, MultiNoiseBiomeSource biomes, CubeSettings cube, long seed
 		) {
 			this.biomes = biomes;
 			this.seed = seed;
-			this.radius = CubePlanetMath.getRadiusBlocks(cube.diameterChunks());
-			this.centerY = CubePlanetMath.getCenterY(cube.diameterChunks());
-			this.innerBedrockRadius = CubePlanetMath.getInnerBedrockRadius(cube.diameterChunks());
+			this.layout = SeamLayout.of(cube);
 			this.edgeRounding = cube.edgeRounding();
+			this.rules = CubeClimate.of(cube, ((CubeClimate.Source) biomes).cubism$parameters(), this.layout);
 			RandomState state = RandomState.create(
 				noises, seed, settings.useLegacyRandomSource(), settings.defaultBlock(), settings.seaLevel(),
 				CubeDensityFunctions.rewriteRouter(
 					CubeDensityFunctions.withClimateShift(settings.noiseRouter(), cube.temperature(), cube.humidity()),
-					this.centerY, this.radius, CubePlanetMath.TOP_SURFACE_Y, this.innerBedrockRadius, this.edgeRounding
+					this.layout.centerY, this.layout.radius, CubePlanetMath.TOP_SURFACE_Y, this.layout.innerBedrockRadius, this.layout.deepslateDepth, this.edgeRounding, this.layout.land()
 				)
 			);
 			this.randomState = state;
@@ -108,34 +109,44 @@ public final class CubeBiomeMap {
 			CubePlanetMath.setEdgeRounding(this.edgeRounding);
 			Holder<Biome>[][] surface = new Holder[SeamLayout.FACES.length][cells * cells];
 			Set<Holder<Biome>> present = new HashSet<>();
+			List<Set<Holder<Biome>>> presentOnFace = new ArrayList<>();
 			Set<Holder<Biome>> missing = wanted == null ? null : new HashSet<>(wanted);
-			double step = 2.0 * this.radius / cells;
-			float crustScale = (this.radius - this.innerBedrockRadius) / 128.0F;
+			double step = 2.0 * this.layout.radius / cells;
 			for (int face = 0; face < SeamLayout.FACES.length; face++) {
 				if (stop.getAsBoolean()) {
 					return null;
 				}
 				Vec3i n = SeamLayout.FACES[face].getUnitVec3i();
 				Vec3i[] axes = axes(face);
+				Set<Holder<Biome>> onFace = new HashSet<>();
+				presentOnFace.add(onFace);
 				for (int s = 0; s < cells; s++) {
-					double u = -this.radius + (s + 0.5) * step;
+					double u = -this.layout.radius + (s + 0.5) * step;
 					for (int t = 0; t < cells; t++) {
-						double v = -this.radius + (t + 0.5) * step;
-						Holder<Biome> biome = this.surfaceBiome(point(axes, n, u, v, this.radius));
+						double v = -this.layout.radius + (t + 0.5) * step;
+						Holder<Biome> biome = this.surfaceBiome(point(axes, n, u, v, this.layout.radius));
 						surface[face][s * cells + t] = biome;
-						present.add(biome);
+						onFace.add(biome);
 						if (s % CAVE_STEP == 0 && t % CAVE_STEP == 0) {
 							for (int vanillaY : CAVE_LAYERS_VANILLA_Y) {
-								present.add(this.caveBiome(point(axes, n, u, v, this.radius - (64 - vanillaY) * crustScale)));
+								onFace.add(this.caveBiome(point(axes, n, u, v, this.layout.radius - this.crustDepth(vanillaY))));
 							}
 						}
 					}
 				}
+				present.addAll(onFace);
 				if (missing != null && missing.removeIf(present::contains) && missing.isEmpty()) {
 					break;
 				}
 			}
-			return new CubeBiomeMap(cells, surface, present);
+			while (presentOnFace.size() < SeamLayout.FACES.length) {
+				presentOnFace.add(Set.of());
+			}
+			return new CubeBiomeMap(cells, surface, present, presentOnFace);
+		}
+
+		private float crustDepth(int vanillaY) {
+			return CubePlanetMath.crustDepth(CubePlanetMath.TOP_SURFACE_Y - vanillaY, this.layout.deepslateDepth, this.layout.coreDepth);
 		}
 
 		/**
@@ -143,10 +154,9 @@ public final class CubeBiomeMap {
 		 * is that of the face that the position is on.
 		 */
 		public List<Holder<Biome>> caveBiomesBelow(int[] surface, Vec3i normal) {
-			float crustScale = (this.radius - this.innerBedrockRadius) / 128.0F;
 			List<Holder<Biome>> found = new ArrayList<>();
 			for (int vanillaY : CAVE_LAYERS_VANILLA_Y) {
-				float depth = (64 - vanillaY) * crustScale;
+				float depth = this.crustDepth(vanillaY);
 				found.add(this.caveBiome(new int[] {
 					(int) Math.floor(surface[0] - normal.getX() * depth),
 					(int) Math.floor(surface[1] - normal.getY() * depth),
@@ -157,19 +167,21 @@ public final class CubeBiomeMap {
 		}
 
 		private Holder<Biome> caveBiome(int[] p) {
-			return this.biomes.getNoiseBiome(this.climate.sample(p[0] >> 2, p[1] >> 2, p[2] >> 2));
+			Climate.TargetPoint target = this.climate.sample(p[0] >> 2, p[1] >> 2, p[2] >> 2);
+			return this.rules == null ? this.biomes.getNoiseBiome(target) : this.rules.atCube(p[0], p[1], p[2], target);
 		}
 
 		private Holder<Biome> surfaceBiome(int[] p) {
 			Climate.Sampler c = this.climate;
-			return this.biomes.getNoiseBiome(Climate.target(
+			Climate.TargetPoint target = Climate.target(
 				c.temperature().sampleValue(p[0], p[1], p[2]),
 				c.humidity().sampleValue(p[0], p[1], p[2]),
 				c.continentalness().sampleValue(p[0], p[1], p[2]),
 				c.erosion().sampleValue(p[0], p[1], p[2]),
 				0.0F,
 				c.weirdness().sampleValue(p[0], p[1], p[2])
-			));
+			);
+			return this.rules == null ? this.biomes.getNoiseBiome(target) : this.rules.atCube(p[0], p[1], p[2], target);
 		}
 
 		/** A block position of the level at {@code a * u + b * v + n * height} from the cube center. */
@@ -178,7 +190,7 @@ public final class CubeBiomeMap {
 			Vec3i b = axes[1];
 			return new int[] {
 				(int) Math.floor(a.getX() * u + b.getX() * v + n.getX() * height),
-				(int) Math.floor(a.getY() * u + b.getY() * v + n.getY() * height) + this.centerY,
+				(int) Math.floor(a.getY() * u + b.getY() * v + n.getY() * height) + this.layout.centerY,
 				(int) Math.floor(a.getZ() * u + b.getZ() * v + n.getZ() * height)
 			};
 		}

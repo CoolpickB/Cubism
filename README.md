@@ -16,7 +16,6 @@ Each of the six faces is a full Minecraft world. When you walk over an edge, gra
 - Fixed third-person feet placement, posture, and facing during edge transitions.
 - Aligned bucket, boat, and lily-pad targeting with the camera.
 - Corrected minecart uphill braking and downhill acceleration.
-- Added automated movement, camera, rendering, and interaction regression tests.
 
 ## Requirements
 
@@ -38,10 +37,11 @@ To play, select the **Cubism** world type when you create a world. The mod must 
 | Entity Culling | 🟡 | Entity Culling does not cull the entities of other faces. |
 | Iris | 🟢 | Shader packs load. Only Complementary Unbound r5.9.3 follows the shape of the cube. |
 | Lithium | 🟢 | Turns off a few options for collisions, hoppers and redstone. |
+| Lithostitched | 🟢 | Lithostitched has its own jigsaw generator. Cubism keeps its village houses off the edges, as for vanilla villages. |
 | More Culling | 🟡 | |
 | Sodium | 🟢 | |
 | Voxy | 🟢 | |
-| Voxygen | 🟢 | |
+| Voxygen | 🟢 | On cubes larger than Huge, Voxygen generates only around the player, not every face. |
 | Xaero's Minimap and Xaero's World Map | 🟡 | The maps show the six faces side by side, not as a cube. Waypoint markers and teleports work across faces. |
 
 If you find a problem with another mod, open an issue. See [CONTRIBUTING.md](CONTRIBUTING.md).
@@ -67,8 +67,6 @@ To write the load timeline on a dedicated server, start the server with `-Dcubis
 3. Run `./gradlew build`.
 
 The mod jar is in `build/libs`.
-
-`./gradlew test` runs the gravity and coordinate-continuity tests. `./gradlew runClientGameTest` opens Minecraft for automated camera and movement checks; see [DESIGN.md](DESIGN.md#gravity-verification).
 
 To copy each build into the mods folder of a test instance, add this line to `~/.gradle/gradle.properties`:
 

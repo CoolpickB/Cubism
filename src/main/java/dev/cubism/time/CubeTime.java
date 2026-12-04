@@ -121,7 +121,7 @@ public final class CubeTime {
 	 * for any other level, which keeps the vanilla layers.
 	 */
 	public static boolean addDynamicLayers(EnvironmentAttributeSystem.Builder builder, Level level) {
-		if (!level.dimensionTypeRegistration().is(CubismMod.CUBE_OVERWORLD_TYPE)) {
+		if (!CubismMod.isCubeOverworld(level.dimensionTypeRegistration())) {
 			return false;
 		}
 		State state = new State(level);
