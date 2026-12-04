@@ -45,7 +45,7 @@ public final class GravityMotion {
 			: layout.gravity.accelerationAt(center.x, center.y, center.z);
 	}
 
-	/** Smooth body/eye orientation, separate from movement's ground normal; keep the last up at a field zero. */
+	/** Smooth eye/free-flight orientation, separate from movement's ground normal; keep the last up at a field zero. */
 	public static Vec3 down(Entity entity, Vec3 center) {
 		SeamLayout layout = SeamLayout.of(entity.level());
 		Vec3 pull = layout == null ? null : storagePull(layout, entity, center, true);

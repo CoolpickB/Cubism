@@ -108,10 +108,13 @@ final class GroundedCornerTest {
 	private static void walkAcross(ClientGameTestContext context, int from, int to) {
 		boolean arrived = false;
 		int crossedAt = -1;
+		var model = new AvatarModelClientTest.Continuity("corner-" + from + "-" + to);
+		context.runOnClient(model::check);
 		context.getInput().holdKey(options -> options.keyUp);
 		try {
 			for (int tick = 0; tick < 150; tick++) {
 				context.waitTick();
+				context.runOnClient(model::check);
 				boolean inNextFace = context.computeOnClient(client -> {
 					SeamLayout layout = SeamLayout.of(client.level);
 					return layout.regionAt(client.player.getBlockX(), client.player.getBlockZ()) == to;
@@ -126,9 +129,14 @@ final class GroundedCornerTest {
 			}
 		} finally {
 			context.getInput().releaseKey(options -> options.keyUp);
+			model.write();
 		}
 		check(arrived, "The grounded corner walk never reached face " + from + " -> " + to);
 		GravityClientTest.checkComesToRest(context, "After the grounded corner crossing " + from + " -> " + to);
+		context.runOnClient(client -> {
+			var up = dev.cubism.client.CubeFlight.modelFrame(client.player, 1).transform(new org.joml.Vector3f(0, 1, 0));
+			check(new Vec3(up).distanceTo(new Vec3(0, 1, 0)) < 1.0E-5, "The model did not settle upright after the corner");
+		});
 	}
 
 	private static Vec3 intoFace(int[] r, Vec3 v) {

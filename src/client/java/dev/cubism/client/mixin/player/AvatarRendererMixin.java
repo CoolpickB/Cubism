@@ -21,9 +21,9 @@ import java.util.Map;
 import java.util.WeakHashMap;
 
 /**
- * The local avatar stands on its supporting ground, while its head follows the precise interpolated gaze.
- * Airborne flight frames turn about the collision center. The camera's separate analytic eye reference must not
- * lean a grounded model or carry a storage-yaw offset into a different model frame.
+ * The local avatar settles onto its supporting ground, while its head follows the precise interpolated gaze.
+ * Flight and retained seam transitions turn about the collision center. The camera's separate analytic eye
+ * reference must not leave the model leaning on a flat face or carry a storage-yaw offset into its model frame.
  */
 @Mixin(AvatarRenderer.class)
 public abstract class AvatarRendererMixin {
@@ -42,17 +42,35 @@ public abstract class AvatarRendererMixin {
 			AIR.put(state, air);
 		}
 		Quaternionf toAir = new Quaternionf(air).conjugate();
-		Vec3 look = cubism$turn(toAir, CubeFlight.viewLook(player, partialTicks, entity.getViewVector(partialTicks)));
-		Vector3f body = toAir.transform(CubeFlight.look(state.bodyRot, 0.0F));
+		Vec3 worldLook = CubeFlight.viewLook(player, partialTicks, entity.getViewVector(partialTicks));
+		Vec3 look = cubism$turn(toAir, worldLook);
 		float headRot = look.horizontalDistanceSqr() > 1.0E-10
 			? (float) Math.toDegrees(Math.atan2(-look.x, look.z)) : state.bodyRot;
-		float bodyRot = state.isFallFlying || body.x * body.x + body.z * body.z < 1.0E-10F ? headRot
-			: (float) Math.toDegrees(Math.atan2(-body.x, body.z));
-		// Keep vanilla's torso lag and walking heading, but turn a quick mouse reversal before twisting the neck.
-		bodyRot = headRot - Mth.clamp(Mth.wrapDegrees(headRot - bodyRot), -85.0F, 85.0F);
+		float headPitch = (float) Math.toDegrees(Math.atan2(-look.y, look.horizontalDistance()));
+		float heading = headRot;
+		if (!state.isFallFlying) {
+			Vector3f screenUp = toAir.transform(CubeFlight.screenUp(player, partialTicks));
+			Vec3 forward = look.scale(screenUp.y).subtract(new Vec3(screenUp).scale(look.y));
+			if (forward.horizontalDistanceSqr() > 1.0E-10) {
+				heading = (float) Math.toDegrees(Math.atan2(-forward.x, forward.z));
+				// The smoothed model up can pass through an upward gaze. Use the equivalent over-the-pole head
+				// pose instead of turning the entire torso by 180 degrees when the look's projection reverses.
+				if (look.x * forward.x + look.z * forward.z < 0.0) {
+					headRot = Mth.wrapDegrees(headRot + 180.0F);
+					headPitch = Math.copySign(180.0F, headPitch) - headPitch;
+				}
+			}
+		}
+		float worldYaw = worldLook.horizontalDistanceSqr() > 1.0E-10
+			? (float) Math.toDegrees(Math.atan2(-worldLook.x, worldLook.z))
+			: Mth.rotLerp(partialTicks, player.yRotO, player.getYRot());
+		// A storage handoff carries the torso's yaw lag with the look. Apply that lag about model up: projecting a
+		// storage-horizontal torso discarded its turned vertical component and flipped it when crossing looking up.
+		float lag = state.isFallFlying ? 0.0F : Mth.wrapDegrees(worldYaw - state.bodyRot);
+		float bodyRot = heading - Mth.clamp(lag, -85.0F, 85.0F);
 		state.bodyRot = bodyRot;
 		state.yRot = Mth.wrapDegrees(headRot - bodyRot);
-		state.xRot = (float) Math.toDegrees(Math.atan2(-look.y, look.horizontalDistance()));
+		state.xRot = headPitch;
 		if (state.isUpsideDown) {
 			state.yRot = -state.yRot;
 			state.xRot = -state.xRot;

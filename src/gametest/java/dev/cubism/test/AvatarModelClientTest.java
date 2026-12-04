@@ -3,6 +3,7 @@ package dev.cubism.test;
 import com.mojang.blaze3d.vertex.PoseStack;
 import dev.cubism.client.CubeFlight;
 import dev.cubism.cube.SeamLayout;
+import dev.cubism.seam.SeamInteraction;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.fabricmc.loader.api.FabricLoader;
@@ -155,6 +156,57 @@ final class AvatarModelClientTest {
 		}
 	}
 
+	/** Samples the submitted model in common cube axes, so a storage-axis snap cannot pass as an upright body. */
+	static final class Continuity {
+		private final String name;
+		private final List<String> trace = new ArrayList<>();
+		private Vec3 previousUp;
+		private Vec3 previousBody;
+		private int lastTick;
+
+		Continuity(String name) {
+			this.name = name;
+			trace.add("tick,face,partial,up_x,up_y,up_z,body_x,body_y,body_z,up_step,body_step");
+		}
+
+		void check(Minecraft client) {
+			var player = client.player;
+			SeamLayout layout = SeamLayout.of(client.level);
+			int face = layout.regionAt(player.getBlockX(), player.getBlockZ());
+			for (float partial : new float[] {0, 0.25F, 0.5F, 0.75F, 1}) {
+				Sample sample = sample(client, partial);
+				Vec3 up = SeamInteraction.rotate(layout.rotation(face), sample.up).normalize();
+				Vec3 body = SeamInteraction.rotate(layout.rotation(face), sample.body).normalize();
+				double upStep = previousUp == null ? 0 : angle(previousUp, up);
+				double bodyStep = previousBody == null ? 0 : angle(previousBody, body);
+				trace.add(String.format(Locale.ROOT, "%d,%d,%.2f,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f,%.6f,%.6f",
+					player.tickCount, face, partial, up.x, up.y, up.z, body.x, body.y, body.z, upStep, bodyStep));
+				int elapsed = Math.max(1, player.tickCount - lastTick);
+				// A 90-degree change settles over several ticks; quarter-tick renders must remain continuous too.
+				if (upStep >= (partial == 0 ? 15 * elapsed : 6) || bodyStep >= (partial == 0 ? 40 * elapsed : 20)) {
+					write();
+				}
+				AvatarModelClientTest.check(upStep < (partial == 0 ? 15 * elapsed : 6), name + ": body up snapped " + upStep + " degrees");
+				AvatarModelClientTest.check(bodyStep < (partial == 0 ? 40 * elapsed : 20), name + ": torso snapped " + bodyStep + " degrees");
+				previousUp = up;
+				previousBody = body;
+				lastTick = player.tickCount;
+			}
+		}
+
+		void write() {
+			try {
+				Files.write(FabricLoader.getInstance().getGameDir().resolve("avatar-seam-" + name + ".csv"), trace);
+			} catch (IOException e) {
+				throw new RuntimeException(e);
+			}
+		}
+
+		private static double angle(Vec3 from, Vec3 to) {
+			return Math.toDegrees(Math.acos(Math.clamp(from.dot(to), -1, 1)));
+		}
+	}
+
 	private record Sample(Vec3 up, Vec3 body, Vec3 leftFoot, Vec3 rightFoot, double headError) {}
 
 	@SuppressWarnings("unchecked")
@@ -232,13 +284,17 @@ final class AvatarModelClientTest {
 			player.connection.teleport(x + 0.5, y, z + 0.5, 0, 0);
 		});
 		world.getConnection().waitForClientboundPackets();
+		world.getConnection().waitForChunksDownload();
 		context.runOnClient(client -> {
 			client.player.setDeltaMovement(Vec3.ZERO);
 			CubeFlight.reset();
 			CubeFlight.tick(client.player);
 		});
 		context.waitTicks(24);
-		context.runOnClient(client -> check(client.player.onGround(), "The model fixture did not reach the ground"));
+		context.runOnClient(client -> check(client.player.onGround(),
+			"The model fixture did not reach the ground on face " + face + " / " + place + ": " + client.player.position()
+				+ " velocity=" + client.player.getDeltaMovement() + " flying=" + client.player.getAbilities().flying
+				+ " gliding=" + client.player.isFallFlying() + " noGravity=" + client.player.isNoGravity()));
 	}
 
 	private static void record(List<String> trace, int face, int place, CameraType camera, String phase, float partial, Sample sample) {

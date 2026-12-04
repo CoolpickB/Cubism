@@ -30,8 +30,8 @@ import java.util.Locale;
 import java.util.function.Consumer;
 
 /**
- * Flight, body and gaze references for the local player. Elytra and body up follow the smooth cube-field reference. Powered flight
- * follows the supporting face, with a separate, camera-independent reference softening changes of face.
+ * Flight, avatar and gaze references for the local player. Elytra and eye placement follow the smooth cube-field
+ * reference. Powered flight and the upright avatar share a camera-independent reference softening changes of face.
  *
  * <p>Gaze has a separate, damped reference in cube-world coordinates:
  * rapid changes of body orientation do not wrench the view around. Mouse look acts on that reference without
@@ -322,7 +322,7 @@ public final class CubeFlight {
 		Vector3f normal = level.transform(new Vector3f(0, 1, 0));
 		Vector3f forward = heading(look, level);
 		// Only the change of incline along the heading carries gaze. A sideways change of gravity must not yaw
-		// or bank the screen. The body and its eye still follow the complete orientation reference.
+		// or bank the screen. Eye placement still follows the complete analytic orientation reference.
 		float change = incline(up, normal, forward) - incline(last, normal, forward);
 		change = (float) Math.atan2(Math.sin(change), Math.cos(change));
 		float facePitch = (float) Math.atan2(-look.dot(normal), screenUp.dot(normal));
@@ -576,11 +576,16 @@ public final class CubeFlight {
 		SeamLayout layout = SeamLayout.of(entity.level());
 		int face = layout == null ? -1 : SeamInteraction.regionFace(layout, entity.getX(), entity.getZ());
 		if (face >= 0 && player.getAbilities().flying && !player.isFallFlying()) {
-			return hasControls && player == viewPlayer && layout == viewLayout
-				? SeamRenderer.motionRotation(layout.rotation(face)).conjugate().mul(controls.frame(partialTicks))
-				: face == SeamLayout.SPACE ? bodyFrame(entity, partialTicks) : new Quaternionf();
+			return groundFrame(player, layout, face, partialTicks);
 		}
 		return bodyFrame(entity, partialTicks);
+	}
+
+	/** The retained ground normal also carries an ordinary avatar continuously through a storage handoff. */
+	private static Quaternionf groundFrame(LocalPlayer player, SeamLayout layout, int face, float partialTicks) {
+		return hasControls && player == viewPlayer && layout == viewLayout
+			? SeamRenderer.motionRotation(layout.rotation(face)).conjugate().mul(controls.frame(partialTicks))
+			: face == SeamLayout.SPACE ? bodyFrame(player, partialTicks) : new Quaternionf();
 	}
 
 	/**
@@ -732,9 +737,10 @@ public final class CubeFlight {
 	}
 
 	/**
-	 * The avatar stands upright in its supporting face, including ordinary jumps. Tilting the whole model with the
-	 * analytic eye reference raised its feet off level ground. Powered flight follows its control frame; gliding
-	 * and space retain their free orientation. The collision center remains the pivot of a turned airborne model.
+	 * The avatar settles upright to its supporting face, including ordinary jumps. Its ground reference is retained
+	 * in cube axes, so a handoff does not instantly turn the skin by ninety degrees. Only that short transition
+	 * tilts a grounded avatar; the analytic eye reference cannot leave its feet floating on a flat face.
+	 * Elytra uses its free-flight reference. Turned models retain the collision center as their pivot.
 	 */
 	public static Quaternionf modelFrame(LocalPlayer player, float partialTicks) {
 		SeamLayout layout = SeamLayout.of(player.level());
@@ -742,10 +748,10 @@ public final class CubeFlight {
 		if (face < 0) {
 			return new Quaternionf();
 		}
-		if (SeamCrossing.flies(player)) {
-			return frame(player, partialTicks);
+		if (player.isFallFlying()) {
+			return bodyFrame(player, partialTicks);
 		}
-		return face == SeamLayout.SPACE ? bodyFrame(player, partialTicks) : new Quaternionf();
+		return groundFrame(player, layout, face, partialTicks);
 	}
 
 	/**
@@ -863,13 +869,17 @@ public final class CubeFlight {
 		worldYRot = player.getYRot();
 		worldXRot = player.getXRot();
 		syncScreenUp(player, screenFrame(player, 1.0F));
-		// The yaw comes from the heading of the screen, which a look close to straight down of the frame still has.
 		Quaternionf toAir = new Quaternionf(frame).conjugate();
 		Vector3f look = look(worldYRot, worldXRot);
-		Vector3f heading = toAir.transform(heading(look, frame));
+		Vector3f localLook = toAir.transform(new Vector3f(look));
+		// Elytra aerodynamics needs the actual look, with yaw and pitch taken from the same transformed vector.
+		// The leveled screen's heading differs from that look's projection near an oblique cube edge. Powered
+		// movement, and a glide looking exactly along flight up, still use the screen's stable heading.
+		Vector3f heading = player.isFallFlying() && localLook.x * localLook.x + localLook.z * localLook.z > 1.0E-10F
+			? localLook : toAir.transform(heading(look, frame));
 		player.setDeltaMovement(turn(toAir, player.getDeltaMovement()));
 		player.setYRot(yaw(heading, worldYRot));
-		player.setXRot(pitch(toAir.transform(look)));
+		player.setXRot(pitch(localLook));
 		((GravityEntityAccess) player).cubism$setPhysicsFrame(physicsFrame);
 		inFrame = true;
 		return true;

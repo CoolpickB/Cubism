@@ -46,13 +46,15 @@ public final class GravityClientTest implements FabricClientGameTest {
 		}).create()) {
 			world.getConnection().waitForChunksDownload();
 			context.waitFor(client -> client.level != null && SeamLayout.of(client.level) != null);
+			MinecartSlopeClientTest.run(world);
+			ElytraClientTest.run(context, world);
 			AvatarModelClientTest.run(context, world);
 			ItemTargetingClientTest.run(context, world);
+			GroundedCornerTest.run(context, world);
 			FlightMotionTest.run(context, world);
 			PitchOnlyClientTest.run(context, world);
 			ObstacleClientTest.run(context, world);
 			AirborneMotionTest.run(context, world);
-			GroundedCornerTest.run(context, world);
 			testGroundAndJump(context, world);
 			testWalkingRidge(context, world);
 			testCrossing(context, world);
@@ -101,7 +103,7 @@ public final class GravityClientTest implements FabricClientGameTest {
 				"Ground grip must release an upward launch before onGround clears");
 			Vec3 up = GravityMotion.down(player, player.getBoundingBox().getCenter()).reverse();
 			var shownUp = CubeFlight.bodyFrame(player, 1.0F).transform(new org.joml.Vector3f(0, 1, 0));
-			check(new Vec3(shownUp.x, shownUp.y, shownUp.z).distanceTo(up) < 1.0E-5, "Body up disagrees with the smooth orientation reference");
+			check(new Vec3(shownUp.x, shownUp.y, shownUp.z).distanceTo(up) < 1.0E-5, "Eye up disagrees with the smooth orientation reference");
 			Vec3 vanillaEye = player.getEyePosition();
 			for (boolean tilt : new boolean[] {true, false}) {
 				ClientConfig.setEdgeCameraTilt(tilt);
@@ -111,7 +113,7 @@ public final class GravityClientTest implements FabricClientGameTest {
 			ClientConfig.setEdgeCameraTilt(true);
 			player.addEffect(new MobEffectInstance(GravityLock.STEADFAST, 100));
 			check(CubeFlight.eyePosition(player, 1.0F, vanillaEye).distanceTo(vanillaEye) < 1.0E-5,
-				"Steadfast body orientation must agree with server interactions immediately");
+				"Steadfast eye orientation must agree with server interactions immediately");
 			player.removeEffect(GravityLock.STEADFAST);
 			player.setDeltaMovement(Vec3.ZERO);
 			player.jumpFromGround();
@@ -220,12 +222,15 @@ public final class GravityClientTest implements FabricClientGameTest {
 		trace.add("tick,face,x,y,z,look_x,look_y,look_z,body_up_x,body_up_y,body_up_z,view_up_x,view_up_y,view_up_z");
 		boolean crossed = false;
 		boolean departed = false;
+		var model = new AvatarModelClientTest.Continuity("ridge");
+		context.runOnClient(model::check);
 		context.getInput().holdKey(options -> options.keyUp);
 		try {
 			for (int tick = 0; tick < 180; tick++) {
 				context.waitTick();
 				Pose now = context.computeOnClient(GravityClientTest::pose);
 				context.runOnClient(GravityClientTest::checkCameraAim);
+				context.runOnClient(model::check);
 				trace.add(context.computeOnClient(GravityClientTest::tracePose));
 				double angle = Math.toDegrees(2.0 * Math.acos(Math.clamp(Math.abs(previous.rotation.dot(now.rotation)), 0.0, 1.0)));
 				check(angle < 3.0, "Walking camera jumped " + angle + " degrees at " + previous.face + " -> " + now.face);
@@ -246,6 +251,7 @@ public final class GravityClientTest implements FabricClientGameTest {
 			}
 		} finally {
 			context.getInput().releaseKey(options -> options.keyUp);
+			model.write();
 			try {
 				Files.write(net.fabricmc.loader.api.FabricLoader.getInstance().getGameDir().resolve("camera-ridge.csv"), trace);
 			} catch (IOException e) {
@@ -293,6 +299,8 @@ public final class GravityClientTest implements FabricClientGameTest {
 		});
 		for (double sign : new double[] {1.0, -1.0}) {
 			Pose previous = context.computeOnClient(GravityClientTest::pose);
+			var model = new AvatarModelClientTest.Continuity("powered-" + sign);
+			context.runOnClient(model::check);
 			int crossings = 0;
 			for (int tick = 0; tick < 24; tick++) {
 				context.runOnClient(client -> {
@@ -305,6 +313,7 @@ public final class GravityClientTest implements FabricClientGameTest {
 				context.waitTick();
 				Pose now = context.computeOnClient(GravityClientTest::pose);
 				context.runOnClient(GravityClientTest::checkCameraAim);
+				context.runOnClient(model::check);
 				double angle = Math.toDegrees(2.0 * Math.acos(Math.clamp(Math.abs(previous.rotation.dot(now.rotation)), 0.0, 1.0)));
 				check(angle < 2.0, "Camera jumped " + angle + " degrees at face " + previous.face + " -> " + now.face);
 				check(previous.position.distanceTo(now.position) < 3.0, "Camera eye jumped at a seam");
@@ -314,6 +323,7 @@ public final class GravityClientTest implements FabricClientGameTest {
 				previous = now;
 			}
 			check(crossings > 0, "The test never crossed a face");
+			model.write();
 			context.runOnClient(client -> client.player.setDeltaMovement(Vec3.ZERO));
 			context.waitTicks(4);
 		}
@@ -422,6 +432,8 @@ public final class GravityClientTest implements FabricClientGameTest {
 		context.waitTicks(30);
 		Pose previous = context.computeOnClient(GravityClientTest::pose);
 		int crossings = 0;
+		var model = new AvatarModelClientTest.Continuity("powered-corner");
+		context.runOnClient(model::check);
 		for (int tick = 0; tick < 40; tick++) {
 			context.runOnClient(client -> {
 				SeamLayout layout = SeamLayout.of(client.level);
@@ -436,6 +448,7 @@ public final class GravityClientTest implements FabricClientGameTest {
 			check(angle < 3, "Corner crossing rotated the camera by " + angle + " degrees");
 			check(previous.position.distanceTo(now.position) < 2, "Eye jumped at a corner");
 			context.runOnClient(GravityClientTest::checkCameraAim);
+			context.runOnClient(model::check);
 			if (previous.face != now.face) {
 				crossings++;
 			}
@@ -443,6 +456,7 @@ public final class GravityClientTest implements FabricClientGameTest {
 		}
 		context.runOnClient(client -> client.player.setDeltaMovement(Vec3.ZERO));
 		check(crossings >= 2, "The corner test did not cross two different seams");
+		model.write();
 		context.waitTicks(100);
 		context.runOnClient(PitchOnlyClientTest::checkLevel);
 		context.takeScreenshot("gravity-corner");

@@ -4,7 +4,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
 
-/** Ground-normal attraction with uniform-cube strength and a separate, smooth body/camera reference. */
+/** Ground-normal attraction with uniform-cube strength and a separate, smooth eye/free-flight reference. */
 public final class CubeGravity {
 	private final SeamLayout layout;
 

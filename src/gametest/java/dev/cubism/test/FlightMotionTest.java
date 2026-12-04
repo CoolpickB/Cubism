@@ -204,10 +204,18 @@ final class FlightMotionTest {
 		for (int face = 0; face < 6; face++) {
 			for (Place place : new Place[] {Place.EDGE, Place.CORNER}) {
 				List<Sample> baseline = new ArrayList<>();
-				for (int attempt = 0; attempt < 2; attempt++) {
+				for (int attempt = 0; attempt < 3; attempt++) {
 					prepare(context, world, face, place, GameType.CREATIVE, 0.75);
+					if (attempt == 2) {
+						context.runOnClient(client -> {
+							client.player.setXRot(-45);
+							client.player.xRotO = -45;
+						});
+					}
 					context.runOnClient(client -> client.player.setDeltaMovement(new Vec3(1.2, -0.9, place == Place.CORNER ? 1.0 : 0)));
 					String name = "HANDOFF-" + face + "-" + place + "-" + attempt;
+					var model = new AvatarModelClientTest.Continuity(name.toLowerCase(Locale.ROOT));
+					context.runOnClient(model::check);
 					int crossings = 0;
 					for (int tick = 0; tick < 48; tick++) {
 						if (attempt == 1) {
@@ -228,8 +236,10 @@ final class FlightMotionTest {
 								name + ": mouse direction changed the powered-flight trajectory");
 						}
 						context.runOnClient(GravityClientTest::checkCameraAim);
+						context.runOnClient(model::check);
 					}
 					check(crossings > 0, name + ": never crossed a face");
+					model.write();
 					context.runOnClient(client -> {
 						Sample settled = sample(client);
 						Vec3 up = SeamLayout.of(client.level).faceDown(settled.face).reverse();
