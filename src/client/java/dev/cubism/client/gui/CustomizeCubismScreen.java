@@ -1,6 +1,8 @@
 package dev.cubism.client.gui;
 
 import com.mojang.logging.LogUtils;
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
 import dev.cubism.CubismMod;
 import dev.cubism.cube.CubePlanetMath;
 import dev.cubism.cube.SeamLayout;
@@ -33,6 +35,8 @@ import net.minecraft.network.chat.ComponentUtils;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.util.Mth;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.MultiNoiseBiomeSource;
 import net.minecraft.world.level.chunk.ChunkGenerator;
@@ -101,24 +105,41 @@ public class CustomizeCubismScreen extends Screen {
 	private static final Identifier LIST_BACKGROUND = Identifier.withDefaultNamespace("textures/gui/menu_list_background.png");
 
 	static final List<Preset> PRESETS = List.of(
-		Preset.of("none", List.of(), List.of()),
-		Preset.of("every_climate", List.of("desert", "jungle", "snowy_plains", "savanna", "taiga"), List.of()),
-		Preset.of("mushroom_island", List.of("mushroom_fields"), List.of()),
-		Preset.planet("desert_planet", 60, -50, List.of("desert")),
-		Preset.planet("frozen_planet", -70, 0, List.of("snowy_plains", "snowy_taiga", "ice_spikes", "frozen_peaks")),
-		Preset.planet("jungle_planet", 40, 70, List.of("jungle", "bamboo_jungle", "sparse_jungle")),
-		Preset.planet("swamp_planet", 0, 80, List.of("swamp", "mangrove_swamp")),
-		Preset.planet("badlands_planet", 70, -40, List.of("badlands", "eroded_badlands", "wooded_badlands")),
-		Preset.planet("savanna_planet", 40, -20, List.of("savanna", "savanna_plateau", "windswept_savanna")),
-		Preset.of("mountains", List.of("jagged_peaks", "stony_peaks", "snowy_slopes", "windswept_hills", "grove"), List.of()),
-		Preset.of("ocean_world", List.of("warm_ocean", "lukewarm_ocean", "cold_ocean", "frozen_ocean", "deep_ocean"), List.of()),
-		Preset.of("wonderland", List.of("cherry_grove", "flower_forest", "sunflower_plains", "meadow"), List.of()),
-		Preset.of("haunted_woods", List.of("dark_forest", "pale_garden", "swamp"), List.of()),
-		Preset.of("giant_trees", List.of("old_growth_pine_taiga", "old_growth_spruce_taiga", "old_growth_birch_forest", "bamboo_jungle"), List.of()),
-		Preset.of("caves", List.of("lush_caves", "dripstone_caves", "deep_dark", "sulfur_caves"), List.of()),
-		Preset.of("structure_hunter", List.of(), List.of("villages", "pillager_outposts", "woodland_mansions", "ocean_monuments", "ancient_cities")),
-		Preset.of("temple_tour", List.of(), List.of("desert_pyramids", "jungle_temples", "igloos", "swamp_huts")),
-		Preset.of("treasure_hunter", List.of(), List.of("buried_treasures", "shipwrecks", "ocean_ruins", "trail_ruins", "ruined_portals"))
+		Preset.of("none", Items.BARRIER, List.of(), List.of()),
+		Preset.faces("six_realms", Items.GRASS_BLOCK, CubeSettings.ClimateMode.EVEN, Map.of(
+			Direction.UP, List.of("plains", "sunflower_plains", "meadow"),
+			Direction.DOWN, List.of("dark_forest", "pale_garden"),
+			Direction.NORTH, List.of("snowy_plains", "ice_spikes", "frozen_peaks"),
+			Direction.SOUTH, List.of("desert", "badlands"),
+			Direction.EAST, List.of("jungle", "bamboo_jungle"),
+			Direction.WEST, List.of("cherry_grove", "flower_forest")
+		)),
+		Preset.faces("fire_and_ice", Items.MAGMA_BLOCK, CubeSettings.ClimateMode.EVEN, Map.of(
+			Direction.UP, List.of("desert", "badlands", "savanna"),
+			Direction.NORTH, List.of("desert", "badlands", "savanna"),
+			Direction.EAST, List.of("desert", "badlands", "savanna"),
+			Direction.DOWN, List.of("snowy_plains", "ice_spikes", "snowy_taiga"),
+			Direction.SOUTH, List.of("snowy_plains", "ice_spikes", "snowy_taiga"),
+			Direction.WEST, List.of("snowy_plains", "ice_spikes", "snowy_taiga")
+		)),
+		Preset.faces("polar_planet", Items.BLUE_ICE, CubeSettings.ClimateMode.POLES, Map.of()),
+		Preset.of("wonderland", Items.CHERRY_SAPLING, List.of("cherry_grove", "flower_forest", "sunflower_plains", "meadow"), List.of()),
+		Preset.of("mushroom_island", Items.RED_MUSHROOM_BLOCK, List.of("mushroom_fields"), List.of()),
+		Preset.of("ocean_world", Items.TROPICAL_FISH, List.of("warm_ocean", "lukewarm_ocean", "cold_ocean", "frozen_ocean", "deep_ocean"), List.of()),
+		Preset.of("haunted_woods", Items.PALE_OAK_SAPLING, List.of("dark_forest", "pale_garden", "swamp"), List.of()),
+		Preset.of("giant_trees", Items.SPRUCE_LOG, List.of("old_growth_pine_taiga", "old_growth_spruce_taiga", "old_growth_birch_forest", "bamboo_jungle"), List.of()),
+		Preset.planet("desert_planet", Items.SAND, 60, -50, List.of("desert")),
+		Preset.planet("frozen_planet", Items.PACKED_ICE, -70, 0, List.of("snowy_plains", "snowy_taiga", "ice_spikes", "frozen_peaks")),
+		Preset.planet("jungle_planet", Items.JUNGLE_SAPLING, 40, 70, List.of("jungle", "bamboo_jungle", "sparse_jungle")),
+		Preset.planet("swamp_planet", Items.LILY_PAD, 0, 80, List.of("swamp", "mangrove_swamp")),
+		Preset.planet("badlands_planet", Items.RED_SAND, 70, -40, List.of("badlands", "eroded_badlands", "wooded_badlands")),
+		Preset.planet("savanna_planet", Items.ACACIA_SAPLING, 40, -20, List.of("savanna", "savanna_plateau", "windswept_savanna")),
+		Preset.of("mountains", Items.STONE, List.of("jagged_peaks", "stony_peaks", "snowy_slopes", "windswept_hills", "grove"), List.of()),
+		Preset.of("caves", Items.POINTED_DRIPSTONE, List.of("lush_caves", "dripstone_caves", "deep_dark", "sulfur_caves"), List.of()),
+		Preset.of("every_climate", Items.COMPASS, List.of("desert", "jungle", "snowy_plains", "savanna", "taiga"), List.of()),
+		Preset.of("structure_hunter", Items.BELL, List.of(), List.of("villages", "pillager_outposts", "woodland_mansions", "ocean_monuments", "ancient_cities")),
+		Preset.of("temple_tour", Items.CHISELED_SANDSTONE, List.of(), List.of("desert_pyramids", "jungle_temples", "igloos", "swamp_huts")),
+		Preset.of("treasure_hunter", Items.CHEST, List.of(), List.of("buried_treasures", "shipwrecks", "ocean_ruins", "trail_ruins", "ruined_portals"))
 	);
 
 	private final CreateWorldScreen parent;
@@ -279,7 +300,7 @@ public class CustomizeCubismScreen extends Screen {
 			this.minecraft.gui.setScreen(new CubeSettingsScreen(this, this.settings, settings -> this.settings = settings))
 		).build());
 		topButtons.addChild(Button.builder(Component.translatable("cubism.customize.presets"), button ->
-			this.minecraft.gui.setScreen(new PresetScreen(this, PRESETS, this::usePreset))
+			this.minecraft.gui.setScreen(new PresetScreen(this, PRESETS, this.currentPreset(), this::usePreset))
 		).build());
 		bottomButtons.addChild(Button.builder(CommonComponents.GUI_DONE, button -> {
 			this.applySettings();
@@ -390,10 +411,21 @@ public class CustomizeCubismScreen extends Screen {
 		this.sample();
 	}
 
+	/** The filters and the climate on the screen, as a preset without a name. */
+	private Preset currentPreset() {
+		Set<Identifier> biomes = new HashSet<>();
+		this.requiredBiomes.forEach(biome -> biome.unwrapKey().ifPresent(key -> biomes.add(key.identifier())));
+		Set<Identifier> structures = new HashSet<>();
+		this.requiredStructures.forEach(key -> structures.add(key.identifier()));
+		return new Preset(
+			Component.empty(), null, Preset.SAVED_ICON, biomes, structures, this.settings.temperature(), this.settings.humidity(), this.settings.climate(), this.settings.faceBiomes()
+		);
+	}
+
 	private void usePreset(Preset preset) {
 		// A preset replaces the whole climate: what it does not set goes back to the default.
 		this.settings = this.settings.withTemperature(preset.temperature).withHumidity(preset.humidity)
-			.withClimate(CubeSettings.ClimateMode.EVEN).withFaceBiomes(Map.of());
+			.withClimate(preset.climate).withFaceBiomes(preset.faceBiomes);
 		this.editFace(null);
 		this.requiredBiomes.clear();
 		for (Holder<Biome> biome : this.biomeSource.possibleBiomes()) {
@@ -948,27 +980,67 @@ public class CustomizeCubismScreen extends Screen {
 		}
 	}
 
-	/** A set of required biomes and structures, by their ids in the minecraft namespace. */
-	record Preset(Component name, Component description, Set<Identifier> biomes, Set<Identifier> structures, int temperature, int humidity) {
-		static Preset of(String key, List<String> biomes, List<String> structures) {
-			return new Preset(
-				Component.translatable("cubism.customize.preset." + key),
-				Component.translatable("cubism.customize.preset." + key + ".description"),
-				ids(biomes), ids(structures), 0, 0
-			);
+	/**
+	 * A set of required biomes and structures, and a climate: the shifts, the pattern and the biomes of each face. A
+	 * preset that the player saves has no description, and its name is the text that the player gave it.
+	 */
+	record Preset(
+		Component name, @Nullable Component description, Item icon, Set<Identifier> biomes, Set<Identifier> structures, int temperature, int humidity,
+		CubeSettings.ClimateMode climate, Map<Direction, List<ResourceKey<Biome>>> faceBiomes
+	) {
+		static final Item SAVED_ICON = Items.FILLED_MAP;
+
+		/** A saved preset, and the share code of the Presets screen. */
+		static final Codec<Preset> CODEC = RecordCodecBuilder.create(i -> i.group(
+			Codec.STRING.optionalFieldOf("name", "").forGetter(preset -> preset.name.getString()),
+			Identifier.CODEC.listOf().optionalFieldOf("biomes", List.of()).forGetter(preset -> List.copyOf(preset.biomes)),
+			Identifier.CODEC.listOf().optionalFieldOf("structures", List.of()).forGetter(preset -> List.copyOf(preset.structures)),
+			Codec.intRange(CubeSettings.MIN_CLIMATE_SHIFT, CubeSettings.MAX_CLIMATE_SHIFT).optionalFieldOf("temperature", 0).forGetter(Preset::temperature),
+			Codec.intRange(CubeSettings.MIN_CLIMATE_SHIFT, CubeSettings.MAX_CLIMATE_SHIFT).optionalFieldOf("humidity", 0).forGetter(Preset::humidity),
+			CubeSettings.ClimateMode.CODEC.optionalFieldOf("climate", CubeSettings.ClimateMode.EVEN).forGetter(Preset::climate),
+			Codec.unboundedMap(Direction.CODEC, ResourceKey.codec(Registries.BIOME).listOf()).optionalFieldOf("face_biomes", Map.of()).forGetter(Preset::faceBiomes)
+		).apply(i, (name, biomes, structures, temperature, humidity, climate, faceBiomes) -> new Preset(
+			Component.literal(name), null, SAVED_ICON, Set.copyOf(biomes), Set.copyOf(structures), temperature, humidity, climate, faceBiomes
+		)));
+
+		Preset {
+			faceBiomes = Map.copyOf(faceBiomes);
+		}
+
+		static Preset of(String key, Item icon, List<String> biomes, List<String> structures) {
+			return builtIn(key, icon, biomes, structures, 0, 0, CubeSettings.ClimateMode.EVEN, Map.of());
 		}
 
 		/** A preset that shifts the climate, in hundredths of its range, so that the biomes are common. */
-		static Preset planet(String key, int temperature, int humidity, List<String> biomes) {
+		static Preset planet(String key, Item icon, int temperature, int humidity, List<String> biomes) {
+			return builtIn(key, icon, biomes, List.of(), temperature, humidity, CubeSettings.ClimateMode.EVEN, Map.of());
+		}
+
+		/** A preset that gives faces their own biomes. */
+		static Preset faces(String key, Item icon, CubeSettings.ClimateMode climate, Map<Direction, List<String>> faces) {
+			Map<Direction, List<ResourceKey<Biome>>> faceBiomes = new EnumMap<>(Direction.class);
+			faces.forEach((face, paths) -> faceBiomes.put(face, paths.stream()
+				.map(path -> ResourceKey.create(Registries.BIOME, Identifier.withDefaultNamespace(path))).toList()));
+			return builtIn(key, icon, List.of(), List.of(), 0, 0, climate, faceBiomes);
+		}
+
+		private static Preset builtIn(
+			String key, Item icon, List<String> biomes, List<String> structures, int temperature, int humidity,
+			CubeSettings.ClimateMode climate, Map<Direction, List<ResourceKey<Biome>>> faceBiomes
+		) {
 			return new Preset(
 				Component.translatable("cubism.customize.preset." + key),
-				Component.translatable("cubism.customize.preset." + key + ".description"),
-				ids(biomes), Set.of(), temperature, humidity
+				Component.translatable("cubism.customize.preset." + key + ".description"), icon,
+				ids(biomes), ids(structures), temperature, humidity, climate, faceBiomes
 			);
 		}
 
 		private static Set<Identifier> ids(List<String> paths) {
 			return Set.copyOf(paths.stream().map(Identifier::withDefaultNamespace).toList());
+		}
+
+		Preset named(String name) {
+			return new Preset(Component.literal(name), null, this.icon, this.biomes, this.structures, this.temperature, this.humidity, this.climate, this.faceBiomes);
 		}
 	}
 }
