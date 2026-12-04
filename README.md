@@ -4,11 +4,19 @@
 
 Cubism is a Minecraft mod that makes the overworld a finite cube planet in space.
 
-Each of the six faces is a full Minecraft world. Gravity pulls straight toward the local ground, with uniform-cube strength that weakens near edges and corners. The camera gently follows forward/backward incline while leveling sideways against the ground, with smooth edge transitions and immediate mouse control: walking toward an edge looks uphill, the edge forms a ridge, and the next face slopes downhill. Above the build height, you can float into space and see the whole planet. Overworld and Nether supported, End not yet supported.
-
-Creative and spectator flight rises and descends relative to the ground, with smooth control transitions between faces. Falls from rest go straight down toward that face; walking and jumping momentum carries through without an added sideways gravity pull. Gravity continues toward the nearest face in space while ordinary air resistance and air steering fade away.
+Each of the six faces is a full Minecraft world. When you walk over an edge, gravity turns and you stand on the next face. Above the build height, you can float into space and see the whole planet. Overworld and Nether supported, End not yet supported.
 
 [DESIGN.md](DESIGN.md) lists the features and the known limits.
+
+## Recent changes
+
+- Reworked gravity to pull toward the local ground with cube-based strength, preserving momentum and continuing to act in space.
+- Made creative/spectator flight ground-relative and corrected elytra steering.
+- Smoothed camera transitions at edges and corners, with independent horizontal and vertical mouse controls.
+- Fixed third-person feet placement, posture, and facing during edge transitions.
+- Aligned bucket, boat, and lily-pad targeting with the camera.
+- Corrected minecart uphill braking and downhill acceleration.
+- Added automated movement, camera, rendering, and interaction regression tests.
 
 ## Requirements
 
