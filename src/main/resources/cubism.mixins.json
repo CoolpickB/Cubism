@@ -70,6 +70,7 @@
 		"structure.ChunkGeneratorMixin",
 		"structure.ChunkGeneratorStructureStateMixin",
 		"structure.JigsawPlacerMixin",
+		"structure.JigsawStructureAccessor",
 		"structure.JigsawStructureMixin",
 		"structure.PoolElementStructurePieceAccessor",
 		"structure.RandomSpreadStructurePlacementMixin",

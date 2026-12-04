@@ -28,4 +28,9 @@ public abstract class WorldGenerationContextMixin implements VanillaHeights {
 	public @Nullable SeamLayout cubism$layout() {
 		return this.cubism$layout;
 	}
+
+	@Override
+	public void cubism$setLayout(@Nullable SeamLayout layout) {
+		this.cubism$layout = layout;
+	}
 }

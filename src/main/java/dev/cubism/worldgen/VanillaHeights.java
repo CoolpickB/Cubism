@@ -22,6 +22,8 @@ public interface VanillaHeights {
 	/** Implemented on {@link WorldGenerationContext}: the overworld cube of its generator, or null. */
 	@Nullable SeamLayout cubism$layout();
 
+	void cubism$setLayout(@Nullable SeamLayout layout);
+
 	static int toStorage(WorldGenerationContext context, int vanillaY) {
 		SeamLayout layout = ((VanillaHeights) context).cubism$layout();
 		return layout == null ? vanillaY : layout.storageY(vanillaY);

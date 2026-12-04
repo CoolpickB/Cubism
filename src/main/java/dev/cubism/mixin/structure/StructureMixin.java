@@ -18,7 +18,9 @@ import net.minecraft.world.level.LevelHeightAccessor;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.BiomeSource;
 import net.minecraft.world.level.biome.Climate;
+import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.RandomState;
+import net.minecraft.world.level.levelgen.structure.StructurePiece;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.levelgen.structure.BuiltinStructures;
 import net.minecraft.world.level.levelgen.structure.pieces.PiecesContainer;
@@ -28,10 +30,12 @@ import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
 import net.minecraft.world.level.levelgen.structure.Structure;
 import net.minecraft.world.level.levelgen.structure.StructureStart;
 import net.minecraft.world.level.levelgen.structure.StructureType;
+import org.jspecify.annotations.Nullable;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.function.Predicate;
 
@@ -43,6 +47,53 @@ import java.util.function.Predicate;
 public abstract class StructureMixin {
 	@Unique
 	private static final int FORTRESS_TRIES = 16;
+	/** The longest move of a structure that starts past the square of its face, in blocks. */
+	@Unique
+	private static final int MAX_SHIFT = 16;
+
+	/**
+	 * The start moved by the shortest step that puts all of it inside the square of its face, with its height measured
+	 * again at the new place. Null when it is too wide for that or the step is longer than {@link #MAX_SHIFT}.
+	 */
+	@Unique
+	private static @Nullable StructureStart cubism$shiftOntoFace(
+		SeamLayout layout, int offset, Structure structure, StructureStart start, ChunkGenerator generator, LevelHeightAccessor heights, RandomState randomState
+	) {
+		// The box of the start has a margin for the terrain around it, so the box of the pieces is measured.
+		BoundingBox box = BoundingBox.encapsulatingBoxes(start.getPieces().stream().map(StructurePiece::getBoundingBox).toList()).orElseThrow();
+		int dx = cubism$stepInside(box.minX() - offset, box.maxX() - offset, layout.radius);
+		int dz = cubism$stepInside(box.minZ(), box.maxZ(), layout.radius);
+		if (Math.abs(dx) > MAX_SHIFT || Math.abs(dz) > MAX_SHIFT) {
+			return null;
+		}
+		int dy = 0;
+		Optional<Heightmap.Types> heightmap = structure instanceof JigsawStructureAccessor jigsaw ? jigsaw.cubism$projectStartToHeightmap() : Optional.empty();
+		if (heightmap.isPresent()) {
+			// The start piece stood on the ground at its own center, as JigsawPlacement measures it.
+			BoundingBox first = start.getPieces().getFirst().getBoundingBox();
+			int x = (first.minX() + first.maxX()) / 2;
+			int z = (first.minZ() + first.maxZ()) / 2;
+			dy = generator.getFirstFreeHeight(x + dx, z + dz, heightmap.get(), heights, randomState)
+				- generator.getFirstFreeHeight(x, z, heightmap.get(), heights, randomState);
+		}
+		int moveY = dy;
+		List<StructurePiece> pieces = start.getPieces();
+		pieces.forEach(piece -> piece.move(dx, moveY, dz));
+		return new StructureStart(structure, start.getChunkPos(), start.getReferences(), new PiecesContainer(pieces));
+	}
+
+	/**
+	 * The move along one axis that puts {@code min} to {@code max} inside the square, off its edge rows, or
+	 * {@link Integer#MAX_VALUE} when the span is too wide for that.
+	 */
+	@Unique
+	private static int cubism$stepInside(int min, int max, int r) {
+		int inner = r - 1;
+		if (max - min > 2 * inner) {
+			return Integer.MAX_VALUE;
+		}
+		return max > inner ? inner - max : min < -inner ? -inner - min : 0;
+	}
 
 	@ModifyReturnValue(method = "findValidGenerationPoint", at = @At("RETURN"))
 	private Optional<Structure.GenerationStub> cubism$startInsideWedge(Optional<Structure.GenerationStub> stub, Structure.GenerationContext context) {
@@ -86,13 +137,18 @@ public abstract class StructureMixin {
 		if (jigsaw) {
 			// Jigsaw placement has no margin, so a start can lie past the square of its face. Only starts in the square
 			// fold onto the next face (see FoldedStarts), so such a structure showed as the slice that lies in its own
-			// wedge. It generates again from a chunk inward, as far as the square, and stays in the chunk of its placement.
+			// wedge. A small structure moves inward just far enough to stand whole on its face. A larger one generates
+			// again from a chunk inward, as far as the square. Both stay in the chunk of their placement.
 			int offset = layout.offsetX(layout.faceIndexAt(chunk.getMiddleBlockX()));
 			int cornerX = chunk.getMinBlockX() - offset;
 			int cornerZ = chunk.getMinBlockZ();
 			int dx = cornerX >= layout.radius ? -1 : cornerX < -layout.radius ? 1 : 0;
 			int dz = cornerZ >= layout.radius ? -1 : cornerZ < -layout.radius ? 1 : 0;
 			if (dx != 0 || dz != 0) {
+				StructureStart shifted = cubism$shiftOntoFace(layout, offset, selected.value(), start, chunkGenerator, heightAccessor, randomState);
+				if (shifted != null) {
+					return cubism$audit(selected, shifted);
+				}
 				for (int steps = 1; steps <= StructureMargins.MAX_INWARD; steps++) {
 					ChunkPos moved = new ChunkPos(chunk.x() + dx * steps, chunk.z() + dz * steps);
 					int x = moved.getMinBlockX() - offset;
