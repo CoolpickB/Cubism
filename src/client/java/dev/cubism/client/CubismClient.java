@@ -106,5 +106,13 @@ public class CubismClient implements ClientModInitializer {
 			SeamLayout.setClient(null, null);
 			SeamRenderer.clear();
 		});
+		// A vanilla world once opened with the cube of the world before it, so DISCONNECT alone is not enough. INIT
+		// comes before the server can send the layout of a cube world.
+		ClientPlayConnectionEvents.INIT.register((handler, client) -> {
+			SeamClient.layout = null;
+			SeamLayout.setClient(null, null);
+			SeamRenderer.clear();
+			dev.cubism.client.render.PlanetView.clear();
+		});
 	}
 }
