@@ -46,7 +46,7 @@ public abstract class BlockCollisionsMixin {
 	)
 	private BlockState cubism$collideAcrossSeam(BlockGetter chunk, BlockPos pos, Operation<BlockState> original) {
 		if (!this.layoutResolved) {
-			this.layout = this.collisionGetter instanceof Level level ? SeamLayout.of(level) : null;
+			this.layout = this.collisionGetter instanceof Level level && !SeamInteraction.SMOKE_COLLISION.get() ? SeamLayout.of(level) : null;
 			this.layoutResolved = true;
 		}
 		SeamLayout layout = this.layout;

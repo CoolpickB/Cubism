@@ -37,6 +37,13 @@ public final class SeamInteraction {
 	private SeamInteraction() {}
 
 	/**
+	 * True on a thread while it moves campfire smoke: its collision then skips the seam test. Smoke rises, and a wedge
+	 * widens upward, so smoke stays in its wedge but for a drift at the diagonal. A village keeps hundreds of smoke
+	 * particles alive, and the wedge test of each block they touch was 14% of the render thread (#19).
+	 */
+	public static final ThreadLocal<Boolean> SMOKE_COLLISION = ThreadLocal.withInitial(() -> Boolean.FALSE);
+
+	/**
 	 * The thread that predicts an item use on the client, else null. In singleplayer the server runs in the same
 	 * process, so a plain flag would also switch the reads of the server thread.
 	 */
