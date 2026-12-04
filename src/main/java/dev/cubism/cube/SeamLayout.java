@@ -554,11 +554,6 @@ public final class SeamLayout {
 	}
 
 	/** The box level of the top of the storage, relative to the cube center: the top of the stratosphere. */
-	/** The cube level under which an entity in space comes back to a face that can store it. */
-	public double spaceReturnLevel() {
-		return this.stratosphereTop() + SPACE_RETURN_HEIGHT;
-	}
-
 	public double stratosphereTop() {
 		return CubePlanetMath.BUILD_TOP_Y - this.centerY - 0.5;
 	}
@@ -630,7 +625,7 @@ public final class SeamLayout {
 		if (region != SPACE) {
 			return level > this.stratosphereTop() + SPACE_LEAVE_HEIGHT + slack || !this.storable(region, p, STRIP_LEAVE_MARGIN - slack) ? SPACE : -1;
 		}
-		if (level >= this.spaceReturnLevel()) {
+		if (level >= this.stratosphereTop() + SPACE_RETURN_HEIGHT) {
 			return -1;
 		}
 		int face = lockedFace >= 0 ? lockedFace : dominantFace(p.x, p.y, p.z);
