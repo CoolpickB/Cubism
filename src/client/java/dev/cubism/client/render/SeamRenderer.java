@@ -4,6 +4,7 @@ import dev.cubism.client.debug.LoadTraceClient;
 import dev.cubism.client.SeamClient;
 import dev.cubism.seam.SeamInteraction;
 import dev.cubism.cube.SeamLayout;
+import dev.cubism.cube.CubeSurface;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongIterator;
@@ -757,7 +758,7 @@ public final class SeamRenderer {
 		if (layout == null) {
 			return;
 		}
-		Vec3 gravity = layout.gravity.airGravity(x, y, z, layout.edgeRounding());
+		Vec3 gravity = CubeSurface.down(layout, x, y, z, layout.edgeRounding());
 		int region = SeamInteraction.regionFace(layout, x, z);
 		if (gravity != null && region >= 0 && region != SeamLayout.SPACE) {
 			Vector3f up = new Vector3f((float) -gravity.x, (float) -gravity.y, (float) -gravity.z).normalize();

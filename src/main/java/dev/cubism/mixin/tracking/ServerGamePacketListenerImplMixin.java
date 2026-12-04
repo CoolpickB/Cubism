@@ -1,13 +1,25 @@
 package dev.cubism.mixin.tracking;
 
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.llamalad7.mixinextras.sugar.Local;
+import dev.cubism.network.CubeNetworking;
+import dev.cubism.seam.ItemAim;
 import dev.cubism.seam.SeamCrossing;
 import dev.cubism.seam.SeamInteraction;
 import dev.cubism.gravity.GravityEntityAccess;
 import dev.cubism.cube.SeamLayout;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayerGameMode;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import net.minecraft.network.protocol.game.ServerboundMoveVehiclePacket;
+import net.minecraft.network.protocol.game.ServerboundUseItemPacket;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
@@ -24,7 +36,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * These handlers move both rules to the local vertical axis of the player.
  */
 @Mixin(ServerGamePacketListenerImpl.class)
-public abstract class ServerGamePacketListenerImplMixin {
+public abstract class ServerGamePacketListenerImplMixin implements ItemAim.Receiver {
 	/** A crossing on the client lands within this many blocks of where the server turns the last position, in blocks. */
 	@Unique private static final double MAX_CROSSING_MOVE = 32.0;
 
@@ -35,6 +47,31 @@ public abstract class ServerGamePacketListenerImplMixin {
 	@Shadow private double firstGoodX;
 	@Shadow private double firstGoodY;
 	@Shadow private double firstGoodZ;
+
+	@Unique private CubeNetworking.ItemEyePayload cubism$itemEye;
+	@Unique private ServerPlayer cubism$itemEyePlayer;
+	@Unique private ServerLevel cubism$itemEyeLevel;
+
+	@Override
+	public void cubism$receiveItemEye(CubeNetworking.ItemEyePayload payload) {
+		this.cubism$itemEye = payload;
+		this.cubism$itemEyePlayer = this.player;
+		this.cubism$itemEyeLevel = this.player.level();
+	}
+
+	/** Runs after the vanilla thread check and angle update, and scopes the eye to this use only. */
+	@WrapOperation(method = "handleUseItem", at = @At(value = "INVOKE", target = "Lnet/minecraft/server/level/ServerPlayerGameMode;useItem(Lnet/minecraft/server/level/ServerPlayer;Lnet/minecraft/world/level/Level;Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/InteractionHand;)Lnet/minecraft/world/InteractionResult;"))
+	private InteractionResult cubism$useFromShownEye(ServerPlayerGameMode gameMode, ServerPlayer player, Level level, ItemStack stack,
+		InteractionHand hand, Operation<InteractionResult> original, @Local(argsOnly = true) ServerboundUseItemPacket packet) {
+		CubeNetworking.ItemEyePayload eye = this.cubism$itemEye;
+		boolean matches = eye != null && eye.sequence() == packet.sequence()
+			&& this.cubism$itemEyePlayer == player && this.cubism$itemEyeLevel == level;
+		this.cubism$itemEye = null;
+		this.cubism$itemEyePlayer = null;
+		this.cubism$itemEyeLevel = null;
+		return matches ? ItemAim.use(player, eye.offset(), () -> original.call(gameMode, player, level, stack, hand))
+			: original.call(gameMode, player, level, stack, hand);
+	}
 
 	/**
 	 * A player crosses a diagonal on its own client. The first movement in the new face region makes the same crossing

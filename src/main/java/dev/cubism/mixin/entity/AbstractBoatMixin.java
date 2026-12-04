@@ -1,6 +1,7 @@
 package dev.cubism.mixin.entity;
 
 import dev.cubism.gravity.GravityEntityAccess;
+import dev.cubism.gravity.GravityMotion;
 import dev.cubism.cube.SeamLayout;
 import net.minecraft.core.BlockPos;
 import net.minecraft.tags.FluidTags;
@@ -17,9 +18,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * Boats add their own pull in {@code floatBoat}, not in {@code applyGravity}. In the air over an edge, that pull turns
- * to the edge pull, as for other entities. Without it, a boat that falls off an edge crosses the diagonal back and
- * forth.
+ * Boats add their own pull in {@code floatBoat}, not in {@code applyGravity}. On land and in the air they use the
+ * shared field; floating water contact still uses the storage face's fluid surface.
  */
 @Mixin(AbstractBoat.class)
 public abstract class AbstractBoatMixin {
@@ -29,7 +29,8 @@ public abstract class AbstractBoatMixin {
 	private void cubism$edgeGravity(CallbackInfo ci) {
 		AbstractBoat self = (AbstractBoat) (Object) this;
 		Vec3 pull = ((GravityEntityAccess) self).cubism$edgePull();
-		if (pull != null && this.status == AbstractBoat.Status.IN_AIR) {
+		if (pull != null && (this.status == AbstractBoat.Status.IN_AIR || this.status == AbstractBoat.Status.ON_LAND)) {
+			pull = GravityMotion.supported(self, pull, self.getDeltaMovement());
 			double gravity = self.getGravity();
 			self.setDeltaMovement(self.getDeltaMovement().add(pull.x * gravity, (pull.y + 1.0) * gravity, pull.z * gravity));
 		}

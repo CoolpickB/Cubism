@@ -442,7 +442,7 @@ public final class SeamLayout {
 	}
 
 	/** Face index of the axis with the largest magnitude, with ties broken in the order Y, X, Z. */
-	private static int dominantFace(double x, double y, double z) {
+	static int dominantFace(double x, double y, double z) {
 		double ax = Math.abs(x);
 		double ay = Math.abs(y);
 		double az = Math.abs(z);

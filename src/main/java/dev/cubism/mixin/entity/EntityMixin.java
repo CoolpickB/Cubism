@@ -6,7 +6,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
 import dev.cubism.gravity.GravityEntityAccess;
 import dev.cubism.gravity.GravityLock;
-import dev.cubism.seam.SeamCrossing;
+import dev.cubism.gravity.GravityMotion;
 import dev.cubism.seam.SeamInteraction;
 import dev.cubism.cube.SeamLayout;
 import net.minecraft.util.Mth;
@@ -15,6 +15,8 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.vehicle.boat.AbstractBoat;
+import net.minecraft.world.entity.vehicle.minecart.AbstractMinecart;
+import net.minecraft.world.level.block.BaseRailBlock;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
@@ -24,6 +26,7 @@ import net.minecraft.world.phys.shapes.BooleanOp;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jspecify.annotations.Nullable;
+import org.joml.Quaternionf;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
@@ -36,8 +39,6 @@ import java.util.List;
 
 @Mixin(Entity.class)
 public abstract class EntityMixin implements GravityEntityAccess {
-	/** The same gap as for living entities: no edge pull with ground this close along it. */
-	@Unique private static final double EDGE_GRAVITY_GROUND_GAP = 3.0;
 	/** Room under a step down for the fall of the tick, so that a drop of exactly the step height still counts. */
 	@Unique private static final double STEP_DOWN_MARGIN = 0.1;
 
@@ -59,9 +60,34 @@ public abstract class EntityMixin implements GravityEntityAccess {
 
 	/** Whether the entity stood on the ground when its current move started. */
 	@Unique private boolean cubism$wasOnGround;
-	/** Face region where the last fall started, as {@code LivingEntityMixin} keeps it for living entities. */
-	@Unique private int cubism$airStartFace = -1;
 	@Unique private int cubism$spaceFace = -1;
+	@Unique private @Nullable Quaternionf cubism$physicsFrame;
+	@Unique private @Nullable Vec3 cubism$lastDown;
+
+	@Override
+	public @Nullable Vec3 cubism$lastDown() {
+		return this.cubism$lastDown;
+	}
+
+	@Override
+	public void cubism$setLastDown(Vec3 down) {
+		this.cubism$lastDown = down;
+	}
+
+	@Inject(method = "baseTick", at = @At("HEAD"))
+	private void cubism$rememberPhysicalUp(CallbackInfo ci) {
+		GravityMotion.down((Entity) (Object) this, this.getBoundingBox().getCenter());
+	}
+
+	@Override
+	public @Nullable Quaternionf cubism$physicsFrame() {
+		return this.cubism$physicsFrame;
+	}
+
+	@Override
+	public void cubism$setPhysicsFrame(@Nullable Quaternionf frame) {
+		this.cubism$physicsFrame = frame;
+	}
 
 	@Override
 	public int cubism$spaceFace() {
@@ -73,24 +99,18 @@ public abstract class EntityMixin implements GravityEntityAccess {
 		this.cubism$spaceFace = face;
 	}
 
-	/**
-	 * Items, projectiles, falling blocks and other entities without a living body take their pull from here. Over an
-	 * edge they get the same pull as living entities in {@code LivingEntityMixin}: once they pass into the region of
-	 * another face in the air, they fall along {@code CubeGravity.airGravity}. Without it an arrow bends by a right
-	 * angle at the diagonal.
-	 */
+	/** Items, projectiles and falling blocks use the same field on both sides of every seam. */
 	@Inject(method = "applyGravity", at = @At("HEAD"), cancellable = true)
 	private void cubism$edgeGravity(CallbackInfo ci) {
-		SeamLayout layout = SeamLayout.of(this.level);
-		Vec3 space = layout == null ? null : SeamCrossing.spacePull(layout, (Entity) (Object) this);
-		if (space != null) {
-			this.setDeltaMovement(this.getDeltaMovement().add(space.scale(this.getGravity())));
-			ci.cancel();
-			return;
-		}
 		Vec3 pull = this.cubism$edgePull();
 		double gravity = this.getGravity();
 		if (pull != null && gravity != 0.0) {
+			pull = GravityMotion.supported((Entity) (Object) this, pull, this.getDeltaMovement());
+			if ((Object) this instanceof AbstractMinecart cart && BaseRailBlock.isRail(this.level.getBlockState(cart.getCurrentBlockPosOrRailBelow()))) {
+				// Rail motion projects the same field along the track in SeamCrossing.slopePull. Adding its
+				// horizontal component here as well would accelerate the cart twice.
+				pull = new Vec3(0.0, pull.y, 0.0);
+			}
 			this.setDeltaMovement(this.getDeltaMovement().add(pull.scale(gravity)));
 			ci.cancel();
 		}
@@ -108,23 +128,7 @@ public abstract class EntityMixin implements GravityEntityAccess {
 
 	@Override
 	public @Nullable Vec3 cubism$edgePull() {
-		SeamLayout layout = SeamLayout.of(this.level);
-		if (layout == null) {
-			return null;
-		}
-		int face = SeamInteraction.regionFace(layout, this.position.x, this.position.z);
-		if (this.onGround() || this.cubism$airStartFace < 0 || GravityLock.locked((Entity) (Object) this)) {
-			this.cubism$airStartFace = face;
-			return null;
-		}
-		if (face == this.cubism$airStartFace) {
-			return null;
-		}
-		Vec3 center = this.getBoundingBox().getCenter();
-		Vec3 direction = layout.gravity.airGravity(center.x, center.y, center.z);
-		boolean groundClose = direction != null
-			&& !this.level.noCollision((Entity) (Object) this, this.getBoundingBox().expandTowards(direction.scale(EDGE_GRAVITY_GROUND_GAP)));
-		return groundClose ? null : direction;
+		return GravityMotion.pull((Entity) (Object) this);
 	}
 
 	@Unique
