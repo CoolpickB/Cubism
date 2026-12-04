@@ -386,7 +386,7 @@ final class CubePreviewWidget extends AbstractWidget {
 			count = this.addCutFaces(quads, colors, count, view, map, highlighted);
 			hoveredRing = this.draggedRing >= 0 ? this.draggedRing : this.isHovered() ? this.ringAt(view, mouseX, mouseY) : -1;
 			for (int ring = 0; ring < 2; ring++) {
-				count = this.addRing(quads, colors, count, view, this.ringRadius(ring), ring == hoveredRing);
+				count = this.addRing(quads, colors, count, view, this.ringTop(ring), ring == hoveredRing);
 			}
 			if (hoveredRing >= 0) {
 				hovered = null;
@@ -462,8 +462,8 @@ final class CubePreviewWidget extends AbstractWidget {
 	}
 
 	/** The radius of a ring: 0 for the top of the deepslate, 1 for the top of the core. */
-	private float ringRadius(int ring) {
-		return this.ringRadius(ring);
+	private float ringTop(int ring) {
+		return this.ringRadius(ring == 0 ? this.deepslateDepth : this.coreDepth);
 	}
 
 	private float ringDepth(float radius) {
@@ -478,7 +478,7 @@ final class CubePreviewWidget extends AbstractWidget {
 		Font font = Minecraft.getInstance().font;
 		int coreLabel = Integer.MAX_VALUE;
 		for (int ring = 1; ring >= 0; ring--) {
-			float[] hexagon = this.ring(view, this.ringRadius(ring));
+			float[] hexagon = this.ring(view, this.ringTop(ring));
 			// Corner 0 is the top of the hexagon.
 			int x = Math.round(hexagon[0]);
 			int y = Math.round(hexagon[1]);
@@ -793,7 +793,7 @@ final class CubePreviewWidget extends AbstractWidget {
 		int best = -1;
 		float bestDistance = RING_GRAB;
 		for (int ring = 0; ring < 2; ring++) {
-			float[] hexagon = this.ring(view, this.ringRadius(ring));
+			float[] hexagon = this.ring(view, this.ringTop(ring));
 			for (int i = 0; i < 6; i++) {
 				float distance = segmentDistance((float) x, (float) y, hexagon, i, (i + 1) % 6);
 				if (distance < bestDistance) {
