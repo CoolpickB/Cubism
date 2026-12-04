@@ -74,8 +74,10 @@ final class CubeSettingsScreen extends Screen {
 	}
 
 	/** The sizes on offer, closer together at the small end, where a few chunks change a cube more. */
-	private static final int[] SIZES = {24, 32, 48, 80, 128, 512, 4096, 62500};
-	private static final String[] SIZE_NAMES = {"tiny", "small", "medium", "large", "huge", "massive", "colossal", "planetary"};
+	private static final int[] SIZES = {7, 12, 24, 32, 48, 80, 128, 512, 4096, 62500};
+	private static final String[] SIZE_NAMES = {
+		"pocket_edition", "dwarf_planet", "tiny", "small", "medium", "large", "huge", "colossal", "absurd", "basically_infinite"
+	};
 
 	/** The three sizes, and the size of the world if a world preset gave it another one. */
 	static List<Integer> sizes(int current) {
@@ -107,7 +109,7 @@ final class CubeSettingsScreen extends Screen {
 		if (diameter > CubePregen.MAX_DIAMETER_CHUNKS) {
 			return CubeSettings.Pregen.OFF;
 		}
-		return diameter <= SIZES[1] ? CubeSettings.Pregen.WHOLE_CUBE : CubeSettings.Pregen.SPAWN_FACE;
+		return diameter <= 32 ? CubeSettings.Pregen.WHOLE_CUBE : CubeSettings.Pregen.SPAWN_FACE;
 	}
 
 	private static AbstractSliderButton slider(int min, int max, int initial, IntFunction<Component> text, IntConsumer onChange) {

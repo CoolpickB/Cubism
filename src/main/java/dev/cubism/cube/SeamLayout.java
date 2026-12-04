@@ -65,6 +65,11 @@ public final class SeamLayout {
 	private static final int NETHER_SCALE = 2;
 	/** The vanilla lava sea level of the Nether. */
 	private static final int NETHER_LAVA_LEVEL = 32;
+	/**
+	 * The least radius of the Nether floor. The Nether of a cube smaller than Dwarf Planet keeps this size, wider than
+	 * half its overworld face, so that its fortress has room.
+	 */
+	private static final int MIN_NETHER_RADIUS = 16;
 
 	public final int radius;
 	public final int centerY;
@@ -82,6 +87,7 @@ public final class SeamLayout {
 	public final int coreDepth;
 	/** Distance between region centers. A wedge is 2(R + open height) + 1 blocks wide at the top, and region edges are chunk-aligned. */
 	public final int spacing;
+	private int overworldRadius;
 	private final int[][] rotations = new int[FACES.length + 1][];
 	private final int[][][] motions = new int[FACES.length + 1][FACES.length + 1][];
 
@@ -105,6 +111,7 @@ public final class SeamLayout {
 	private SeamLayout(int radius, int surfaceY, int openHeight, int innerBedrockRadius, int deepslateDepth, boolean nether) {
 		this.nether = nether;
 		this.radius = radius;
+		this.overworldRadius = radius;
 		this.surfaceY = surfaceY;
 		this.centerY = surfaceY - radius;
 		this.openHeight = openHeight;
@@ -131,8 +138,10 @@ public final class SeamLayout {
 	 * is sized for the Nether face at the lava sea to be half as wide as the overworld face.
 	 */
 	public static SeamLayout nether(SeamLayout overworld) {
-		int radius = overworld.radius / NETHER_SCALE - NETHER_LAVA_LEVEL;
-		return new SeamLayout(radius, 0, NETHER_CAVE_HEIGHT, radius - NETHER_DEPTH_SPAN, NETHER_DEPTH_SPAN / 2, true);
+		int radius = Math.max(MIN_NETHER_RADIUS, overworld.radius / NETHER_SCALE - NETHER_LAVA_LEVEL);
+		SeamLayout nether = new SeamLayout(radius, 0, NETHER_CAVE_HEIGHT, Math.max(1, radius - NETHER_DEPTH_SPAN), NETHER_DEPTH_SPAN / 2, true);
+		nether.overworldRadius = overworld.radius;
+		return nether;
 	}
 
 	/**
@@ -146,7 +155,7 @@ public final class SeamLayout {
 
 	/** The radius of the overworld cube that this cube belongs to. */
 	public int overworldRadius() {
-		return this.nether ? NETHER_SCALE * (this.radius + NETHER_LAVA_LEVEL) : this.radius;
+		return this.overworldRadius;
 	}
 
 	/** Blocks that a portal exit stays inside the edges of its face, so that a new portal and its platform fit on the face. */

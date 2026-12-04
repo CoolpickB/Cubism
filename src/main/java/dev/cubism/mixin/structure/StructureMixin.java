@@ -28,6 +28,7 @@ import net.minecraft.world.level.levelgen.structure.Structure;
 import net.minecraft.world.level.levelgen.structure.StructureStart;
 import net.minecraft.world.level.levelgen.structure.StructureType;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 
 import java.util.Optional;
@@ -39,6 +40,9 @@ import java.util.function.Predicate;
  */
 @Mixin(Structure.class)
 public abstract class StructureMixin {
+	@Unique
+	private static final int FORTRESS_TRIES = 16;
+
 	@ModifyReturnValue(method = "findValidGenerationPoint", at = @At("RETURN"))
 	private Optional<Structure.GenerationStub> cubism$startInsideWedge(Optional<Structure.GenerationStub> stub, Structure.GenerationContext context) {
 		SeamLayout layout = SeamLayout.of(context.chunkGenerator());
@@ -46,8 +50,10 @@ public abstract class StructureMixin {
 			return stub;
 		}
 		BlockPos start = stub.get().position();
-		// A mineshaft is lifted into its wedge when it is generated (see StructureMargins.settle).
-		if (((Structure) (Object) this).type() == StructureType.MINESHAFT) {
+		// A mineshaft and a stronghold are moved into their wedge when they are generated (see StructureMargins.settle).
+		// A stronghold names Y 0 as its position, which is under the center of a cube smaller than Tiny.
+		StructureType<?> type = ((Structure) (Object) this).type();
+		if (type == StructureType.MINESHAFT || type == StructureType.STRONGHOLD) {
 			return stub;
 		}
 		return layout.insideWedge(start.getX(), start.getY(), start.getZ()) ? stub : Optional.empty();
@@ -75,8 +81,26 @@ public abstract class StructureMixin {
 		if (!start.isValid() || layout == null) {
 			return start;
 		}
-		if (StructureMargins.settle(layout, selected, start)) {
-			return cubism$audit(selected, start);
+		StructureStart settled = StructureMargins.settle(layout, selected, start);
+		if (settled != null) {
+			return cubism$audit(selected, settled);
+		}
+		if (layout.nether && selected.is(BuiltinStructures.FORTRESS)) {
+			// Vanilla can make a fortress without a blaze spawner room. A finite Nether cannot do without one, so the
+			// fortress is generated again from the seeds of nearby chunks, and moved back to the chunk of its placement.
+			for (int tries = 1; tries <= FORTRESS_TRIES; tries++) {
+				ChunkPos other = new ChunkPos(chunk.x() + tries, chunk.z());
+				StructureStart retry = original.call(
+					selected, dimension, registryAccess, chunkGenerator, biomeSource, climateSampler, randomState, templates, seed, other, references, heightAccessor, validBiome);
+				if (!retry.isValid()) {
+					continue;
+				}
+				retry.getPieces().forEach(piece -> piece.move(-16 * (other.x() - chunk.x()), 0, 0));
+				StructureStart moved = new StructureStart(selected.value(), chunk, references, new PiecesContainer(retry.getPieces()));
+				if (StructureMargins.settle(layout, selected, moved) != null) {
+					return cubism$audit(selected, moved);
+				}
+			}
 		}
 		if (StructureMargins.of(selected) == StructureMargins.NONE) {
 			return cubism$audit(selected, StructureStart.INVALID_START);
@@ -89,9 +113,10 @@ public abstract class StructureMixin {
 			}
 			StructureStart retry = original.call(
 				selected, dimension, registryAccess, chunkGenerator, biomeSource, climateSampler, randomState, templates, seed, moved, references, heightAccessor, validBiome);
-			if (retry.isValid() && StructureMargins.settle(layout, selected, retry)) {
+			StructureStart settledRetry = retry.isValid() ? StructureMargins.settle(layout, selected, retry) : null;
+			if (settledRetry != null) {
 				// The start stays in the chunk of its placement, which is where vanilla looks for it.
-				return cubism$audit(selected, new StructureStart(selected.value(), chunk, references, new PiecesContainer(retry.getPieces())));
+				return cubism$audit(selected, new StructureStart(selected.value(), chunk, references, new PiecesContainer(settledRetry.getPieces())));
 			}
 		}
 		return cubism$audit(selected, StructureStart.INVALID_START);

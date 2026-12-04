@@ -1,7 +1,10 @@
 package dev.cubism.cube;
 
 public final class CubePlanetMath {
-	public static final int MIN_DIAMETER_CHUNKS = 24;
+	/** Pocket Edition: 112 blocks across, about the surface of an old Pocket Edition world of 256 by 256 blocks. */
+	public static final int MIN_DIAMETER_CHUNKS = 7;
+	/** Tiny, the smallest cube with the full vanilla crust under its surface (see {@link #CRUST_THICKNESS}). */
+	public static final int TINY_DIAMETER_CHUNKS = 24;
 	/** About 1,000,000 blocks across. Storage of the six faces then reaches X 5.5M, inside the world limit and clear of {@code SeamLayout.SPACE_X}. */
 	public static final int MAX_DIAMETER_CHUNKS = 62500;
 	public static final int TOP_SURFACE_Y = 64;

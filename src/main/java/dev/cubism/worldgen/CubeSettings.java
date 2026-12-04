@@ -38,7 +38,7 @@ public record CubeSettings(
 
 	/** The cube of worlds made before these settings existed. New worlds take their values from the world preset. */
 	public static final CubeSettings DEFAULT = new CubeSettings(
-		CubePlanetMath.MIN_DIAMETER_CHUNKS, CubePlanetMath.DEFAULT_EDGE_ROUNDING, Direction.UP, Pregen.OFF, 0, 0, false,
+		CubePlanetMath.TINY_DIAMETER_CHUNKS, CubePlanetMath.DEFAULT_EDGE_ROUNDING, Direction.UP, Pregen.OFF, 0, 0, false,
 		CubePlanetMath.DEFAULT_DEEPSLATE_DEPTH, CubePlanetMath.DEFAULT_CORE_DEPTH, ClimateMode.EVEN, Map.of()
 	);
 
@@ -154,10 +154,19 @@ public record CubeSettings(
 	/**
 	 * The depths of the deepslate and of the bedrock core that fit this cube, as {deepslate, core}. The core keeps a radius
 	 * of at least 1, so it is at least 3 blocks across, and at least one block of stone and of deepslate lies over it.
+	 * The default layers do not fit a cube smaller than Tiny. There they take the same shares of the radius as on Tiny.
 	 */
 	public int[] layerDepths() {
-		int core = Math.clamp(this.coreDepth, 2, CubePlanetMath.getRadiusBlocks(this.diameterChunks) - 1);
-		return new int[] {Math.clamp(this.deepslateDepth, 1, core - 1), core};
+		int r = CubePlanetMath.getRadiusBlocks(this.diameterChunks);
+		int tinyR = CubePlanetMath.getRadiusBlocks(CubePlanetMath.TINY_DIAMETER_CHUNKS);
+		int deepslateDepth = this.deepslateDepth;
+		int coreDepth = this.coreDepth;
+		if (r < tinyR && deepslateDepth == CubePlanetMath.DEFAULT_DEEPSLATE_DEPTH && coreDepth == CubePlanetMath.DEFAULT_CORE_DEPTH) {
+			deepslateDepth = Math.max(1, deepslateDepth * r / tinyR);
+			coreDepth = coreDepth * r / tinyR;
+		}
+		int core = Math.clamp(coreDepth, 2, r - 1);
+		return new int[] {Math.clamp(deepslateDepth, 1, core - 1), core};
 	}
 
 	/** The storage Y of the bottom of the overworld column, which reaches under the core of these layers. */

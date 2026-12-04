@@ -163,10 +163,11 @@ public final class StructureAudit {
 
 	/**
 	 * One block per structure: starts, dropped starts, drawn pieces, cut pieces (some blocks kept and some refused),
-	 * lost pieces (all refused), refused blocks, and the pieces cut most often.
+	 * lost pieces (all refused), refused blocks, and the pieces cut most often. Then the count of each piece drawn whole.
 	 */
 	public static List<String> report(@Nullable SeamLayout layout) {
 		List<String> lost = new ArrayList<>();
+		Map<String, Integer> whole = new TreeMap<>();
 		Map<String, int[]> totals = new TreeMap<>();
 		Map<String, Map<String, Integer>> cutNames = new TreeMap<>();
 		for (Piece piece : new ArrayList<>(PIECES.values())) {
@@ -182,6 +183,9 @@ public final class StructureAudit {
 				}
 			}
 			total[0]++;
+			if (accepted > 0 && refused == 0) {
+				whole.merge(piece.structure + " " + piece.name, 1, Integer::sum);
+			}
 			if (accepted == 0 && refused == 0 && piece.skipped) {
 				total[4]++;
 				lost.add("  " + piece.structure + " " + piece.name + ": room drawn by no face, box " + piece.box);
@@ -245,6 +249,9 @@ public final class StructureAudit {
 		lines.add("");
 		lines.add("Pieces that a chunk inside the clip did not draw: " + missed);
 		lines.addAll(missedLines);
+		lines.add("");
+		lines.add("Pieces drawn whole:");
+		whole.forEach((name, count) -> lines.add("  " + count + "x " + name));
 		lines.add("");
 		lines.add("Cut pieces, first 400:");
 		lines.addAll(lost);

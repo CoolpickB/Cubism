@@ -98,16 +98,18 @@ public final class NetherComplexes {
 			}
 			return true;
 		};
-		int reach = StructureMargins.faceReach(nether);
+		// A bastion starts at Y 33, where the wedge is narrower than the face reach. Its start piece lies up to about 24
+		// blocks from the start chunk, and a start outside the wedge does not generate.
+		int reach = fortress ? StructureMargins.faceReach(nether) : Math.min(StructureMargins.faceReach(nether), nether.radius + BIOME_Y - BIOME_SAMPLES[1][0]);
 		List<ChunkPos> positions = new ArrayList<>();
 		for (int i = 0; i < 2 * count; i++) {
 			// Both kinds draw every position, so the faces of one kind do not move with the count of the other.
 			int x = Math.floorDiv(nether.offsetX(faces.get(i)) + towardCenter(random, reach), 16);
 			int z = Math.floorDiv(towardCenter(random, reach), 16);
 			if (i < count == fortress) {
-				ChunkPos found = nearestValid(nether, new ChunkPos(x, z), faces.get(i), valid);
+				ChunkPos found = nearestValid(nether, new ChunkPos(x, z), faces.get(i), reach, valid);
 				for (int spare = 2 * count; found == null && spare < faces.size(); spare++) {
-					found = nearestValid(nether, new ChunkPos(Math.floorDiv(nether.offsetX(faces.get(spare)), 16), 0), faces.get(spare), valid);
+					found = nearestValid(nether, new ChunkPos(Math.floorDiv(nether.offsetX(faces.get(spare)), 16), 0), faces.get(spare), reach, valid);
 				}
 				positions.add(found == null ? new ChunkPos(x, z) : found);
 			}
@@ -125,16 +127,16 @@ public final class NetherComplexes {
 	}
 
 	/**
-	 * The chunk within {@link StructureMargins#faceReach} of the middle of the face, nearest to {@code start}, that passes
+	 * The chunk within {@code reach} of the middle of the face, nearest to {@code start}, that passes
 	 * {@code valid}, or null. It searches in square rings out from the start, and stops at the first ring that is farther
 	 * than the best chunk so far: a full scan of a large Nether face took most of a minute.
 	 */
-	private static @Nullable ChunkPos nearestValid(SeamLayout nether, ChunkPos start, int face, Predicate<ChunkPos> valid) {
+	private static @Nullable ChunkPos nearestValid(SeamLayout nether, ChunkPos start, int face, int reach, Predicate<ChunkPos> valid) {
 		int faceChunk = nether.offsetX(face) / 16;
-		int minX = faceChunk + Math.floorDiv(-StructureMargins.faceReach(nether), 16);
-		int maxX = faceChunk + Math.floorDiv(StructureMargins.faceReach(nether) - 1, 16);
-		int minZ = Math.floorDiv(-StructureMargins.faceReach(nether), 16);
-		int maxZ = Math.floorDiv(StructureMargins.faceReach(nether) - 1, 16);
+		int minX = faceChunk + Math.floorDiv(-reach, 16);
+		int maxX = faceChunk + Math.floorDiv(reach - 1, 16);
+		int minZ = Math.floorDiv(-reach, 16);
+		int maxZ = Math.floorDiv(reach - 1, 16);
 		int maxRing = Math.max(Math.max(start.x() - minX, maxX - start.x()), Math.max(start.z() - minZ, maxZ - start.z()));
 		ChunkPos best = null;
 		long bestDistance = Long.MAX_VALUE;
