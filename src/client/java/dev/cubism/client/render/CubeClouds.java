@@ -48,6 +48,12 @@ public final class CubeClouds {
 	 * motion does. Cube positions here are measured from that center.
 	 */
 	private static final double CENTER = 0.5;
+	/**
+	 * A fade distance past every cloud distance option. The shader interpolates it across each triangle, and also reads
+	 * it as the flag for the cut at the wedge. Float.MAX_VALUE overflowed to infinity or NaN near the camera, which
+	 * turned the cut off there, so a layer showed past its face around a camera inside it.
+	 */
+	private static final float NO_FADE = 1.0E6F;
 	/** Vanilla puts the clouds this far along Z from the camera. */
 	private static final double VANILLA_Z_OFFSET = 3.96;
 
@@ -122,7 +128,7 @@ public final class CubeClouds {
 		int cameraFace = layout.regionOfX(Mth.floor(cameraPos.x));
 		// Every layer draws and fades with the cloud distance option alone. On a large cube the far layers lie past that
 		// distance, so they never show through ground that is not loaded.
-		fadeEnd = Float.MAX_VALUE;
+		fadeEnd = NO_FADE;
 		long loopTicks = Math.round(8.0 * height / SPEED);
 		double drift = (Math.floorMod(gameTime, loopTicks) + partialTicks) * SPEED;
 		float layerY = (float) (layout.centerY + CENTER + height);
