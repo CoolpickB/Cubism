@@ -635,8 +635,15 @@ public final class CubeFlight {
 		return new Vector3f((float) look.x, (float) look.y, (float) look.z);
 	}
 
-	/** Yaw of a unit direction, in degrees, near a yaw it continues from. */
+	/**
+	 * Yaw of a unit direction, in degrees, near a yaw it continues from. A look straight down or up keeps the yaw it
+	 * continues from: vanilla stops the pitch at exactly 90 degrees, where the look of a yaw has a level part of about
+	 * 1E-4 that can point back, and the yaw read from it turned the screen half a turn.
+	 */
 	private static float yaw(Vector3f look, float near) {
+		if (look.x * look.x + look.z * look.z < 1.0E-6F) {
+			return near;
+		}
 		return near + Mth.wrapDegrees((float) Math.toDegrees(Math.atan2(-look.x, look.z)) - near);
 	}
 
