@@ -18,6 +18,8 @@ import org.spongepowered.asm.mixin.injection.At;
 /**
  * Next to a seam, the side of a block can face the cleared air outside the wedge. A block placed there goes to the
  * owner position, where the seam rendering shows it. The look of the player then turns into the frame of that face.
+ * From space, a block goes to the face that stores its position. Where no face stores it, past the strip of a face,
+ * nothing draws it, so it cannot be placed: building in space is not part of the mod yet.
  */
 @Mixin(BlockPlaceContext.class)
 public abstract class BlockPlaceContextMixin {
@@ -27,7 +29,19 @@ public abstract class BlockPlaceContextMixin {
 	)
 	private BlockPos cubism$placeAcrossSeam(BlockPos pos, @Local(argsOnly = true) Level level) {
 		SeamLayout layout = SeamLayout.of(level);
-		return layout == null ? pos : SeamInteraction.owner(layout, pos);
+		if (layout == null) {
+			return pos;
+		}
+		int[] owner = new int[3];
+		return layout.spaceOwnerStorage(pos.getX(), pos.getY(), pos.getZ(), owner) ? new BlockPos(owner[0], owner[1], owner[2]) : SeamInteraction.owner(layout, pos);
+	}
+
+	@ModifyReturnValue(method = "canPlace", at = @At("RETURN"))
+	private boolean cubism$placeOnlyOnFaces(boolean canPlace) {
+		BlockPlaceContext self = (BlockPlaceContext) (Object) this;
+		SeamLayout layout = SeamLayout.of(self.getLevel());
+		BlockPos pos = self.getClickedPos();
+		return canPlace && (layout == null || layout.inRegion(pos.getX(), pos.getZ()));
 	}
 
 	// The vanilla order comes from the look of the player. Each direction turns into the frame of the clicked position.
