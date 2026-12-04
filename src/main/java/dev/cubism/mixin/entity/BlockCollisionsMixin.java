@@ -75,7 +75,7 @@ public abstract class BlockCollisionsMixin {
 		if (ownerChunk == null) {
 			return original.call(chunk, pos);
 		}
-		this.ownerRotation = SeamInteraction.blockRotation(layout, layout.faceIndexAt(this.owner[0]), region);
+		this.ownerRotation = layout.blockRotation(layout.faceIndexAt(this.owner[0]), region);
 		return ownerChunk.getBlockState(new BlockPos(this.owner[0], this.owner[1], this.owner[2]));
 	}
 

@@ -1,5 +1,7 @@
 package dev.cubism.cube;
 
+import com.mojang.math.OctahedralGroup;
+import org.joml.Vector3i;
 import dev.cubism.CubismMod;
 import it.unimi.dsi.fastutil.longs.LongSet;
 import dev.cubism.time.CubeTime;
@@ -94,6 +96,8 @@ public final class SeamLayout {
 	private dev.cubism.worldgen.@Nullable FlatLayers flat;
 	private final int[][] rotations = new int[FACES.length + 1][];
 	private final int[][][] motions = new int[FACES.length + 1][FACES.length + 1][];
+	/** Filled on first use. The search over the 48 rotations ran for each block a collision read across a seam (#19). */
+	private final @Nullable OctahedralGroup[][] blockRotations = new OctahedralGroup[FACES.length + 1][FACES.length + 1];
 
 	/** The overworld cube of a size with the default layers. */
 	public SeamLayout(int diameterChunks) {
@@ -478,6 +482,25 @@ public final class SeamLayout {
 	 */
 	public int[] motion(int fromFace, int toFace) {
 		return this.motions[fromFace][toFace];
+	}
+
+	/** The block rotation of the face motion between two faces, for shapes that turn about the block center. */
+	public OctahedralGroup blockRotation(int fromFace, int toFace) {
+		OctahedralGroup cached = this.blockRotations[fromFace][toFace];
+		if (cached != null) {
+			return cached;
+		}
+		int[] m = this.motion(fromFace, toFace);
+		for (OctahedralGroup group : OctahedralGroup.values()) {
+			Vector3i x = group.rotate(new Vector3i(1, 0, 0));
+			Vector3i y = group.rotate(new Vector3i(0, 1, 0));
+			Vector3i z = group.rotate(new Vector3i(0, 0, 1));
+			if (x.x == m[0] && x.y == m[3] && x.z == m[6] && y.x == m[1] && y.y == m[4] && y.z == m[7] && z.x == m[2] && z.y == m[5] && z.z == m[8]) {
+				this.blockRotations[fromFace][toFace] = group;
+				return group;
+			}
+		}
+		throw new IllegalStateException("The face motion is not a block rotation");
 	}
 
 	/** The motion from the face region of storage X {@code fromX} to that of {@code toX}. */

@@ -1,6 +1,5 @@
 package dev.cubism.seam;
 
-import com.mojang.math.OctahedralGroup;
 import dev.cubism.mixin.entity.EntityAccessor;
 import dev.cubism.cube.SeamLayout;
 import net.minecraft.core.BlockPos;
@@ -21,7 +20,6 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
-import org.joml.Vector3i;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -189,21 +187,6 @@ public final class SeamInteraction {
 		return chunk == null ? Blocks.BARRIER.defaultBlockState() : chunk.getBlockState(owner);
 	}
 
-	/** The block rotation of the face motion between two faces, for shapes that turn about the block center. */
-	public static OctahedralGroup blockRotation(SeamLayout layout, int fromFace, int toFace) {
-		int[] m = layout.motion(fromFace, toFace);
-		for (OctahedralGroup group : OctahedralGroup.values()) {
-			Vector3i x = group.rotate(new Vector3i(1, 0, 0));
-			Vector3i y = group.rotate(new Vector3i(0, 1, 0));
-			Vector3i z = group.rotate(new Vector3i(0, 0, 1));
-			if (x.x == m[0] && x.y == m[3] && x.z == m[6] && y.x == m[1] && y.y == m[4] && y.z == m[7] && z.x == m[2] && z.y == m[5] && z.z == m[8]) {
-				return group;
-			}
-		}
-		throw new IllegalStateException("The face motion is not a block rotation");
-	}
-
-	/** The motion from the face region of the first position to that of the second, or null when they share a region or one is in none. */
 	public static int @Nullable [] regionMotion(SeamLayout layout, double fromX, double fromZ, double toX, double toZ) {
 		int from = regionFace(layout, fromX, fromZ);
 		int to = regionFace(layout, toX, toZ);
