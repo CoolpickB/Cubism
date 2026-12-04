@@ -608,6 +608,10 @@ public final class CubeFlight {
 				freeWeight = 0.0F;
 				freeWeightO = 0.0F;
 				freeEnded = true;
+				// The free frame hid the flight radius easing out. Eased after the end, it tilted the view for some ticks,
+				// and the look turned with that tilt, so the camera came to rest turned from the view before.
+				wideWeight = flying ? 1.0F : 0.0F;
+				wideWeightO = wideWeight;
 			}
 			lastView.set(viewFrame(player, 1.0F));
 			return;
