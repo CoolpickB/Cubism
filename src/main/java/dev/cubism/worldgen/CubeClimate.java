@@ -27,6 +27,8 @@ import java.util.Set;
  * <p>The terrain does not change, so the water of the face stays: where vanilla picks an ocean, a river or a beach,
  * the face keeps water of a temperature that suits its set, or the water biomes of its set if it has any. Cave biomes
  * stay as vanilla picks them.
+ *
+ * <p>A flat cube has no water, so there a face picks only from its set, water and land alike.
  */
 public final class CubeClimate {
 	/**
@@ -43,6 +45,7 @@ public final class CubeClimate {
 	private final Climate.ParameterList<Holder<Biome>> all;
 	private final SeamLayout layout;
 	private final boolean poles;
+	private final boolean flat;
 	private final @Nullable FaceRule[] faces;
 	/** The kind of each water biome. Water changes only to water of the same kind, so an ocean does not become a shore. */
 	private final Map<Holder<Biome>, Water> water = new HashMap<>();
@@ -52,6 +55,7 @@ public final class CubeClimate {
 		this.all = all;
 		this.layout = layout;
 		this.poles = settings.climate() == CubeSettings.ClimateMode.POLES;
+		this.flat = settings.flat().isPresent();
 		for (Pair<Climate.ParameterPoint, Holder<Biome>> entry : all.values()) {
 			Water kind = Water.of(entry.getSecond());
 			if (kind != null) {
@@ -105,6 +109,9 @@ public final class CubeClimate {
 		FaceRule rule = this.faces[this.layout.ownerFace(x, y, z)];
 		if (rule == null || this.caves.contains(vanilla)) {
 			return vanilla;
+		}
+		if (this.flat && rule.exact != null) {
+			return rule.exact.findValue(target);
 		}
 		Water kind = this.water.get(vanilla);
 		if (kind != null) {
@@ -161,7 +168,11 @@ public final class CubeClimate {
 		}
 		Set<Holder<Biome>> landBiomes = new HashSet<>();
 		land.forEach(entry -> landBiomes.add(entry.getSecond()));
-		return new FaceRule(landBiomes, land.isEmpty() ? null : new Climate.ParameterList<>(land), waterBiomes, water);
+		List<Pair<Climate.ParameterPoint, Holder<Biome>>> exact = new ArrayList<>(land);
+		exact.addAll(chosenWater);
+		return new FaceRule(
+			landBiomes, land.isEmpty() ? null : new Climate.ParameterList<>(land), waterBiomes, water, exact.isEmpty() ? null : new Climate.ParameterList<>(exact)
+		);
 	}
 
 	/**
@@ -223,10 +234,11 @@ public final class CubeClimate {
 	 *
 	 * @param landList null when the land of the face is not limited
 	 * @param water the water biomes that each kind of water may change to. A kind without a list stays as vanilla picks it
+	 * @param exact every surface biome of the set, which a flat face picks from
 	 */
 	private record FaceRule(
 		Set<Holder<Biome>> land, Climate.@Nullable ParameterList<Holder<Biome>> landList, Set<Holder<Biome>> waterBiomes,
-		Map<Water, Climate.ParameterList<Holder<Biome>>> water
+		Map<Water, Climate.ParameterList<Holder<Biome>>> water, Climate.@Nullable ParameterList<Holder<Biome>> exact
 	) {}
 
 	/** Implemented on the multi-noise biome source by a mixin, which then picks biomes through the rules. */

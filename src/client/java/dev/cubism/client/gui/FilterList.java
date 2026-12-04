@@ -56,6 +56,7 @@ final class FilterList<T> extends ObjectSelectionList<FilterList<T>.Row> {
 	private Predicate<T> editable = item -> true;
 	private Runnable onEdit = () -> {};
 	private @Nullable Function<T, Component> ids;
+	private boolean disabled;
 
 	/**
 	 * The list adds and removes items of {@code required} as the player checks them, then calls {@code onChange}.
@@ -82,6 +83,11 @@ final class FilterList<T> extends ObjectSelectionList<FilterList<T>.Row> {
 	/** Adds an item that every world has at the bottom of the list. */
 	void addFixed(T item) {
 		this.addEntry(new Row(item, true));
+	}
+
+	/** A disabled list shows every row in gray, without marks, and its check boxes do not change. */
+	void setDisabled(boolean disabled) {
+		this.disabled = disabled;
 	}
 
 	/** The heading names the list and counts the items of the seed. */
@@ -150,7 +156,10 @@ final class FilterList<T> extends ObjectSelectionList<FilterList<T>.Row> {
 		@Override
 		public void extractContent(GuiGraphicsExtractor graphics, int mouseX, int mouseY, boolean hovered, float a) {
 			Font font = FilterList.this.minecraft.font;
-			graphics.text(font, FilterList.this.title.copy().withStyle(ChatFormatting.UNDERLINE), this.getContentX(), this.getContentY() + 4, PRESENT_COLOR);
+			graphics.text(
+				font, FilterList.this.title.copy().withStyle(ChatFormatting.UNDERLINE), this.getContentX(), this.getContentY() + 4,
+				FilterList.this.disabled ? ABSENT_COLOR : PRESENT_COLOR
+			);
 		}
 
 		@Override
@@ -187,7 +196,7 @@ final class FilterList<T> extends ObjectSelectionList<FilterList<T>.Row> {
 		}
 
 		private void toggle() {
-			if (this.fixed) {
+			if (this.fixed || FilterList.this.disabled) {
 				return;
 			}
 			if (FilterList.this.edited != null) {
@@ -222,7 +231,7 @@ final class FilterList<T> extends ObjectSelectionList<FilterList<T>.Row> {
 				x += 12;
 			}
 			Set<T> present = FilterList.this.present;
-			boolean has = present != null && (this.fixed || present.contains(this.item));
+			boolean has = !FilterList.this.disabled && present != null && (this.fixed || present.contains(this.item));
 			int right = this.getContentRight() - 10;
 			String rate = null;
 			double share = -1.0;
@@ -235,7 +244,7 @@ final class FilterList<T> extends ObjectSelectionList<FilterList<T>.Row> {
 				}
 			}
 			String shown = fit(font, this.name.getString(), right - x);
-			boolean locked = FilterList.this.edited != null && !FilterList.this.editable.test(this.item);
+			boolean locked = FilterList.this.disabled || FilterList.this.edited != null && !FilterList.this.editable.test(this.item);
 			graphics.text(font, shown, x, y - 4, !locked && (present == null || has) ? PRESENT_COLOR : ABSENT_COLOR);
 			if (rate != null) {
 				graphics.text(font, rate, right + 4, y - 4, share == 0.0 ? NO_HITS_COLOR : RATE_COLOR);

@@ -110,7 +110,8 @@ public final class SeamLayout {
 	public static SeamLayout of(CubeSettings settings) {
 		int[] depths = settings.layerDepths();
 		SeamLayout layout = new SeamLayout(settings.diameterChunks(), depths[0], depths[1]);
-		layout.land = settings.land();
+		// A flat cube has no sea, so the land setting would only move the ocean biomes.
+		layout.land = settings.flat().isPresent() ? 0 : settings.land();
 		layout.flat = settings.flat().orElse(null);
 		return layout;
 	}

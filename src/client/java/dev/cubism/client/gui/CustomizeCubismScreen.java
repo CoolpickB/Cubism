@@ -385,10 +385,11 @@ public class CustomizeCubismScreen extends Screen {
 		this.temperatureSlider.setRectangle(slider, 20, left, climateRow);
 		this.humiditySlider.setRectangle(slider, 20, left + slider + 4, climateRow);
 		this.landSlider.setRectangle(inner - 2 * (slider + 4), 20, left + 2 * (slider + 4), climateRow);
-		this.terrainButton.setRectangle(PATTERN_WIDTH, 20, left, climateRow);
-		int band = (inner - PATTERN_WIDTH - 4 - 2 * 4) / 3;
+		int terrain = PATTERN_WIDTH / 2;
+		this.terrainButton.setRectangle(terrain, 20, left, climateRow);
+		int band = (inner - terrain - 4 - 2 * 4) / 3;
 		for (int i = 0; i < this.bandButtons.length; i++) {
-			int x = left + PATTERN_WIDTH + 4 + i * (band + 4);
+			int x = left + terrain + 4 + i * (band + 4);
 			this.bandButtons[i].setRectangle(i == 2 ? left + inner - x : band, 20, x, climateRow);
 		}
 		this.climateButton.setRectangle(PATTERN_WIDTH, 20, left, sizeRow);
@@ -539,12 +540,12 @@ public class CustomizeCubismScreen extends Screen {
 		int id = this.task.incrementAndGet();
 		BooleanSupplier stop = () -> this.task.get() != id;
 		Set<Holder<Biome>> wantedBiomes = Set.copyOf(this.requiredBiomes);
-		Set<ResourceKey<StructureSet>> wantedStructures = Set.copyOf(this.requiredStructures);
+		Set<ResourceKey<StructureSet>> wantedStructures = this.structuresOff() ? Set.of() : Set.copyOf(this.requiredStructures);
 		CubeSettings settings = this.settings;
 		SearchStats stats = SearchStats.of(wantedBiomes, wantedStructures);
 		this.stats = stats;
 		this.biomeList.setRates(stats::biomeRate);
-		this.structureList.setRates(stats::structureRate);
+		this.structureList.setRates(this.structuresOff() ? null : stats::structureRate);
 		this.searching = true;
 		this.refreshSearchButton();
 		BooleanSupplier halt = () -> stop.getAsBoolean() || stats.finished().get();
@@ -784,13 +785,27 @@ public class CustomizeCubismScreen extends Screen {
 		return slider;
 	}
 
-	/** Whether two settings give the same map. The layers and the flat blocks change nothing in the biome map. */
+	/** Whether two settings give the same map. The layers and the blocks of a flat cube change nothing in the biome map. */
 	private static boolean sameMap(CubeSettings a, @Nullable CubeSettings b) {
-		return b != null && a.withLayerDepths(1, 2).withFlat(Optional.empty()).equals(b.withLayerDepths(1, 2).withFlat(Optional.empty()));
+		return b != null && mapKey(a).equals(mapKey(b));
+	}
+
+	/** The settings with what does not change the map made the same. A flat cube does change it, but not its blocks. */
+	private static CubeSettings mapKey(CubeSettings settings) {
+		return settings.withLayerDepths(1, 2).withFlat(settings.flat().map(flat -> FlatLayers.DEFAULT));
+	}
+
+	/** Whether Generate Structures is off in the world options. The structure list then has no effect. */
+	private boolean structuresOff() {
+		return !this.parent.getUiState().isGenerateStructures();
 	}
 
 	private void showFound() {
 		Found found = this.found;
+		if (this.structuresOff()) {
+			this.pinned = null;
+			this.pins = List.of();
+		}
 		// The picked structure and biome stay picked when the seed changes, and the cube shows their places on the new seed.
 		if (this.pinned != null && found != null && found != this.pinnedFound) {
 			this.loadPins();
@@ -814,7 +829,10 @@ public class CustomizeCubismScreen extends Screen {
 			: found == null
 			? Component.translatable("cubism.customize.biomes")
 			: Component.translatable("cubism.customize.biomes.count", this.biomeSource.possibleBiomes().stream().filter(found.biomes::contains).count(), biomes));
-		this.structureList.setTitle(found == null
+		this.structureList.setDisabled(this.structuresOff());
+		this.structureList.setTitle(this.structuresOff()
+			? Component.translatable("cubism.customize.structures.off")
+			: found == null
 			? Component.translatable("cubism.customize.structures")
 			: Component.translatable("cubism.customize.structures.count", found.structures.size() + 1, structures + 1));
 	}
@@ -832,6 +850,8 @@ public class CustomizeCubismScreen extends Screen {
 		this.temperatureSlider.visible = !layerView;
 		this.humiditySlider.visible = !layerView;
 		this.landSlider.visible = !layerView;
+		// A flat cube has no sea for the land setting to move.
+		this.landSlider.active = flat == null;
 		this.terrainButton.visible = layerView;
 		this.terrainButton.setMessage(Component.translatable(flat == null ? "cubism.customize.terrain.normal" : "cubism.customize.terrain.flat"));
 		for (int i = 0; i < this.bandButtons.length; i++) {
