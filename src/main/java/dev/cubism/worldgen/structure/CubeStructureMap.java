@@ -198,6 +198,8 @@ public final class CubeStructureMap {
 		// A jigsaw structure placed past the square moves onto it (see StructureMixin), so the scan reaches that far
 		// past the square when it covers the whole face.
 		int reach = r == layout.radius ? StructureMargins.MAX_INWARD * 16 : 0;
+		Set<Holder<StructureSet>> movers = new HashSet<>();
+		open.stream().filter(CubeStructureMap::movesOntoFace).forEach(movers::add);
 		int[] cube3 = new int[3];
 		for (int face = 0; face < SeamLayout.FACES.length && !remaining.isEmpty(); face++) {
 			int center = layout.offsetX(face);
@@ -212,7 +214,7 @@ public final class CubeStructureMap {
 					}
 					Holder<Biome> biome = null;
 					for (Holder<StructureSet> set : remaining.toArray(new Holder[0])) {
-						if (past && !movesOntoFace(set) || !set.value().placement().isStructureChunk(state, chunkX, chunkZ)) {
+						if (past && !movers.contains(set) || !set.value().placement().isStructureChunk(state, chunkX, chunkZ)) {
 							continue;
 						}
 						if (biome == null) {
