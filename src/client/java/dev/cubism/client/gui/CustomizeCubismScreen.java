@@ -9,7 +9,6 @@ import dev.cubism.cube.CubePlanetMath;
 import dev.cubism.cube.SeamLayout;
 import dev.cubism.worldgen.CubeBiomeMap;
 import dev.cubism.worldgen.CubeClimate;
-import dev.cubism.worldgen.CubePregen;
 import dev.cubism.worldgen.CubeSettings;
 import dev.cubism.worldgen.structure.CubeStructureMap;
 import dev.cubism.worldgen.structure.StructureVerifier;
@@ -781,15 +780,9 @@ public class CustomizeCubismScreen extends Screen {
 		return Component.translatable("cubism.customize.size.custom", diameter);
 	}
 
-	/**
-	 * A whole small cube generates in moments. On a larger cube, the spawn face alone shows the planet sooner. Past
-	 * {@link CubePregen#MAX_DIAMETER_CHUNKS}, the world loads like a vanilla world.
-	 */
+	/** A whole small cube generates in moments. A larger cube loads like a vanilla world unless the player picks pre-generation. */
 	private static CubeSettings.Pregen defaultPregen(int diameter) {
-		if (diameter > CubePregen.MAX_DIAMETER_CHUNKS) {
-			return CubeSettings.Pregen.OFF;
-		}
-		return diameter <= 32 ? CubeSettings.Pregen.WHOLE_CUBE : CubeSettings.Pregen.SPAWN_FACE;
+		return diameter <= 32 ? CubeSettings.Pregen.WHOLE_CUBE : CubeSettings.Pregen.OFF;
 	}
 
 	private AbstractSliderButton sizeSlider() {
