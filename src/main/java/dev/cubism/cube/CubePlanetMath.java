@@ -3,14 +3,14 @@ package dev.cubism.cube;
 public final class CubePlanetMath {
 	/** Pocket Edition: 112 blocks across, about the surface of an old Pocket Edition world of 256 by 256 blocks. */
 	public static final int MIN_DIAMETER_CHUNKS = 7;
-	/** Tiny, the smallest cube with the full vanilla crust under its surface (see {@link #CRUST_THICKNESS}). */
+	/** Tiny, the smallest cube with the full vanilla crust under its surface. */
 	public static final int TINY_DIAMETER_CHUNKS = 24;
 	/** About 1,000,000 blocks across. Storage of the six faces then reaches X 5.5M, inside the world limit and clear of {@code SeamLayout.SPACE_X}. */
 	public static final int MAX_DIAMETER_CHUNKS = 62500;
 	public static final int TOP_SURFACE_Y = 64;
-	/** The deepest crust that fits in the default storage column, from the surface at 64 to the bottom at -128. */
-	public static final int CRUST_THICKNESS = 191;
-	public static final int COLUMN_MIN_Y = -128;
+	/** The deepest crust that fits in the default storage column, from the surface at 64 to the bottom at -64, as in vanilla. */
+	public static final int CRUST_THICKNESS = 128;
+	public static final int COLUMN_MIN_Y = -64;
 	/**
 	 * A core deeper than {@link #CRUST_THICKNESS} lowers the bottom of the column in steps of this many blocks. Each
 	 * step has its own dimension type, see {@code CubismMod#cubeOverworldType}.
@@ -21,8 +21,11 @@ public final class CubePlanetMath {
 	/** The vanilla depths under sea level of the top of the deepslate and of the bedrock floor. */
 	public static final int DEFAULT_DEEPSLATE_DEPTH = 64;
 	public static final int DEFAULT_CORE_DEPTH = 128;
-	/** The storage Y above the top block of the cube dimension (min_y -128, height 384). Space starts above it. */
-	public static final int BUILD_TOP_Y = 256;
+	/**
+	 * The storage Y above the top block of the cube dimension (min_y -64, height 384). Space starts above it. It is 256
+	 * blocks over the surface, as in vanilla, so terrain has the room of vanilla mountains (#34).
+	 */
+	public static final int BUILD_TOP_Y = 320;
 
 	private CubePlanetMath() {}
 

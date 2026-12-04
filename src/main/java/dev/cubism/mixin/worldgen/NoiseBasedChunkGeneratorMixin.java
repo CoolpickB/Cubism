@@ -162,7 +162,7 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 	 * stops at the diagonal as a wall of water. In a seam world, the sea level of a column follows the rounded cube.
 	 * The settings and the layout are known only when the first chunk generates, so the choice is made then.
 	 * <p>
-	 * Vanilla floods everything under storage Y -54 with lava, but the cube has 191 blocks of crust over the bedrock, so
+	 * Vanilla floods everything under storage Y -54 with lava, but the cube has its whole crust over the bedrock, so
 	 * that would be the whole deep. In the overworld, lava lies only as a sea over the bedrock cube, away from its edges.
 	 * Elsewhere the deep has the water rule of the sea, like the caves above -54 in vanilla. The rule reads the cube
 	 * position, so a position that two faces can see gets the same answer from both.
