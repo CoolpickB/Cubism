@@ -73,6 +73,7 @@ public final class CubeFlight {
 	private static float freeWeightO;
 	private static int freeRegion = -1;
 	private static final Quaternionf lastView = new Quaternionf();
+	private static final double FREE_RETURN_GAP = 8.0;
 	/** The last ticks before a crossing and the ticks after it, for the load trace. */
 	private static final ArrayDeque<String> RECENT_TICKS = new ArrayDeque<>();
 	private static int traceTicksLeft;
@@ -590,7 +591,10 @@ public final class CubeFlight {
 		}
 		freeRegion = region;
 		freeWeightO = freeWeight;
-		if (held || hasSpaceFrame || region != SeamLayout.SPACE || player.isFallFlying() || player.isPassenger() || BarrelRoll.rolling(player)) {
+		// The pull fades out from the exosphere on. A gap on the way back keeps the frame from starting and ending each tick there.
+		boolean past = region == SeamLayout.SPACE && layout.cubeOffset(region, player.getX(), player.getY(), player.getZ()).length()
+			> layout.gravity.exosphereRadius() - (freeWeight >= 1.0F ? FREE_RETURN_GAP : 0.0);
+		if (held || !past || player.isFallFlying() || player.isPassenger() || BarrelRoll.rolling(player)) {
 			freeWeight = Math.max(0.0F, freeWeight - 1.0F / EASE_TICKS);
 			lastView.set(viewFrame(player, 1.0F));
 			return;
