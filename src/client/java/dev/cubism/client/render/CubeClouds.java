@@ -66,7 +66,6 @@ public final class CubeClouds {
 	/** The cloud cells of the unrolled belt: rows along X from {@link #firstRow}, columns along the loop. */
 	private static boolean @Nullable [][] pattern;
 	private static int firstRow;
-	private static float fadeEnd;
 
 	static {
 		Arrays.fill(TEXTURE_KEYS, Long.MIN_VALUE);
@@ -89,11 +88,12 @@ public final class CubeClouds {
 	}
 
 	/**
-	 * The distance where the clouds fade out. Vanilla fades them over the cloud distance option, which is wider than the
-	 * cube, so without this the clouds of the far faces stay half visible.
+	 * The fade distance of the cube layers. Every layer fades with the cloud distance option alone, so no layer pops in
+	 * or out at a crossing. On a large cube the far layers lie past that distance, so they never show through ground
+	 * that is not loaded.
 	 */
 	public static float fadeEnd() {
-		return fadeEnd;
+		return NO_FADE;
 	}
 
 	/** In the OIT passes, only the first layer copies the main depth. */
@@ -126,9 +126,6 @@ public final class CubeClouds {
 			Arrays.fill(TEXTURE_KEYS, Long.MIN_VALUE);
 		}
 		int cameraFace = layout.regionOfX(Mth.floor(cameraPos.x));
-		// Every layer draws and fades with the cloud distance option alone. On a large cube the far layers lie past that
-		// distance, so they never show through ground that is not loaded.
-		fadeEnd = NO_FADE;
 		long loopTicks = Math.round(8.0 * height / SPEED);
 		double drift = (Math.floorMod(gameTime, loopTicks) + partialTicks) * SPEED;
 		float layerY = (float) (layout.centerY + CENTER + height);

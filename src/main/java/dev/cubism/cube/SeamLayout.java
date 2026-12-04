@@ -707,6 +707,15 @@ public final class SeamLayout {
 		return (straddlesX || straddlesZ) && tall;
 	}
 
+	/**
+	 * True where storage holds a real block to draw: in the wedge of a face, or in space, whose chunks hold only blocks
+	 * that no face has room for. Unlike {@link #insideWedge}, it is true in space, where readers of a face block must
+	 * not look.
+	 */
+	public boolean drawsBlock(int sx, int sy, int sz) {
+		return this.insideWedge(sx, sy, sz) || this.inSpace(sx, sz);
+	}
+
 	/** True when the storage position is part of the wedge of the face whose region contains it. */
 	public boolean insideWedge(int sx, int sy, int sz) {
 		if (!this.inRegion(sx, sz)) {

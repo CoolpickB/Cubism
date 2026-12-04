@@ -27,7 +27,7 @@ public abstract class SectionCompilerMixin {
 	)
 	private BlockState cubism$skipOutsideWedge(RenderSectionRegion region, BlockPos pos, Operation<BlockState> original) {
 		SeamLayout layout = SeamClient.layout;
-		if (layout != null && !layout.insideWedge(pos.getX(), pos.getY(), pos.getZ()) && !layout.inSpace(pos.getX(), pos.getZ())) {
+		if (layout != null && !layout.drawsBlock(pos.getX(), pos.getY(), pos.getZ())) {
 			return Blocks.AIR.defaultBlockState();
 		}
 		return original.call(region, pos);

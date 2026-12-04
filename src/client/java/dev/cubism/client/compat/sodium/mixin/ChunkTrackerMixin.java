@@ -23,7 +23,7 @@ public abstract class ChunkTrackerMixin {
 		if (layout != null) {
 			int x = ChunkPos.getX(pos) * 16 + 8;
 			int z = ChunkPos.getZ(pos) * 16 + 8;
-			if (!layout.inRegion(x, z) && !layout.inSpace(x, z)) {
+			if (layout.regionAt(x, z) < 0) {
 				return 3;
 			}
 		}

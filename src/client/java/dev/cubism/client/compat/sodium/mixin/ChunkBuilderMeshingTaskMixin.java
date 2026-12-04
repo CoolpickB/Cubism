@@ -30,8 +30,7 @@ public abstract class ChunkBuilderMeshingTaskMixin {
 		if (layout == null) {
 			return original.call(slice, x, y, z);
 		}
-		// Space chunks hold only blocks that no face has room for, as a fill command puts there. They exist and collide.
-		if (!layout.insideWedge(x, y, z) && !layout.inSpace(x, z)) {
+		if (!layout.drawsBlock(x, y, z)) {
 			return Blocks.AIR.defaultBlockState();
 		}
 		((ShadeSlice) (Object) slice).cubism$setShadePos(x, y, z);

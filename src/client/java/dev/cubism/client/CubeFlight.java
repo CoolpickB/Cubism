@@ -66,11 +66,11 @@ public final class CubeFlight {
 	/**
 	 * The view frame of flight in the space region and of space past the exosphere. It does not follow the pull:
 	 * the look turns about its up, as on the ground, and a look past straight up or down turns the frame over with it,
-	 * so the view can loop with no roll. The weight is 1 while it holds.
+	 * so the view can loop with no roll.
 	 */
 	private static final Quaternionf freeFrame = new Quaternionf();
-	private static float freeWeight;
-	private static float freeWeightO;
+	/** Whether {@link #freeFrame} holds. It starts and ends at once: the camera eases the end (see {@link #freeEnded}). */
+	private static boolean free;
 	private static int freeRegion = -1;
 	private static final Quaternionf lastView = new Quaternionf();
 	private static final double FREE_RETURN_GAP = 8.0;
@@ -147,7 +147,9 @@ public final class CubeFlight {
 		lockWeightO = lockWeight;
 		SeamLayout tickLayout = SeamLayout.of(player.level());
 		boolean wide = tickLayout != null && player.getAbilities().flying && !player.isFallFlying() && !player.isPassenger();
-		wideWeight = Mth.clamp(wideWeight + (wide ? 1.0F : -1.0F) / EASE_TICKS, 0.0F, 1.0F);
+		// The free frame hides the flight radius, so behind it the weight goes to its target at once. Eased after the
+		// free frame ended, it tilted the view for some ticks, and the look turned with that tilt.
+		wideWeight = free ? (wide ? 1.0F : 0.0F) : Mth.clamp(wideWeight + (wide ? 1.0F : -1.0F) / EASE_TICKS, 0.0F, 1.0F);
 		boolean held = tickLayout != null && GravityLock.locked(player);
 		lockWeight = Mth.clamp(lockWeight + (held ? 1.0F : -1.0F) / EASE_TICKS, 0.0F, 1.0F);
 		if (held) {
@@ -246,7 +248,7 @@ public final class CubeFlight {
 		screenUpO.set(screenUp);
 		// The free frame turns only with the look. When it ends, the screen turns upright in the frame of the pull and
 		// the look stays: carried, a look at the planet would swing to the horizon.
-		if (freeWeight > 0.0F || freeEnded) {
+		if (free || freeEnded) {
 			upright(screenUp, syncedLook, view);
 			// At the end the camera eases from the last view, so the screen up does not also move over the tick.
 			screenUpO.set(screenUp);
@@ -500,7 +502,7 @@ public final class CubeFlight {
 			return new Quaternionf();
 		}
 		Vec3 center = entity.getPosition(partialTicks).add(0.0, entity.getBbHeight() / 2.0, 0.0);
-		return withLock(layout, entity, partialTicks, () -> frameAt(layout, center, t, radiusAt(layout, center, layout.gravity.turnRadius(), partialTicks), true, freeAt(partialTicks)));
+		return withLock(layout, entity, partialTicks, () -> frameAt(layout, center, t, radiusAt(layout, center, layout.gravity.turnRadius(), partialTicks), true, free));
 	}
 
 	/**
@@ -537,7 +539,7 @@ public final class CubeFlight {
 	}
 
 	/** The air frame at a body center for a radius of the turn over an edge, eased in by a weight. */
-	private static Quaternionf frameAt(SeamLayout layout, Vec3 center, float t, double radius, boolean local, float free) {
+	private static Quaternionf frameAt(SeamLayout layout, Vec3 center, float t, double radius, boolean local, boolean useFree) {
 		if (t <= 0.0F) {
 			return new Quaternionf();
 		}
@@ -549,8 +551,8 @@ public final class CubeFlight {
 				? new Quaternionf().rotationTo(spaceFrame.transform(new Vector3f(0.0F, 1.0F, 0.0F)), up).mul(spaceFrame)
 				: new Quaternionf().rotationTo(new Vector3f(0.0F, 1.0F, 0.0F), up);
 		}
-		if (free > 0.0F) {
-			full.slerp(freeFrame, free);
+		if (useFree) {
+			full.set(freeFrame);
 		}
 		return new Quaternionf().slerp(full, t * t * (3.0F - 2.0F * t));
 	}
@@ -594,33 +596,26 @@ public final class CubeFlight {
 			lastView.premul(motion);
 		}
 		freeRegion = region;
-		freeWeightO = freeWeight;
-		boolean free = false;
+		boolean holds = false;
 		if (region >= 0 && !held && !player.isFallFlying() && !player.isPassenger() && !BarrelRoll.rolling(player)) {
 			Vec3 p = layout.cubeOffset(region, player.getX(), player.getY(), player.getZ());
 			// A gap on the way back keeps the frame from starting and ending each tick at the exosphere. The space
 			// region has its own gap between the limits to leave and to come back.
-			double gap = freeWeight >= 1.0F ? FREE_RETURN_GAP : 0.0;
-			free = region == SeamLayout.SPACE && (flying || p.length() > layout.gravity.exosphereRadius() - gap);
+			double gap = free ? FREE_RETURN_GAP : 0.0;
+			holds = region == SeamLayout.SPACE && (flying || p.length() > layout.gravity.exosphereRadius() - gap);
 		}
-		if (!free) {
-			if (freeWeight > 0.0F) {
-				freeWeight = 0.0F;
-				freeWeightO = 0.0F;
+		if (!holds) {
+			if (free) {
+				free = false;
 				freeEnded = true;
-				// The free frame hid the flight radius easing out. Eased after the end, it tilted the view for some ticks,
-				// and the look turned with that tilt, so the camera came to rest turned from the view before.
-				wideWeight = flying ? 1.0F : 0.0F;
-				wideWeightO = wideWeight;
 			}
 			lastView.set(viewFrame(player, 1.0F));
 			return;
 		}
-		if (freeWeight <= 0.0F) {
+		if (!free) {
 			freeFrame.set(lastView);
+			free = true;
 		}
-		freeWeight = 1.0F;
-		freeWeightO = 1.0F;
 	}
 
 	/** True once after the free frame ended, for the camera to ease from the view it showed. */
@@ -628,11 +623,6 @@ public final class CubeFlight {
 		boolean ended = freeEnded;
 		freeEnded = false;
 		return ended;
-	}
-
-	private static float freeAt(float partialTicks) {
-		float t = Mth.lerp(partialTicks, freeWeightO, freeWeight);
-		return t * t * (3.0F - 2.0F * t);
 	}
 
 	private static boolean isIdentity(Quaternionf q) {
@@ -680,12 +670,12 @@ public final class CubeFlight {
 		Vec3 center = entity.getPosition(partialTicks).add(0.0, entity.getBbHeight() / 2.0, 0.0);
 		double base = layout.gravity.turnRadius();
 		if (!(entity instanceof LocalPlayer)) {
-			return frameAt(layout, center, 1.0F, base, false, 0.0F);
+			return frameAt(layout, center, 1.0F, base, false, false);
 		}
 		// With the tilt off the view on the ground turns only over the last blocks before the diagonal, so it does not
 		// snap at the crossing.
 		boolean tilt = ClientConfig.edgeCameraTilt();
-		Quaternionf ground = frameAt(layout, center.add(viewOffsetO.lerp(viewOffset, partialTicks)), 1.0F, tilt ? base : TILT_OFF_RADIUS, true, freeAt(partialTicks));
+		Quaternionf ground = frameAt(layout, center.add(viewOffsetO.lerp(viewOffset, partialTicks)), 1.0F, tilt ? base : TILT_OFF_RADIUS, true, free);
 		float wide = Mth.lerp(partialTicks, wideWeightO, wideWeight);
 		float blend = tilt ? wide : flightWeight(partialTicks);
 		if (blend <= 0.0F) {
@@ -693,7 +683,7 @@ public final class CubeFlight {
 		}
 		// The frames blend, not the radius and the point: those two moved the tilt at different rates, and a take-off
 		// whose tilt began and ended the same still swung between.
-		Quaternionf air = frameAt(layout, center, 1.0F, wide > 0.0F ? flightRadiusAt(layout, center, base) : base, true, freeAt(partialTicks));
+		Quaternionf air = frameAt(layout, center, 1.0F, wide > 0.0F ? flightRadiusAt(layout, center, base) : base, true, free);
 		return ground.slerp(air, blend * blend * (3.0F - 2.0F * blend));
 	}
 
@@ -723,7 +713,7 @@ public final class CubeFlight {
 	public static boolean turn(LocalPlayer player, double xo, double yo) {
 		Quaternionf frame = viewFrame(player, 1.0F);
 		// Past the exosphere the frame can be the storage frame, where vanilla would clamp the pitch.
-		if (isIdentity(frame) && freeWeight < 1.0F) {
+		if (isIdentity(frame) && !free) {
 			return false;
 		}
 		// The mouse handler turns the player every frame, also by nothing. The look through the frame and back changes
@@ -740,7 +730,7 @@ public final class CubeFlight {
 		float pitch = (float) Math.toDegrees(Math.atan2(-look.dot(up), screenUp.dot(up)));
 		float change = Mth.clamp(pitch + pitchChange, -MAX_PITCH, MAX_PITCH) - pitch;
 		// Past the exosphere the pitch past the limit turns the frame over with the look, about the screen right.
-		float over = freeWeight >= 1.0F ? pitch + pitchChange - Mth.clamp(pitch + pitchChange, -MAX_PITCH, MAX_PITCH) : 0.0F;
+		float over = free ? pitch + pitchChange - Mth.clamp(pitch + pitchChange, -MAX_PITCH, MAX_PITCH) : 0.0F;
 		change += over;
 		// Down about the right of the screen, then right about the up of the frame. Both keep the screen upright. The
 		// last look turns the same way, as vanilla adds the change to both.
