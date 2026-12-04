@@ -119,20 +119,17 @@ public final class CubeClouds {
 			firstRow = -rows / 2;
 			Arrays.fill(TEXTURE_KEYS, Long.MIN_VALUE);
 		}
-		fadeEnd = (float) (2.0 * height);
+		int cameraFace = layout.regionOfX(Mth.floor(cameraPos.x));
+		// Every layer draws and fades with the cloud distance option alone. On a large cube the far layers lie past that
+		// distance, so they never show through ground that is not loaded.
+		fadeEnd = Float.MAX_VALUE;
 		long loopTicks = Math.round(8.0 * height / SPEED);
 		double drift = (Math.floorMod(gameTime, loopTicks) + partialTicks) * SPEED;
 		float layerY = (float) (layout.centerY + CENTER + height);
 
-		int cameraFace = layout.regionOfX(Mth.floor(cameraPos.x));
 		for (int face = 0; face < LAYERS.length; face++) {
 			int[] toCamera = layout.motion(face, cameraFace);
 			PLACEMENTS[face] = null;
-			// The opposite face is under the camera face, out of sight. In space the camera frame is the one of UP, and
-			// DOWN is then in view on the far side of the cube.
-			if (toCamera[4] == -1 && cameraFace != SeamLayout.SPACE) {
-				continue;
-			}
 			CloudRenderer layer = LAYERS[face];
 			if (layer == null) {
 				layer = new CloudRenderer();

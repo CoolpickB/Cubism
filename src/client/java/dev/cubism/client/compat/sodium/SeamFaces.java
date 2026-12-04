@@ -307,7 +307,7 @@ public final class SeamFaces {
 		@Nullable OitStage stage, FogParameters fog, boolean sorting) {
 		// The shadow pass needs them too: the pack lays the water caustics out on the world x and z of each shadow vertex.
 		boolean faceUniforms = SeamClient.IRIS;
-		for (int f = 0; f < FACES; f++) {
+		for (int f : group == ChunkSectionLayerGroup.TRANSLUCENT ? farthestFirst() : ALL_FACES) {
 			if (!drawn[f]) {
 				continue;
 			}
@@ -334,6 +334,25 @@ public final class SeamFaces {
 		if (group == ChunkSectionLayerGroup.OPAQUE && afterOpaque != null) {
 			afterOpaque.run();
 		}
+	}
+
+	private static final int[] ALL_FACES = java.util.stream.IntStream.range(0, FACES).toArray();
+
+	/**
+	 * The drawn faces, the face farthest from the camera first. Water writes depth, so water drawn first hides the water
+	 * of a farther face behind it.
+	 */
+	private static int[] farthestFirst() {
+		SeamLayout layout = SeamClient.layout;
+		double[] distance = new double[FACES];
+		for (int f = 0; f < FACES; f++) {
+			if (drawn[f] && layout != null && f != SeamLayout.SPACE) {
+				Vector3d p = position[f];
+				distance[f] = new Vector3d(p.x - layout.offsetX(f), p.y - layout.centerY - layout.radius, p.z).length();
+			}
+		}
+		return java.util.stream.IntStream.range(0, FACES).boxed()
+			.sorted((a, b) -> Double.compare(distance[b], distance[a])).mapToInt(Integer::intValue).toArray();
 	}
 
 	private static void drawPass(RenderSectionManager manager, UniformBufferManager ubm, ChunkRenderMatrices matrices, TerrainRenderPass pass,

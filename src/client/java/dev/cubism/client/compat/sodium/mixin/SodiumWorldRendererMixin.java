@@ -125,10 +125,19 @@ public abstract class SodiumWorldRendererMixin {
 		}
 	}
 
+	/** The other faces draw their water before the camera face, which is nearest, so that its water does not hide theirs. */
+	@Inject(method = "drawChunkLayer", at = @At("HEAD"))
+	private void cubism$drawFacesWater(RenderPass pass, ChunkSectionLayerGroup group, ChunkRenderMatrices matrices, double x, double y, double z,
+		GpuSampler sampler, @Nullable OitStage stage, CallbackInfo ci) {
+		if (SeamFaces.active() && group == ChunkSectionLayerGroup.TRANSLUCENT) {
+			SeamFaces.draw(pass, group, matrices, sampler, stage, this.lastFogParameters, this.useTranslucencySorting);
+		}
+	}
+
 	@Inject(method = "drawChunkLayer", at = @At("TAIL"))
 	private void cubism$drawFaces(RenderPass pass, ChunkSectionLayerGroup group, ChunkRenderMatrices matrices, double x, double y, double z,
 		GpuSampler sampler, @Nullable OitStage stage, CallbackInfo ci) {
-		if (SeamFaces.active()) {
+		if (SeamFaces.active() && group != ChunkSectionLayerGroup.TRANSLUCENT) {
 			SeamFaces.draw(pass, group, matrices, sampler, stage, this.lastFogParameters, this.useTranslucencySorting);
 		}
 	}
