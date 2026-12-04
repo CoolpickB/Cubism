@@ -1,6 +1,7 @@
 package dev.cubism.client;
 
 import dev.cubism.cube.SeamLayout;
+import dev.cubism.cube.CubeSurface;
 import dev.cubism.seam.SeamCrossing;
 import dev.cubism.seam.SeamInteraction;
 import java.util.Map;
@@ -106,7 +107,7 @@ public final class CrossingCarts {
 		double halfHeight = cart.getBbHeight() / 2.0;
 		Vec3 middle = (behavior.cartHasPosRotLerp() ? behavior.getCartLerpPosition(partialTicks) : cart.getPosition(partialTicks)).add(0.0, halfHeight, 0.0);
 		int region = SeamInteraction.regionFace(layout, middle.x, middle.z);
-		Vec3 gravity = region < 0 || region == SeamLayout.SPACE ? null : layout.gravity.airGravity(middle.x, middle.y, middle.z, layout.edgeRounding());
+		Vec3 gravity = region < 0 || region == SeamLayout.SPACE ? null : CubeSurface.down(layout, middle.x, middle.y, middle.z, layout.edgeRounding());
 		if (gravity == null || gravity.lengthSqr() < 1.0E-12) {
 			return null;
 		}
@@ -256,7 +257,7 @@ public final class CrossingCarts {
 		SeamLayout layout = SeamLayout.of(cart.level());
 		Vec3 middle = cart.getBoundingBox().getCenter();
 		int region = layout == null ? -1 : SeamInteraction.regionFace(layout, middle.x, middle.z);
-		Vec3 gravity = region < 0 || region == SeamLayout.SPACE ? null : layout.gravity.airGravity(middle.x, middle.y, middle.z, layout.edgeRounding());
+		Vec3 gravity = region < 0 || region == SeamLayout.SPACE ? null : CubeSurface.down(layout, middle.x, middle.y, middle.z, layout.edgeRounding());
 		Vec3 along = gravity == null ? Vec3.ZERO : gravity.cross(new Vec3(0.0, 1.0, 0.0));
 		if (along.lengthSqr() < 1.0E-4) {
 			return way;

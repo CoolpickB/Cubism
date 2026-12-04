@@ -28,6 +28,20 @@ loom {
 	}
 }
 
+fabricApi {
+	configureTests {
+		createSourceSet = true
+		modId = 'cubism-test'
+		enableGameTests = false
+		enableClientGameTests = true
+	}
+}
+
+sourceSets.gametest.compileClasspath += sourceSets.client.output
+sourceSets.gametest.runtimeClasspath += sourceSets.client.output
+sourceSets.test.compileClasspath += sourceSets.client.output
+sourceSets.test.runtimeClasspath += sourceSets.client.output
+
 dependencies {
 	minecraft "com.mojang:minecraft:${project.minecraft_version}"
 	implementation "net.fabricmc:fabric-loader:${project.loader_version}"
@@ -39,6 +53,24 @@ dependencies {
 	compileOnly "maven.modrinth:voxy-worldgen:${project.voxygen_version}"
 	clientCompileOnly "maven.modrinth:entityculling:${project.entityculling_version}"
 	clientCompileOnly "maven.modrinth:xaeros-minimap:${project.xaerominimap_version}"
+	testImplementation platform('org.junit:junit-bom:5.12.2')
+	testImplementation 'org.junit.jupiter:junit-jupiter'
+	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+	// Exercise the same camera with alternate terrain renderers: -Pcubism.testRenderer=sodium|iris|voxy.
+	def testRenderer = providers.gradleProperty('cubism.testRenderer').getOrElse('vanilla')
+	if (testRenderer in ['sodium', 'iris', 'voxy']) {
+		gametestRuntimeOnly "maven.modrinth:sodium:${project.sodium_version}"
+	}
+	if (testRenderer == 'iris') {
+		gametestRuntimeOnly "maven.modrinth:iris:${project.iris_version}"
+	}
+	if (testRenderer == 'voxy') {
+		gametestRuntimeOnly "maven.modrinth:voxy:${project.voxy_version}"
+	}
+}
+
+tasks.withType(Test).configureEach {
+	useJUnitPlatform()
 }
 
 processResources {

@@ -2,6 +2,9 @@ package dev.cubism.client.mixin.player;
 
 import dev.cubism.client.compat.BarrelRoll;
 import dev.cubism.client.CubeFlight;
+import dev.cubism.client.CameraEye;
+import dev.cubism.client.ClientConfig;
+import dev.cubism.gravity.GravityLock;
 import dev.cubism.client.render.SeamRenderer;
 import dev.cubism.seam.SeamCrossing;
 import dev.cubism.debug.LoadTrace;
@@ -15,6 +18,8 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.SectionPos;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.vehicle.minecart.Minecart;
+import net.minecraft.world.entity.vehicle.minecart.NewMinecartBehavior;
 import net.minecraft.world.phys.Vec3;
 import org.joml.AxisAngle4f;
 import org.joml.Quaternionf;
@@ -33,18 +38,14 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * An entity that crosses a seam moves to another face region and its view turns with the face motion. The camera
- * then starts from the old view, carried over by the motion, and turns to the new view over {@link #SMOOTH_TICKS}
- * ticks, about the center of the entity.
+ * The camera follows the stabilized gaze reference of {@link CubeFlight}. A seam changes storage
+ * coordinates, carrying look and interpolation history with it, without adding a second visual turn.
  *
- * <p>In flight the camera stands upright in the air frame of {@link CubeFlight}, which tilts over the edges. The
- * frame turns with the face motion at a crossing, so the seam turn is then near zero.
- *
- * <p>On the ground near an edge the camera also stands upright in the air frame, so the rounded edge looks level, up
- * to 45 degrees on a seam. The turn is a roll about the look, and the eye stands along the up of the air frame.
+ * <p>The gaze reference also stabilizes accessibility and Steadfast transitions. Other camera providers retain
+ * their residual seam correction. Eye placement follows the physical body frame.
  */
 @Mixin(Camera.class)
-public abstract class CameraMixin {
+public abstract class CameraMixin implements CameraEye {
 	@Unique private static final float SMOOTH_TICKS = 8.0F;
 	/** A crossing while the Do a Barrel Roll mod rolls the player leaves a larger turn of the screen, which eases slower so the bank does not snap back. */
 	@Unique private static final float ROLL_SMOOTH_TICKS = 20.0F;
@@ -90,16 +91,10 @@ public abstract class CameraMixin {
 	@Unique private final Quaternionf cubism$correction = new Quaternionf();
 	@Unique private float cubism$flipTime;
 	@Unique private final Quaternionf cubism$frameRotation = new Quaternionf();
-	/** The frame rotation without the turn into the air frame or the lean, which roll the view but not the eye. */
-	@Unique private final Quaternionf cubism$eyeFrame = new Quaternionf();
-	/** Turns the eye about the center of the entity during a seam turn. It eases to identity with the correction. */
-	@Unique private final Quaternionf cubism$eyeCorrection = new Quaternionf();
 	@Unique private int cubism$lastFace = -1;
 	@Unique private Vec3 cubism$lastPosition = Vec3.ZERO;
-	/** The frame of the view of {@link CubeFlight#viewFrame} in this frame and the last one. The eye stands along it. */
+	/** The screen orientation reference from {@link CubeFlight#viewFrame}. */
 	@Unique private Quaternionf cubism$view = new Quaternionf();
-	@Unique private Quaternionf cubism$lastView = new Quaternionf();
-	@Unique private Quaternionf cubism$viewBefore = new Quaternionf();
 	/** The camera rotation of the frame before the last one, and the times of the two frames, for the turn rate of the camera. */
 	@Unique private final Quaternionf cubism$rotationBefore = new Quaternionf();
 	@Unique private float cubism$timeBefore;
@@ -114,28 +109,23 @@ public abstract class CameraMixin {
 	/** Whether the last eye stood where the frame wants it, not held back by a wall or by the ease. */
 	@Unique private boolean cubism$eyeFull = true;
 	@Unique private static final double EYE_EASE_OUT = 0.15;
+	@Unique private Entity cubism$eyeEntity;
 
 	@Inject(method = "alignWithEntity", at = @At("HEAD"))
 	private void cubism$updateFrameRotation(float partialTicks, CallbackInfo ci) {
 		float now = this.entity.tickCount + partialTicks;
-		this.cubism$viewBefore = this.cubism$lastView;
-		this.cubism$lastView = this.cubism$view;
 		this.cubism$view = CubeFlight.viewFrame(this.entity, partialTicks);
 		Quaternionf airTurn = this.cubism$airTurn(partialTicks);
 		if (this.entity != this.cubism$lastEntity) {
 			this.cubism$lastEntity = this.entity;
 			this.cubism$correction.identity();
-			this.cubism$eyeCorrection.identity();
 			this.cubism$lastFace = -1;
-			this.cubism$lastView = this.cubism$view;
-			this.cubism$viewBefore = this.cubism$view;
 		}
 		this.cubism$turnAcrossSeam(partialTicks, now, airTurn);
 		this.cubism$rotationBefore.set(this.rotation);
 		this.cubism$timeBefore = this.cubism$lastTime;
 		this.cubism$lastTime = now;
 		this.cubism$frameRotation.set(this.cubism$smoothedCorrection(now).mul(airTurn));
-		this.cubism$eyeFrame.set(this.cubism$smoothedCorrection(now));
 		SeamClient.lightFrame.set(this.cubism$smoothedCorrection(now).mul(this.cubism$view).mul(cubism$lightTwist(this.entity, this.cubism$view, partialTicks)));
 	}
 
@@ -159,7 +149,8 @@ public abstract class CameraMixin {
 		float yRot = this.entity.getViewYRot(partialTicks);
 		float xRot = this.entity.getViewXRot(partialTicks);
 		if (Math.abs(air.x) < 1.0E-6F && Math.abs(air.y) < 1.0E-6F && Math.abs(air.z) < 1.0E-6F
-			&& Math.abs(now.x) < 1.0E-6F && Math.abs(now.y) < 1.0E-6F && Math.abs(now.z) < 1.0E-6F) {
+			&& Math.abs(now.x) < 1.0E-6F && Math.abs(now.y) < 1.0E-6F && Math.abs(now.z) < 1.0E-6F
+			&& !CubeFlight.stabilizedView(this.entity)) {
 			return new Quaternionf().rotationAxis(glideRoll, CubeFlight.look(yRot, xRot));
 		}
 		if (this.entity instanceof LocalPlayer player) {
@@ -167,11 +158,15 @@ public abstract class CameraMixin {
 			// turns fast and passes near straight up or down, where the yaw swings, and the blended look left the straight
 			// turn within each tick: a wobble that grew with the speed. The look is blended in the view frame instead and
 			// turned with the frame at this moment. The turn from the look of vanilla to it goes before the roll.
-			Vector3f vanillaLook = CubeFlight.look(yRot, xRot);
-			Vector3f look = this.cubism$lookInFrame(player, partialTicks);
+			// Correct the actual vanilla quaternion, whose float half-angle trig loses precision near a half turn.
+			// Using an ideal look here left that error in the rendered camera, even though targeting was precise.
+			Quaternionf vanilla = cubism$view(yRot, xRot);
+			Vector3f vanillaLook = vanilla.transform(new Vector3f(FORWARDS));
+			Vec3 direction = CubeFlight.viewLook(player, partialTicks, player.getViewVector(partialTicks));
+			Vector3f look = new Vector3f((float) direction.x, (float) direction.y, (float) direction.z);
 			Quaternionf toLook = new Quaternionf().rotationTo(vanillaLook, look);
 			// The roll that turns the up of vanilla to the kept up of the screen, about the look.
-			Vector3f shown = toLook.transform(CubeFlight.vanillaScreenUp(yRot, xRot));
+			Vector3f shown = toLook.transform(vanilla.transform(new Vector3f(UP)));
 			Vector3f wanted = CubeFlight.screenUp(player, partialTicks);
 			wanted.fma(-wanted.dot(look), look);
 			if (wanted.lengthSquared() < 1.0E-8F) {
@@ -182,15 +177,6 @@ public abstract class CameraMixin {
 		}
 		float[] angles = CubeFlight.anglesIn(air, yRot, xRot);
 		return new Quaternionf(air).mul(cubism$view(angles[0], angles[1])).mul(cubism$view(yRot, xRot).conjugate());
-	}
-
-	/** The look of the last two ticks, each in the view frame of its tick, blended, and turned by the view frame now. */
-	@Unique
-	private Vector3f cubism$lookInFrame(LocalPlayer player, float partialTicks) {
-		Vector3f before = CubeFlight.viewFrame(player, 0.0F).conjugate().transform(CubeFlight.look(player.yRotO, player.xRotO));
-		Vector3f after = CubeFlight.viewFrame(player, 1.0F).conjugate().transform(CubeFlight.look(player.getYRot(), player.getXRot()));
-		Quaternionf turn = new Quaternionf().slerp(new Quaternionf().rotationTo(before, after), partialTicks);
-		return this.cubism$view.transform(turn.transform(before)).normalize();
 	}
 
 	/**
@@ -228,6 +214,16 @@ public abstract class CameraMixin {
 				m[6] * last.x + m[7] * last.y + m[8] * last.z + m[11]
 			);
 			if (carried.distanceToSqr(position) < SEAM_TURN_MAX_JUMP * SEAM_TURN_MAX_JUMP) {
+				if (CubeFlight.stabilizedView(this.entity)
+					|| ClientConfig.edgeCameraTilt() && !GravityLock.locked(this.entity) && !BarrelRoll.rolling(this.entity)) {
+					// The retained gaze and carried look already describe the same camera in the new storage
+					// frame. Easing a second face turn here would rotate an otherwise stationary world.
+					this.cubism$correction.identity();
+					this.cubism$flipTime = now;
+					this.cubism$lastFace = face;
+					this.cubism$lastPosition = position;
+					return;
+				}
 				Quaternionf motion = SeamRenderer.motionRotation(m);
 				// The camera rotation still holds the last frame, with any turn in progress. The correction starts from
 				// where the camera turned on to by now at its last rate. From the last frame itself, the view stood still
@@ -242,14 +238,6 @@ public abstract class CameraMixin {
 				Quaternionf view = new Quaternionf(airTurn).mul(mirrored ? CubeFlight.rolledView(yRot + 180.0F, -xRot, roll) : CubeFlight.rolledView(yRot, xRot, roll));
 				this.cubism$correction.set(shown.mul(view.conjugate()));
 				CubeFlight.traceLine(String.format(java.util.Locale.ROOT, "  seam correction=%.2f deg", Math.toDegrees(this.cubism$correction.angle())));
-				// The eye stands along the air frame. The correction keeps it where the motion carries the last eye. It is
-				// the shortest turn between the two ups: the two frames come from other storage axes and also differ by a
-				// twist about the up, which moves no eye at the crossing, but half eased it swung the eye 15 degrees aside.
-				// The last up also turns on at its last rate, as the camera rotation does, or the eye stood still for a frame.
-				Quaternionf lastView = this.cubism$continued(this.cubism$lastView, this.cubism$viewBefore, now);
-				Vector3f lastUp = motion.mul(this.cubism$smoothed(this.cubism$eyeCorrection, now)).mul(lastView).transform(new Vector3f(UP));
-				Vector3f nowUp = this.cubism$view.transform(new Vector3f(UP));
-				this.cubism$eyeCorrection.rotationTo(nowUp, lastUp);
 				this.cubism$flipTime = now;
 				this.cubism$smoothTicks = roll != 0.0F ? ROLL_SMOOTH_TICKS : SMOOTH_TICKS;
 			}
@@ -299,7 +287,7 @@ public abstract class CameraMixin {
 	@Inject(method = "setRotation", at = @At("TAIL"))
 	private void cubism$applyFrameRotation(float yRot, float xRot, CallbackInfo ci) {
 		if (this.cubism$isTurned()) {
-			this.rotation.premul(this.cubism$frameRotation);
+			this.rotation.premul(this.cubism$frameRotation).normalize();
 			FORWARDS.rotate(this.rotation, this.forwards);
 			UP.rotate(this.rotation, this.up);
 			LEFT.rotate(this.rotation, this.left);
@@ -309,7 +297,8 @@ public abstract class CameraMixin {
 
 	@Inject(method = "alignWithEntity", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Camera;setPosition(DDD)V", shift = At.Shift.AFTER))
 	private void cubism$placeEyeInFrame(float partialTicks, CallbackInfo ci) {
-		this.cubism$placeEye(partialTicks, this.entity.getPosition(partialTicks));
+		Vec3 eye = this.cubism$clearEye(partialTicks, this.entity.getPosition(partialTicks));
+		this.setPosition(eye.x, eye.y, eye.z);
 	}
 
 	/**
@@ -320,21 +309,39 @@ public abstract class CameraMixin {
 	@WrapOperation(method = "alignWithEntity", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Camera;setPosition(Lnet/minecraft/world/phys/Vec3;)V"))
 	private void cubism$placeCartEyeInFrame(Camera camera, Vec3 position, Operation<Void> original, float partialTicks) {
 		original.call(camera, position);
-		this.cubism$placeEye(partialTicks, position.subtract(0.0, Mth.lerp(partialTicks, this.eyeHeightOld, this.eyeHeight), 0.0));
+		Vec3 eye = this.cubism$clearEye(partialTicks, position.subtract(0.0, Mth.lerp(partialTicks, this.eyeHeightOld, this.eyeHeight), 0.0));
+		this.setPosition(eye.x, eye.y, eye.z);
 	}
 
-	/** Places the eye of an entity with its feet at {@code feet} along the up of its frame. */
+	@Override
+	public Vec3 cubism$eyePosition(float partialTicks) {
+		Vec3 feet = this.entity.getPosition(partialTicks);
+		if (this.entity.getVehicle() instanceof Minecart cart && cart.getBehavior() instanceof NewMinecartBehavior behavior
+			&& behavior.cartHasPosRotLerp()) {
+			feet = behavior.getCartLerpPosition(partialTicks).add(cart.getPassengerRidingPosition(this.entity)
+				.subtract(cart.position()).subtract(this.entity.getVehicleAttachmentPoint(cart)));
+		}
+		return this.cubism$clearEye(partialTicks, feet);
+	}
+
+	/** Shared placement also serves picks made during a tick, before the next rendered frame. */
 	@Unique
-	private void cubism$placeEye(float partialTicks, Vec3 feet) {
-		Quaternionf eyeTurn = this.cubism$smoothed(this.cubism$eyeCorrection, this.entity.tickCount + partialTicks).mul(this.cubism$view);
+	private Vec3 cubism$clearEye(float partialTicks, Vec3 feet) {
+		float eyeHeight = Mth.lerp(partialTicks, this.eyeHeightOld, this.eyeHeight);
+		Vec3 vanillaEye = feet.add(0.0, eyeHeight, 0.0);
+		Quaternionf eyeTurn = CubeFlight.bodyFrame(this.entity, partialTicks);
 		if (Math.abs(eyeTurn.x) > 1.0E-6F || Math.abs(eyeTurn.y) > 1.0E-6F || Math.abs(eyeTurn.z) > 1.0E-6F) {
 			float halfHeight = this.entity.getBbHeight() / 2.0F;
-			float eyeHeight = Mth.lerp(partialTicks, this.eyeHeightOld, this.eyeHeight);
 			Vector3f eye = eyeTurn.transform(new Vector3f(0.0F, eyeHeight - halfHeight, 0.0F));
 			Vec3 position = feet;
-			Vec3 vanillaEye = position.add(0.0, eyeHeight, 0.0);
 			Vec3 wantedEye = position.add(eye.x, halfHeight + eye.y, eye.z);
 			float now = this.entity.tickCount + partialTicks;
+			if (this.cubism$eyeEntity != this.entity || now < this.cubism$eyeReachTime - 1.0F) {
+				this.cubism$eyeReach = Double.MAX_VALUE;
+				this.cubism$eyeReachTime = now;
+				this.cubism$eyeFull = true;
+				this.cubism$eyeEntity = this.entity;
+			}
 			Vec3 clear = wantedEye;
 			double reach = clear.distanceTo(vanillaEye);
 			if (this.entity.isSpectator()) {
@@ -342,14 +349,11 @@ public abstract class CameraMixin {
 			} else {
 				clear = SeamCrossing.clearEye(this.entity, vanillaEye, wantedEye);
 				reach = clear.distanceTo(vanillaEye);
-				double eased = this.cubism$eyeReach + EYE_EASE_OUT * Math.max(0.0F, now - this.cubism$eyeReachTime);
-				// The reach is from the eye of vanilla, which a crossing moves to the new frame: a rider over an edge
-				// went from 0.3 to 0.75 blocks at once, and the ease held the eye back 0.4 blocks for two ticks. An eye
-				// that stood free stays where the face motion carries it, which is the wanted eye.
-				if (this.cubism$flipTime > this.cubism$eyeReachTime && this.cubism$eyeFull) {
-					eased = Double.MAX_VALUE;
-				}
-				this.cubism$eyeReachTime = now;
+				// Ease only the release from an obstruction. A free eye follows the physical body, even when its
+				// offset changes with gravity, a storage handoff, or an interaction sampling an earlier render time.
+				double eased = this.cubism$eyeFull ? Double.MAX_VALUE
+					: this.cubism$eyeReach + EYE_EASE_OUT * Math.max(0.0F, now - this.cubism$eyeReachTime);
+				this.cubism$eyeReachTime = Math.max(this.cubism$eyeReachTime, now);
 				double full = reach;
 				if (eased < reach) {
 					clear = vanillaEye.add(clear.subtract(vanillaEye).scale(eased / reach));
@@ -358,20 +362,14 @@ public abstract class CameraMixin {
 				this.cubism$eyeReach = reach;
 				this.cubism$eyeFull = reach >= full - 1.0E-4 && clear.distanceToSqr(wantedEye) < 1.0E-8;
 			}
-			this.setPosition(clear.x, clear.y, clear.z);
 			Vec3 wanted = position.add(eye.x, halfHeight + eye.y, eye.z);
 			CubeFlight.traceLine(String.format(java.util.Locale.ROOT,
 				"  frame=%.3f wanted=%.3f %.3f %.3f shown=%.3f %.3f %.3f reach=%.3f of %.3f fwd=%.3f %.3f %.3f up=%.3f %.3f %.3f",
 				now, wanted.x, wanted.y, wanted.z, clear.x, clear.y, clear.z, reach, wanted.distanceTo(vanillaEye),
 				this.forwards.x, this.forwards.y, this.forwards.z, this.up.x, this.up.y, this.up.z));
-			return;
+			return clear;
 		}
-		Quaternionf eyeFrame = this.cubism$eyeFrame;
-		if (Math.abs(eyeFrame.x) < 1.0E-6F && Math.abs(eyeFrame.y) < 1.0E-6F && Math.abs(eyeFrame.z) < 1.0E-6F) {
-			return;
-		}
-		Vector3f eye = new Vector3f(0.0F, Mth.lerp(partialTicks, this.eyeHeightOld, this.eyeHeight), 0.0F);
-		eyeFrame.transform(eye);
-		this.setPosition(feet.x + eye.x, feet.y + eye.y, feet.z + eye.z);
+		this.cubism$eyeReach = Double.MAX_VALUE;
+		return vanillaEye;
 	}
 }

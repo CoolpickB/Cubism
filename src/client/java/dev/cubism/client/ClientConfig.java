@@ -39,8 +39,9 @@ public final class ClientConfig {
 	public static final boolean showStorageLine = Boolean.parseBoolean(PROPERTIES.getProperty(SHOW_STORAGE_LINE, "false"));
 
 	/**
-	 * Whether the camera on the ground turns with the ground over a rounded edge. Off, the camera stays upright on the
-	 * face and turns at the seam, for players who feel sick from the tilt. Set in the Accessibility options.
+	 * Whether stabilized pitch follows the smooth cube-field orientation reference across the face. Off, its target
+	 * stays upright until near a seam. The screen levels sideways against the surface; movement pulls toward the
+	 * supporting ground, while the body and eye retain the smooth orientation reference.
 	 */
 	private static boolean edgeCameraTilt = Boolean.parseBoolean(PROPERTIES.getProperty(EDGE_CAMERA_TILT, "true"));
 

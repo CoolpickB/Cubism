@@ -3,7 +3,7 @@ package dev.cubism.mixin.item;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
-import dev.cubism.seam.SeamCrossing;
+import dev.cubism.seam.ItemAim;
 import dev.cubism.seam.SeamInteraction;
 import dev.cubism.cube.SeamLayout;
 import net.minecraft.world.entity.player.Player;
@@ -24,12 +24,12 @@ import org.spongepowered.asm.mixin.injection.At;
 public abstract class ItemMixin {
 	@WrapOperation(method = "getPlayerPOVHitResult", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/player/Player;calculateViewVector(FF)Lnet/minecraft/world/phys/Vec3;"))
 	private static Vec3 cubism$viewInFrame(float xRot, float yRot, Operation<Vec3> original, @Local(argsOnly = true) Player player) {
-		return player.getViewVector(1.0F);
+		return ItemAim.look(player);
 	}
 
 	@WrapOperation(method = "getPlayerPOVHitResult", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/player/Player;getEyePosition()Lnet/minecraft/world/phys/Vec3;"))
 	private static Vec3 cubism$shownEye(Player player, Operation<Vec3> original) {
-		return SeamCrossing.shownEye(player, original.call(player));
+		return ItemAim.eye(player, original.call(player));
 	}
 
 	@WrapOperation(method = "getPlayerPOVHitResult", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/Level;clip(Lnet/minecraft/world/level/ClipContext;)Lnet/minecraft/world/phys/BlockHitResult;"))

@@ -48,7 +48,7 @@ public abstract class OldMinecartBehaviorMixin extends MinecartBehavior {
 			return false;
 		}
 		Vec3 center = this.minecart.getBoundingBox().getCenter();
-		return layout.gravity.airGravity(center.x, center.y, center.z) != null;
+		return layout.gravity.accelerationAt(center.x, center.y, center.z) != null;
 	}
 
 	/** Before vanilla reads the speed: it keeps the speed in a local and sets it back after the slope. */
