@@ -9,6 +9,7 @@ import dev.cubism.cube.CubePlanetMath;
 import dev.cubism.cube.SeamLayout;
 import dev.cubism.worldgen.CubeBiomeMap;
 import dev.cubism.worldgen.CubeClimate;
+import dev.cubism.worldgen.CubePregen;
 import dev.cubism.worldgen.CubeSettings;
 import dev.cubism.worldgen.structure.CubeStructureMap;
 import dev.cubism.worldgen.structure.StructureVerifier;
@@ -32,7 +33,6 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.locale.Language;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.ComponentUtils;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.util.Mth;
@@ -753,11 +753,50 @@ public class CustomizeCubismScreen extends Screen {
 	 * A slider over the sizes on offer. A new size also takes the pre-generation that suits it, as the old size button of
 	 * the Cube Settings screen did.
 	 */
+	/** The sizes on offer, closer together at the small end, where a few chunks change a cube more. */
+	private static final int[] SIZES = {7, 12, 24, 32, 48, 80, 128, 512, 4096, 62500};
+	private static final String[] SIZE_NAMES = {
+		"pocket_edition", "dwarf_planet", "tiny", "small", "medium", "large", "huge", "colossal", "absurd", "basically_infinite"
+	};
+
+	/** The sizes on offer, and the size of the world if a world preset gave it another one. */
+	private static List<Integer> sizes(int current) {
+		List<Integer> sizes = new ArrayList<>();
+		for (int size : SIZES) {
+			sizes.add(size);
+		}
+		if (!sizes.contains(current)) {
+			sizes.add(current);
+			sizes.sort(null);
+		}
+		return sizes;
+	}
+
+	private static Component sizeName(int diameter) {
+		for (int i = 0; i < SIZES.length; i++) {
+			if (SIZES[i] == diameter) {
+				return Component.translatable("cubism.customize.size." + SIZE_NAMES[i]);
+			}
+		}
+		return Component.translatable("cubism.customize.size.custom", diameter);
+	}
+
+	/**
+	 * A whole small cube generates in moments. On a larger cube, the spawn face alone shows the planet sooner. Past
+	 * {@link CubePregen#MAX_DIAMETER_CHUNKS}, the world loads like a vanilla world.
+	 */
+	private static CubeSettings.Pregen defaultPregen(int diameter) {
+		if (diameter > CubePregen.MAX_DIAMETER_CHUNKS) {
+			return CubeSettings.Pregen.OFF;
+		}
+		return diameter <= 32 ? CubeSettings.Pregen.WHOLE_CUBE : CubeSettings.Pregen.SPAWN_FACE;
+	}
+
 	private AbstractSliderButton sizeSlider() {
-		List<Integer> sizes = CubeSettingsScreen.sizes(this.settings.diameterChunks());
+		List<Integer> sizes = sizes(this.settings.diameterChunks());
 		int last = sizes.size() - 1;
 		int start = sizes.indexOf(this.settings.diameterChunks());
-		AbstractSliderButton slider = new AbstractSliderButton(0, 0, 100, 20, Component.empty(), (double) start / last) {
+		return new AbstractSliderButton(0, 0, 100, 20, Component.empty(), (double) start / last) {
 			{
 				this.updateMessage();
 			}
@@ -769,7 +808,7 @@ public class CustomizeCubismScreen extends Screen {
 			@Override
 			protected void updateMessage() {
 				int diameter = this.diameter();
-				this.setMessage(Component.translatable("cubism.customize.size.slider", CubeSettingsScreen.sizeName(diameter), diameter * 16));
+				this.setMessage(Component.translatable("cubism.customize.size.slider", sizeName(diameter), diameter * 16));
 			}
 
 			@Override
@@ -777,12 +816,11 @@ public class CustomizeCubismScreen extends Screen {
 				int diameter = this.diameter();
 				if (diameter != CustomizeCubismScreen.this.settings.diameterChunks()) {
 					CubeSettings settings = CustomizeCubismScreen.this.settings;
-					CustomizeCubismScreen.this.settings = settings.withDiameterChunks(diameter).withPregen(CubeSettingsScreen.defaultPregen(diameter));
+					CustomizeCubismScreen.this.settings = settings.withDiameterChunks(diameter).withPregen(defaultPregen(diameter));
 					CustomizeCubismScreen.this.refresh();
 				}
 			}
 		};
-		return slider;
 	}
 
 	/** Whether two settings give the same map. The layers and the blocks of a flat cube change nothing in the biome map. */
@@ -939,14 +977,6 @@ public class CustomizeCubismScreen extends Screen {
 		}
 		this.settings = this.settings.withFaceBiomes(faces);
 		this.refresh();
-	}
-
-	/** Adds a word for a shift: from 40 in hundredths of the range it is very much so. */
-	private static void climateWord(List<Component> words, String negative, String positive, int shift) {
-		if (shift != 0) {
-			String key = shift < 0 ? negative : positive;
-			words.add(Component.translatable("cubism.customize.climate." + (Math.abs(shift) >= 40 ? "very_" : "") + key));
-		}
 	}
 
 	private void refreshSearchButton() {

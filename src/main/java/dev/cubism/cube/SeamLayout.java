@@ -757,11 +757,6 @@ public final class SeamLayout {
 		return this.inRegion(out[0], out[2]) && this.faceIndexAt(out[0]) == owner;
 	}
 
-	/**
-	 * The radius of the rounded edges and corners of this cube, which gravity and the camera also follow. The Nether
-	 * has the smallest rounding at every setting: its cave noise is flat on each face, and a rounded floor sinks under
-	 * storage Y 0. A rounded Nether needs storage below its floor, as the overworld has under its surface.
-	 */
 	public dev.cubism.worldgen.@Nullable FlatLayers flat() {
 		return this.flat;
 	}
@@ -777,6 +772,11 @@ public final class SeamLayout {
 		return this.land;
 	}
 
+	/**
+	 * The radius of the rounded edges and corners of this cube, which gravity and the camera also follow. The Nether
+	 * has the smallest rounding at every setting: its cave noise is flat on each face, and a rounded floor sinks under
+	 * storage Y 0. A rounded Nether needs storage below its floor, as the overworld has under its surface.
+	 */
 	public int edgeRounding() {
 		return this.nether ? CubePlanetMath.MIN_EDGE_ROUNDING : CubePlanetMath.edgeRounding();
 	}

@@ -34,7 +34,6 @@ public final class CubePlanetMath {
 		return TOP_SURFACE_Y - getRadiusBlocks(diameterChunks);
 	}
 
-	/** The radius of the bedrock core under a crust of {@code coreDepth} blocks. */
 	/**
 	 * The storage Y of the bottom of the column for a core depth. Terrain noise runs over the whole column in every
 	 * chunk, so the column reaches only as deep as the core needs.
@@ -44,6 +43,7 @@ public final class CubePlanetMath {
 		return extra <= 0 ? COLUMN_MIN_Y : COLUMN_MIN_Y - COLUMN_STEP * Math.ceilDiv(extra, COLUMN_STEP);
 	}
 
+	/** The radius of the bedrock core under a crust of {@code coreDepth} blocks. */
 	public static int getInnerBedrockRadius(int diameterChunks, int coreDepth) {
 		int r = getRadiusBlocks(diameterChunks);
 		return Math.max(1, r - coreDepth);

@@ -56,7 +56,8 @@ public abstract class ChunkGeneratorMixin {
 			if (settings.shiftsClimate()) {
 				RandomStateAccessor router = (RandomStateAccessor) (Object) randomState;
 				router.cubism$setRouter(CubeDensityFunctions.withClimateShift(router.cubism$getRouter(), settings.temperature(), settings.humidity()));
-			}			if (generator.getBiomeSource() instanceof CubeClimate.Source source) {
+			}
+			if (generator.getBiomeSource() instanceof CubeClimate.Source source) {
 				source.cubism$setClimate(CubeClimate.of(settings, source.cubism$parameters(), layout));
 			}
 		}
