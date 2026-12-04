@@ -157,14 +157,6 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 	@Mutable
 	private Supplier<Aquifer.FluidPicker> globalFluidPicker;
 
-	/** The lava sea over the inner bedrock reaches this many blocks above the face of the bedrock cube. */
-	@Unique
-	private static final int LAVA_SEA_HEIGHT = 8;
-
-	/** The lava sea stays this far, along the face, from every edge of the bedrock cube. */
-	@Unique
-	private static final int LAVA_SEA_EDGE_MARGIN = 40;
-
 	/**
 	 * The vanilla sea is flat in each face frame. Next to an edge the rounded ground sinks under it, and the flat sea
 	 * stops at the diagonal as a wall of water. In a seam world, the sea level of a column follows the rounded cube.
@@ -196,7 +188,7 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 					return status;
 				}
 				if (cubism$inLavaSea(layout, x, y, z)) {
-					return new Aquifer.FluidStatus(layout.centerY + layout.innerBedrockRadius + CoreCavern.BEDROCK_TOP + LAVA_SEA_HEIGHT + 1, status.fluidType());
+					return new Aquifer.FluidStatus(layout.centerY + layout.innerBedrockRadius + CoreCavern.BEDROCK_TOP + CoreCavern.LAVA_SEA_HEIGHT + 1, status.fluidType());
 				}
 				return new Aquifer.FluidStatus(layout.seaLevelAt(x, z, seaLevel), fluid);
 			};
@@ -224,7 +216,7 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 
 	/**
 	 * True for the cube position of a storage position that lies over the face of the bedrock cube up to
-	 * {@link #LAVA_SEA_HEIGHT}, inside the shore, see {@link #cubism$pastShore}.
+	 * {@link CoreCavern#LAVA_SEA_HEIGHT}, inside the shore, see {@link #cubism$pastShore}.
 	 */
 	@Unique
 	private static boolean cubism$inLavaSea(SeamLayout layout, int x, int y, int z) {
@@ -232,13 +224,13 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 		layout.toCube(layout.faceIndexAt(x), x, y, z, cube);
 		int half = layout.innerBedrockRadius + CoreCavern.BEDROCK_TOP;
 		int top = Math.max(Math.abs(cube[0]), Math.max(Math.abs(cube[1] - layout.centerY), Math.abs(cube[2])));
-		return top - half <= LAVA_SEA_HEIGHT && cubism$pastShore(cube, layout.centerY, half) <= 0.0F;
+		return top - half <= CoreCavern.LAVA_SEA_HEIGHT && cubism$pastShore(cube, layout.centerY, half) <= 0.0F;
 	}
 
 	/**
 	 * How far a cube position lies past the shore of the lava sea, toward the nearest edge of the face of the bedrock
 	 * cube. The nearest edge is across the larger of the two cube axes that are not the face axis. The shore lies about
-	 * {@link #LAVA_SEA_EDGE_MARGIN} in from the edges and wanders, so that it does not run as a straight line across an
+	 * {@link CoreCavern#LAVA_SEA_EDGE_MARGIN} in from the edges and wanders, so that it does not run as a straight line across an
 	 * open cave of a large cube. The wobble reads the position on the bedrock cube, so two faces that see one position
 	 * agree, and the height above the floor does not tilt the shore.
 	 */
@@ -251,7 +243,7 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 		int across = a + b + c - top - Math.min(a, Math.min(b, c));
 		double k = (double) half / Math.max(1, top) / LAVA_SHORE_WAVELENGTH;
 		float wobble = LAVA_SHORE_NOISE.get(cube[0] * k, (cube[1] - centerY) * k, cube[2] * k) * LAVA_SHORE_WOBBLE;
-		return across - (half - LAVA_SEA_EDGE_MARGIN) + wobble;
+		return across - (half - CoreCavern.LAVA_SEA_EDGE_MARGIN) + wobble;
 	}
 
 	/**
@@ -264,17 +256,17 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 	private static @Nullable BlockState cubism$lavaShore(SeamLayout layout, int x, int y, int z, @Nullable BlockState state) {
 		int half = layout.innerBedrockRadius + CoreCavern.BEDROCK_TOP;
 		// The face axis of the storage frame is Y, so a block higher than this lies over the band in every frame.
-		if (y - layout.centerY > half + LAVA_SEA_HEIGHT + 1 || half <= LAVA_SEA_EDGE_MARGIN) {
+		if (y - layout.centerY > half + CoreCavern.LAVA_SEA_HEIGHT + 1 || half <= CoreCavern.LAVA_SEA_EDGE_MARGIN) {
 			return state;
 		}
 		int[] cube = new int[3];
 		layout.toCube(layout.faceIndexAt(x), x, y, z, cube);
 		int height = Math.max(Math.abs(cube[0]), Math.max(Math.abs(cube[1] - layout.centerY), Math.abs(cube[2]))) - half;
-		if (height < 1 || height > LAVA_SEA_HEIGHT + 1) {
+		if (height < 1 || height > CoreCavern.LAVA_SEA_HEIGHT + 1) {
 			return state;
 		}
 		float past = cubism$pastShore(cube, layout.centerY, half);
-		float crest = LAVA_SEA_HEIGHT + 1;
+		float crest = CoreCavern.LAVA_SEA_HEIGHT + 1;
 		float bank = past <= 0.0F ? crest * (1.0F + past / LAVA_SHORE_RAMP_IN) : crest * (1.0F - past / LAVA_SHORE_RAMP_OUT);
 		if (height <= bank) {
 			return null;

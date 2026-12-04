@@ -6,6 +6,7 @@ import net.minecraft.world.level.block.Blocks;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import dev.cubism.worldgen.CubeBiomeMap;
+import dev.cubism.core.CoreCavern;
 import dev.cubism.cube.CubePlanetMath;
 import dev.cubism.cube.SeamLayout;
 import net.minecraft.client.Minecraft;
@@ -129,20 +130,17 @@ final class CubePreviewWidget extends AbstractWidget {
 	private static final int DEEPSLATE = 0xFF4A4A52;
 	private static final int BEDROCK = 0xFF262626;
 	private static final int LAVA = 0xFFD9661A;
-	/** The lava sea of the core, in blocks: its height over the core and how far it stays from the edges of the core. */
-	private static final int LAVA_HEIGHT = 8;
-	private static final int LAVA_EDGE_MARGIN = 40;
 	/**
 	 * The main ores of the overworld with their vanilla height ranges, which the layer view shows as cells. The world
 	 * places them by the same rule: a range above the bottom counts from the core, an absolute one goes with the layers.
 	 */
-	private static final Ore COAL = new Ore(0xFF2B2B2B, false, 0, 192, 0.45F);
-	private static final Ore COPPER = new Ore(0xFFE0734D, false, -16, 112, 0.45F);
-	private static final Ore IRON = new Ore(0xFFD8AF93, false, -24, 56, 0.45F);
-	private static final Ore LAPIS = new Ore(0xFF3459C9, false, -32, 32, 0.45F);
-	private static final Ore GOLD = new Ore(0xFFFCEE4B, false, -64, 32, 0.45F);
-	private static final Ore REDSTONE = new Ore(0xFFE01515, true, -32, 32, 0.45F);
-	private static final Ore DIAMOND = new Ore(0xFF4AEDD9, true, -80, 80, 0.45F);
+	private static final Ore COAL = new Ore(0xFF2B2B2B, false, 0, 192);
+	private static final Ore COPPER = new Ore(0xFFE0734D, false, -16, 112);
+	private static final Ore IRON = new Ore(0xFFD8AF93, false, -24, 56);
+	private static final Ore LAPIS = new Ore(0xFF3459C9, false, -32, 32);
+	private static final Ore GOLD = new Ore(0xFFFCEE4B, false, -64, 32);
+	private static final Ore REDSTONE = new Ore(0xFFE01515, true, -32, 32);
+	private static final Ore DIAMOND = new Ore(0xFF4AEDD9, true, -80, 80);
 	/**
 	 * The ores of the strip on each cut face, by the axis of the face: one that the world places deep, from the core
 	 * up, and one that it places high, from the surface down. Lapis lies between redstone and coal. The floor of the cut
@@ -150,8 +148,6 @@ final class CubePreviewWidget extends AbstractWidget {
 	 */
 	private static final Ore[][] ORE_STRIPS = {{GOLD, IRON}, {DIAMOND, COPPER}, {REDSTONE, LAPIS, COAL}};
 
-	/** The vanilla Y of the surface, where the crust starts. */
-	private static final int SURFACE_VANILLA_Y = 64;
 	/** The cells of an ore strip on each side of the diagonal of its cut face. */
 	private static final int ORE_STRIP_CELLS = 6;
 	/** The least height of a thin band in the cut, in cube radii, so that it stays in sight. */
@@ -362,16 +358,17 @@ final class CubePreviewWidget extends AbstractWidget {
 			float[] grid = this.projectGrid(view, face, side);
 			float grow = SEAM_GROW_PIXELS / (float) Minecraft.getInstance().getWindow().getGuiScale();
 			float shade = 0.65F + 0.35F * Math.max(0.0F, normal.dot(LIGHT));
+			boolean[] inCut = cut ? cutCells(face, side) : null;
 			for (int s = 0; s < side; s++) {
 				int start = 0;
 				for (int t = 1; t <= side; t++) {
-					if (t == side || cut && inCut(face, side, s, t) != inCut(face, side, s, start)
+					if (t == side || cut && inCut[s * side + t] != inCut[s * side + start]
 						|| cells[s * side + t] != cells[s * side + start]) {
-						if (!cut || !inCut(face, side, s, start)) {
+						if (!cut || !inCut[s * side + start]) {
 							addQuad(quads, count, grid, side, s, start, t);
 							grow(quads, count, grow);
 							Holder<Biome> biome = cells[s * side + start];
-							colors[count++] = ARGB.scaleRGB(this.surfaceColor(biome), highlighted == null || biome == highlighted ? shade : shade * DIMMED);
+							colors[count++] = this.cellColor(biome, highlighted, shade);
 						}
 						start = t;
 					}
@@ -389,7 +386,7 @@ final class CubePreviewWidget extends AbstractWidget {
 			count = this.addCutFaces(quads, colors, count, view, map, highlighted);
 			hoveredRing = this.draggedRing >= 0 ? this.draggedRing : this.isHovered() ? this.ringAt(view, mouseX, mouseY) : -1;
 			for (int ring = 0; ring < 2; ring++) {
-				count = this.addRing(quads, colors, count, view, this.ringRadius(ring == 0 ? this.deepslateDepth : this.coreDepth), ring == hoveredRing);
+				count = this.addRing(quads, colors, count, view, this.ringRadius(ring), ring == hoveredRing);
 			}
 			if (hoveredRing >= 0) {
 				hovered = null;
@@ -445,20 +442,32 @@ final class CubePreviewWidget extends AbstractWidget {
 			&& n.getZ() + axes[0].getZ() * u + axes[1].getZ() * v > 0.0F;
 	}
 
+	/** {@link #inCut} for every cell of a face, so that a frame works it out once per cell. */
+	private static boolean[] cutCells(int face, int side) {
+		boolean[] cells = new boolean[side * side];
+		for (int s = 0; s < side; s++) {
+			for (int t = 0; t < side; t++) {
+				cells[s * side + t] = inCut(face, side, s, t);
+			}
+		}
+		return cells;
+	}
+
 	/**
 	 * The distance from the center, in cube radii, of the top of a layer at a depth in blocks. A cube no deeper than the
 	 * deepest crust shows true to size. On a larger one the crust takes {@link #CRUST_SHARE} of the radius.
 	 */
 	private float ringRadius(float depth) {
-		int span = Math.min(this.radiusBlocks, CubePlanetMath.MAX_CRUST_DEPTH);
-		float share = this.radiusBlocks <= CubePlanetMath.MAX_CRUST_DEPTH ? 1.0F : CRUST_SHARE;
-		return 1.0F - (float) depth / span * share;
+		return 1.0F - depth * this.radiiPerBlock();
+	}
+
+	/** The radius of a ring: 0 for the top of the deepslate, 1 for the top of the core. */
+	private float ringRadius(int ring) {
+		return this.ringRadius(ring);
 	}
 
 	private float ringDepth(float radius) {
-		int span = Math.min(this.radiusBlocks, CubePlanetMath.MAX_CRUST_DEPTH);
-		float share = this.radiusBlocks <= CubePlanetMath.MAX_CRUST_DEPTH ? 1.0F : CRUST_SHARE;
-		return (1.0F - radius) * span / share;
+		return (1.0F - radius) / this.radiiPerBlock();
 	}
 
 	/**
@@ -469,7 +478,7 @@ final class CubePreviewWidget extends AbstractWidget {
 		Font font = Minecraft.getInstance().font;
 		int coreLabel = Integer.MAX_VALUE;
 		for (int ring = 1; ring >= 0; ring--) {
-			float[] hexagon = this.ring(view, this.ringRadius(ring == 0 ? this.deepslateDepth : this.coreDepth));
+			float[] hexagon = this.ring(view, this.ringRadius(ring));
 			// Corner 0 is the top of the hexagon.
 			int x = Math.round(hexagon[0]);
 			int y = Math.round(hexagon[1]);
@@ -590,7 +599,7 @@ final class CubePreviewWidget extends AbstractWidget {
 				for (Ore ore : ORE_STRIPS[axes[0]]) {
 					float shallow = this.oreDepth(ore, ore.max);
 					float deep = this.oreDepth(ore, ore.min);
-					float share = ore.share * Math.max(0.0F, 1.0F - Math.abs(2.0F * depth - shallow - deep) / (deep - shallow));
+					float share = ORE_SHARE * Math.max(0.0F, 1.0F - Math.abs(2.0F * depth - shallow - deep) / (deep - shallow));
 					if (pick < share) {
 						count = this.addCutRect(quads, colors, count, view, axes, i * cell, (i + 1) * cell, j * cell, (j + 1) * cell, ARGB.scaleRGB(ore.color, shade));
 						break;
@@ -607,16 +616,17 @@ final class CubePreviewWidget extends AbstractWidget {
 		if (ore.fromBottom) {
 			return this.coreDepth - y;
 		}
-		int vanillaDepth = SURFACE_VANILLA_Y - y;
+		int vanillaDepth = CubePlanetMath.TOP_SURFACE_Y - y;
 		return vanillaDepth <= 0 ? vanillaDepth : CubePlanetMath.crustDepth(vanillaDepth, this.deepslateDepth, this.coreDepth);
 	}
 
 	/**
 	 * An ore of the layer view. Its range runs from {@code min} to {@code max}, both above the bottom or both absolute.
-	 *
-	 * @param share the share of the cells that the ore fills at the middle of its range
 	 */
-	private record Ore(int color, boolean fromBottom, int min, int max, float share) {}
+	private record Ore(int color, boolean fromBottom, int min, int max) {}
+
+	/** The share of the cells that an ore fills at the middle of its range. */
+	private static final float ORE_SHARE = 0.45F;
 
 	/** Blocks of the crust per cube radius in the cut, see {@link #ringRadius}. */
 	private float radiiPerBlock() {
@@ -629,11 +639,11 @@ final class CubePreviewWidget extends AbstractWidget {
 	 * the core as the sea of the world does, and a core too small for the margin has none.
 	 */
 	private int addLavaSea(float[] quads, int[] colors, int count, Matrix3f view, int[] axes, float core, float shade) {
-		if (this.radiusBlocks - this.coreDepth <= LAVA_EDGE_MARGIN) {
+		if (this.radiusBlocks - this.coreDepth <= CoreCavern.LAVA_SEA_EDGE_MARGIN) {
 			return count;
 		}
-		float height = Math.max(MIN_BAND, LAVA_HEIGHT * this.radiiPerBlock());
-		float end = core - LAVA_EDGE_MARGIN * this.radiiPerBlock();
+		float height = Math.max(MIN_BAND, CoreCavern.LAVA_SEA_HEIGHT * this.radiiPerBlock());
+		float end = core - CoreCavern.LAVA_SEA_EDGE_MARGIN * this.radiiPerBlock();
 		if (end <= 0.0F) {
 			return count;
 		}
@@ -655,7 +665,6 @@ final class CubePreviewWidget extends AbstractWidget {
 			int along = edge == 1 ? 2 : 1;
 			int face = faceIndex(axes[edge]);
 			Holder<Biome>[] cells = map.surface[face];
-			Vec3i[] faceAxes = CubeBiomeMap.axes(face);
 			for (float t0 = 0.0F; t0 < 1.0F - strip; t0 += cell) {
 				float t1 = Math.min(t0 + cell, 1.0F - strip);
 				// The cell of the outer face just on the solid side of the cut, at the middle of this piece of the edge.
@@ -663,14 +672,11 @@ final class CubePreviewWidget extends AbstractWidget {
 				p.setComponent(axes[0], -cell / 2.0F);
 				p.setComponent(axes[edge], 1.0F);
 				p.setComponent(axes[along], (t0 + t1) / 2.0F);
-				int s = Mth.clamp(Mth.floor((p.dot(vector(faceAxes[0])) + 1.0F) * side / 2.0F), 0, side - 1);
-				int t = Mth.clamp(Mth.floor((p.dot(vector(faceAxes[1])) + 1.0F) * side / 2.0F), 0, side - 1);
-				Holder<Biome> biome = cells[s * side + t];
+				Holder<Biome> biome = cells[surfaceCell(face, side, p)];
 				if (biome == null) {
 					continue;
 				}
-				float dim = highlighted == null || biome == highlighted ? shade : shade * DIMMED;
-				int color = ARGB.scaleRGB(this.surfaceColor(biome), dim);
+				int color = this.cellColor(biome, highlighted, shade);
 				count = edge == 1
 					? this.addCutRect(quads, colors, count, view, axes, 1.0F - strip, 1.0F, t0, t1, color)
 					: this.addCutRect(quads, colors, count, view, axes, t0, t1, 1.0F - strip, 1.0F, color);
@@ -682,15 +688,17 @@ final class CubePreviewWidget extends AbstractWidget {
 		corner.setComponent(axes[1], 1.0F);
 		corner.setComponent(axes[2], 1.0F);
 		int face = faceIndex(axes[1]);
-		Vec3i[] faceAxes = CubeBiomeMap.axes(face);
-		int s = Mth.clamp(Mth.floor((corner.dot(vector(faceAxes[0])) + 1.0F) * side / 2.0F), 0, side - 1);
-		int t = Mth.clamp(Mth.floor((corner.dot(vector(faceAxes[1])) + 1.0F) * side / 2.0F), 0, side - 1);
-		Holder<Biome> biome = map.surface[face][s * side + t];
+		Holder<Biome> biome = map.surface[face][surfaceCell(face, side, corner)];
 		if (biome != null) {
-			int color = ARGB.scaleRGB(this.surfaceColor(biome), highlighted == null || biome == highlighted ? shade : shade * DIMMED);
+			int color = this.cellColor(biome, highlighted, shade);
 			count = this.addCutRect(quads, colors, count, view, axes, 1.0F - strip, 1.0F, 1.0F - strip, 1.0F, color);
 		}
 		return count;
+	}
+
+	/** The color of a surface cell, dimmed when another biome is highlighted. */
+	private int cellColor(Holder<Biome> biome, @Nullable Holder<Biome> highlighted, float shade) {
+		return ARGB.scaleRGB(this.surfaceColor(biome), highlighted == null || biome == highlighted ? shade : shade * DIMMED);
 	}
 
 	/**
@@ -721,13 +729,15 @@ final class CubePreviewWidget extends AbstractWidget {
 
 	/** The index in {@link SeamLayout#FACES} of the face on the positive side of a cube axis. */
 	private static int faceIndex(int axis) {
-		for (int i = 0; i < SeamLayout.FACES.length; i++) {
-			Vec3i n = SeamLayout.FACES[i].getUnitVec3i();
-			if (axis == 0 ? n.getX() > 0 : axis == 1 ? n.getY() > 0 : n.getZ() > 0) {
-				return i;
-			}
-		}
-		throw new IllegalArgumentException("axis " + axis);
+		return SeamLayout.indexOf(Direction.fromAxisAndDirection(Direction.Axis.VALUES[axis], Direction.AxisDirection.POSITIVE));
+	}
+
+	/** The index of the surface cell of a face that holds a point on the face plane, clamped to the face. */
+	private static int surfaceCell(int face, int side, Vector3f p) {
+		Vec3i[] axes = CubeBiomeMap.axes(face);
+		int s = Mth.clamp(Mth.floor((p.dot(vector(axes[0])) + 1.0F) * side / 2.0F), 0, side - 1);
+		int t = Mth.clamp(Mth.floor((p.dot(vector(axes[1])) + 1.0F) * side / 2.0F), 0, side - 1);
+		return s * side + t;
 	}
 
 	/** A rectangle on a cut face, from u0 to u1 along its first axis and v0 to v1 along its second. */
@@ -783,7 +793,7 @@ final class CubePreviewWidget extends AbstractWidget {
 		int best = -1;
 		float bestDistance = RING_GRAB;
 		for (int ring = 0; ring < 2; ring++) {
-			float[] hexagon = this.ring(view, this.ringRadius(ring == 0 ? this.deepslateDepth : this.coreDepth));
+			float[] hexagon = this.ring(view, this.ringRadius(ring));
 			for (int i = 0; i < 6; i++) {
 				float distance = segmentDistance((float) x, (float) y, hexagon, i, (i + 1) % 6);
 				if (distance < bestDistance) {

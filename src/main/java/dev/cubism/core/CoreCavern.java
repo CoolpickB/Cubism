@@ -24,6 +24,10 @@ public record CoreCavern() implements Feature {
 
 	/** The vanilla bedrock band is 5 blocks thick from the bottom of the storage. The cube face is its top. */
 	public static final int BEDROCK_TOP = 3;
+	/** The lava sea over the core reaches this many blocks above its face. */
+	public static final int LAVA_SEA_HEIGHT = 8;
+	/** The lava sea stays this far, along the face, from every edge of the core. */
+	public static final int LAVA_SEA_EDGE_MARGIN = 40;
 	/** The bedrock of the core is a shell as thick as the vanilla bedrock band. Inside it is air, down to the center. */
 	private static final int SHELL = 5;
 	/** Budding bedrock grows only on the edges and corners of the cube, where it juts into the caves. */
