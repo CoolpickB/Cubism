@@ -133,7 +133,10 @@ public abstract class CameraMixin {
 			this.cubism$viewBefore = this.cubism$view;
 		}
 		this.cubism$turnAcrossSeam(partialTicks, now, airTurn);
-		if (this.entity instanceof LocalPlayer && CubeFlight.takeFreeEnded()) {
+		// Free flight ends at the return from space, on the frame of the crossing. The crossing already eases from the
+		// last view carried across the seam. The last rotation itself is in the frame of the old face, and from it the
+		// camera turned half a turn.
+		if (this.entity instanceof LocalPlayer && CubeFlight.takeFreeEnded() && this.cubism$flipTime != now) {
 			this.cubism$easeFrom(this.rotation, partialTicks, now, airTurn);
 		}
 		this.cubism$rotationBefore.set(this.rotation);
