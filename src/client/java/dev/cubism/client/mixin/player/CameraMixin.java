@@ -46,6 +46,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Mixin(Camera.class)
 public abstract class CameraMixin {
 	@Unique private static final float SMOOTH_TICKS = 8.0F;
+	/** Ticks of the ease at the end of the free frame for half a turn. */
+	@Unique private static final float FREE_END_TICKS_PER_TURN = 20.0F;
 	/** A crossing while the Do a Barrel Roll mod rolls the player leaves a larger turn of the screen, which eases slower so the bank does not snap back. */
 	@Unique private static final float ROLL_SMOOTH_TICKS = 20.0F;
 	@Unique private float cubism$smoothTicks = SMOOTH_TICKS;
@@ -271,10 +273,12 @@ public abstract class CameraMixin {
 		float xRot = this.entity.getViewXRot(partialTicks);
 		boolean mirrored = Minecraft.getInstance().options.getCameraType().isMirrored();
 		Quaternionf view = new Quaternionf(airTurn).mul(mirrored ? CubeFlight.rolledView(yRot + 180.0F, -xRot, 0.0F) : CubeFlight.rolledView(yRot, xRot, 0.0F));
-		this.cubism$correction.set(new Quaternionf(shown).mul(view.conjugate()));
+		this.cubism$correction.set(new Quaternionf(shown).mul(view.conjugate()).normalize());
 		this.cubism$eyeCorrection.identity();
 		this.cubism$flipTime = now;
-		this.cubism$smoothTicks = SMOOTH_TICKS;
+		// A large turn takes longer: half a turn in 8 ticks spun the screen.
+		float angle = 2.0F * (float) Math.acos(Math.min(Math.abs(this.cubism$correction.w), 1.0F));
+		this.cubism$smoothTicks = Math.max(SMOOTH_TICKS, FREE_END_TICKS_PER_TURN * angle / (float) Math.PI);
 	}
 
 	/** A rotation of the last frame, turned on to the given time at its rate since the frame before. */
