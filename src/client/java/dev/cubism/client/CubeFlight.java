@@ -64,14 +64,15 @@ public final class CubeFlight {
 	private static final Quaternionf spaceFrame = new Quaternionf();
 	private static boolean hasSpaceFrame;
 	/**
-	 * The view frame of creative and spectator flight in space. It does not follow the pull: it turns only with the
-	 * mouse, about the axes of the screen, so the planet can be straight ahead and no corner rolls the view. Its up is
-	 * the screen up. The weight is 1 while it holds, and eases the view back to the pull when it ends.
+	 * The view frame past the exosphere. It does not follow the pull: the look turns about its up, as on the ground,
+	 * and a look past straight up or down turns the frame over with it, so the view can loop with no roll. The weight
+	 * is 1 while it holds, and eases the view back to the pull when it ends.
 	 */
 	private static final Quaternionf freeFrame = new Quaternionf();
 	private static float freeWeight;
 	private static float freeWeightO;
 	private static int freeRegion = -1;
+	private static final Quaternionf lastView = new Quaternionf();
 	/** The last ticks before a crossing and the ticks after it, for the load trace. */
 	private static final ArrayDeque<String> RECENT_TICKS = new ArrayDeque<>();
 	private static int traceTicksLeft;
@@ -161,7 +162,7 @@ public final class CubeFlight {
 		float crossYRot = player.getYRot();
 		float crossXRot = player.getXRot();
 		tickSpaceFrame(player);
-		tickFreeFrame(player, wide, held);
+		tickFreeFrame(player, held);
 		tickViewY(player, flies);
 		carryLook(player);
 		traceTick(player);
@@ -575,30 +576,28 @@ public final class CubeFlight {
 	}
 
 	/**
-	 * Starts, keeps or ends {@link #freeFrame}: it holds in creative or spectator flight in space, and past the pull,
-	 * where no down is left to follow. It starts from the view frame tilted about the screen right until its up is the
-	 * screen up, which leaves the screen as it was, so it starts at once.
+	 * Starts, keeps or ends {@link #freeFrame}. It holds in space past the pull, where no down is left to follow. It
+	 * starts from the view frame of the last tick: the pull fades out toward the exosphere, so that frame is the one the
+	 * view had, and past the pull the view frame of this tick is the storage frame.
 	 */
-	private static void tickFreeFrame(LocalPlayer player, boolean flying, boolean held) {
+	private static void tickFreeFrame(LocalPlayer player, boolean held) {
 		SeamLayout layout = SeamLayout.of(player.level());
 		int region = layout == null ? -1 : SeamInteraction.regionFace(layout, player.getX(), player.getZ());
-		if (freeWeight > 0.0F && freeRegion >= 0 && region >= 0 && region != freeRegion) {
-			freeFrame.premul(SeamRenderer.motionRotation(layout.motion(freeRegion, region)));
+		if (freeRegion >= 0 && region >= 0 && region != freeRegion) {
+			Quaternionf motion = SeamRenderer.motionRotation(layout.motion(freeRegion, region));
+			freeFrame.premul(motion);
+			lastView.premul(motion);
 		}
 		freeRegion = region;
 		freeWeightO = freeWeight;
-		boolean drifting = !player.isFallFlying() && !player.isPassenger() && !hasSpaceFrame;
-		if (held || !flying && !drifting || region != SeamLayout.SPACE || BarrelRoll.rolling(player)) {
+		if (held || hasSpaceFrame || region != SeamLayout.SPACE || player.isFallFlying() || player.isPassenger() || BarrelRoll.rolling(player)) {
 			freeWeight = Math.max(0.0F, freeWeight - 1.0F / EASE_TICKS);
+			lastView.set(viewFrame(player, 1.0F));
 			return;
 		}
-		Quaternionf view = viewFrame(player, 1.0F);
-		syncScreenUp(player, view);
 		if (freeWeight <= 0.0F) {
-			freeFrame.set(view);
+			freeFrame.set(lastView);
 		}
-		// Each turn moves the up of the frame with the look, and this also takes away the drift of the rounding.
-		freeFrame.premul(new Quaternionf().rotationTo(freeFrame.transform(new Vector3f(0.0F, 1.0F, 0.0F)), screenUp)).normalize();
 		freeWeight = 1.0F;
 		freeWeightO = 1.0F;
 	}
@@ -695,7 +694,7 @@ public final class CubeFlight {
 	 */
 	public static boolean turn(LocalPlayer player, double xo, double yo) {
 		Quaternionf frame = viewFrame(player, 1.0F);
-		// Free flight turns about the screen axes, which vanilla clamps at straight up or down of the storage.
+		// Past the exosphere the frame can be the storage frame, where vanilla would clamp the pitch.
 		if (isIdentity(frame) && freeWeight < 1.0F) {
 			return false;
 		}
@@ -712,16 +711,20 @@ public final class CubeFlight {
 		// The pitch from the look and the screen up, which goes past 90 where the look went over straight down.
 		float pitch = (float) Math.toDegrees(Math.atan2(-look.dot(up), screenUp.dot(up)));
 		float change = Mth.clamp(pitch + pitchChange, -MAX_PITCH, MAX_PITCH) - pitch;
+		// Past the exosphere the pitch past the limit turns the frame over with the look, about the screen right.
+		float over = freeWeight >= 1.0F ? pitch + pitchChange - Mth.clamp(pitch + pitchChange, -MAX_PITCH, MAX_PITCH) : 0.0F;
+		change += over;
 		// Down about the right of the screen, then right about the up of the frame. Both keep the screen upright. The
 		// last look turns the same way, as vanilla adds the change to both.
+		Vector3f right = new Vector3f(screenUp).cross(look).normalize();
 		Quaternionf turn = new Quaternionf().rotationAxis(-yawChange * Mth.DEG_TO_RAD, up)
-			.mul(new Quaternionf().rotationAxis(change * Mth.DEG_TO_RAD, new Vector3f(screenUp).cross(look).normalize()));
+			.mul(new Quaternionf().rotationAxis(change * Mth.DEG_TO_RAD, right));
 		Vector3f turned = turn.transform(new Vector3f(look));
 		Vector3f oldLook = turn.transform(look(player.yRotO, player.xRotO));
 		turn.transform(screenUp);
 		turn.transform(screenUpO);
-		if (freeWeight >= 1.0F) {
-			freeFrame.premul(turn);
+		if (over != 0.0F) {
+			freeFrame.premul(new Quaternionf().rotationAxis(over * Mth.DEG_TO_RAD, right));
 		}
 		float newYRot = yaw(turned, player.getYRot());
 		float newXRot = pitch(turned);
