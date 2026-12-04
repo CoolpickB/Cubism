@@ -26,9 +26,6 @@ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemp
 import net.minecraft.world.level.storage.LevelStorageSource;
 import dev.cubism.cube.CubePlanetMath;
 import dev.cubism.cube.SeamLayout;
-import dev.cubism.mixin.worldgen.RandomStateAccessor;
-import dev.cubism.worldgen.CubeClimate;
-import dev.cubism.worldgen.CubeDensityFunctions;
 import dev.cubism.worldgen.CubeSettings;
 import dev.cubism.worldgen.SeamRandomState;
 import org.slf4j.Logger;
@@ -71,16 +68,7 @@ public final class StructureVerifier {
 		this.generator = new NoiseBasedChunkGenerator(biomes, settings);
 		CubePlanetMath.setEdgeRounding(cube.edgeRounding());
 		RandomState random = RandomState.create(noises, seed, settings.value());
-		((SeamRandomState) (Object) random).cubism$enableSeams(this.layout);
-		if (this.layout.flat() != null) {
-			((SeamRandomState) (Object) random).cubism$enableFlat(settings.value().noiseRouter().finalDensity());
-		}
-		if (cube.shiftsClimate()) {
-			RandomStateAccessor router = (RandomStateAccessor) (Object) random;
-			router.cubism$setRouter(CubeDensityFunctions.withClimateShift(router.cubism$getRouter(), cube.temperature(), cube.humidity()));
-		}
-		CubeClimate.Source source = (CubeClimate.Source) biomes;
-		source.cubism$setClimate(CubeClimate.of(cube, source.cubism$parameters(), this.layout));
+		SeamRandomState.setUp(random, cube, this.layout, settings.value(), biomes);
 		this.state = ChunkGeneratorStructureState.createForNormal(random, seed, ChunkPos.ZERO, biomes, sets);
 		StructureMargins.register(this.state, this.layout);
 	}

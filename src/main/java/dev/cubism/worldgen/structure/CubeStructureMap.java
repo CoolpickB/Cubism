@@ -19,8 +19,10 @@ import org.joml.Vector3f;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -99,11 +101,12 @@ public final class CubeStructureMap {
 		double places = SeamLayout.FACES.length * (side * side - scanned * scanned) / (cellBlocks * cellBlocks) * ((SpreadingPlacementAccessor) spread).cubism$frequency();
 		int cells = 0;
 		int fitting = 0;
+		Map<Holder<Biome>, Boolean> fit = new HashMap<>();
 		for (Holder<Biome>[] face : map.surface) {
 			for (Holder<Biome> biome : face) {
 				if (biome != null) {
 					cells++;
-					if (fits(set, List.of(biome))) {
+					if (fit.computeIfAbsent(biome, b -> fits(set, List.of(b)))) {
 						fitting++;
 					}
 				}

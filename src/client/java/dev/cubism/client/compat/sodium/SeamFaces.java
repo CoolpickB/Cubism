@@ -348,11 +348,18 @@ public final class SeamFaces {
 		for (int f = 0; f < FACES; f++) {
 			if (drawn[f] && layout != null && f != SeamLayout.SPACE) {
 				Vector3d p = position[f];
-				distance[f] = new Vector3d(p.x - layout.offsetX(f), p.y - layout.centerY - layout.radius, p.z).length();
+				distance[f] = Vector3d.length(p.x - layout.offsetX(f), p.y - layout.centerY - layout.radius, p.z);
 			}
 		}
-		return java.util.stream.IntStream.range(0, FACES).boxed()
-			.sorted((a, b) -> Double.compare(distance[b], distance[a])).mapToInt(Integer::intValue).toArray();
+		int[] order = new int[FACES];
+		for (int f = 0; f < FACES; f++) {
+			int i = f;
+			for (; i > 0 && distance[order[i - 1]] < distance[f]; i--) {
+				order[i] = order[i - 1];
+			}
+			order[i] = f;
+		}
+		return order;
 	}
 
 	private static void drawPass(RenderSectionManager manager, UniformBufferManager ubm, ChunkRenderMatrices matrices, TerrainRenderPass pass,
