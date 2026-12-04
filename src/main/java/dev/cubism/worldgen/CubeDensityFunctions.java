@@ -58,9 +58,9 @@ public final class CubeDensityFunctions {
 	}
 
 	public static NoiseRouter rewriteRouter(
-		NoiseRouter router, int centerY, int radiusBlocks, int surfaceY, int innerBedrockRadius, int deepslateDepth, int rounding
+		NoiseRouter router, int centerY, int radiusBlocks, int surfaceY, int innerBedrockRadius, int deepslateDepth, int rounding, int land
 	) {
-		DfRewriteRule rule = cubeRule(centerY, radiusBlocks, radiusBlocks, surfaceY, innerBedrockRadius, deepslateDepth, rounding, false);
+		DfRewriteRule rule = cubeRule(centerY, radiusBlocks, radiusBlocks, surfaceY, innerBedrockRadius, deepslateDepth, rounding, land, false);
 		return new NoiseRouter(
 			rule.rewrite(router.temperature()),
 			rule.rewrite(router.vegetation()),
@@ -80,7 +80,7 @@ public final class CubeDensityFunctions {
 	 */
 	public static DfRewriteRule cubeRule(
 		int centerY, int radiusBlocks, int surfaceNoiseRadius, int surfaceY, int innerBedrockRadius, int deepslateDepth, int rounding,
-		boolean squareFloor
+		int land, boolean squareFloor
 	) {
 		Map<DensityFunction, DensityFunction> memo = new IdentityHashMap<>();
 		return new DfRewriteRule() {
@@ -124,7 +124,7 @@ public final class CubeDensityFunctions {
 				DensityFunction rewrittenChildren = unwrapped.rewriteChildren(this);
 				DensityFunction transformed = transformNode(
 					rewrittenChildren, autoShiftYNoise, centerY, radiusBlocks, surfaceNoiseRadius, surfaceY, innerBedrockRadius, deepslateDepth, rounding,
-					squareFloor
+					land, squareFloor
 				);
 				memo.put(fn, transformed);
 				return transformed;
@@ -152,6 +152,7 @@ public final class CubeDensityFunctions {
 		int innerBedrockRadius,
 		int deepslateDepth,
 		int rounding,
+		int land,
 		boolean squareFloor
 	) {
 		if (fn instanceof NoiseFunction nf && nf.yScale() == 0.0) {
@@ -168,6 +169,7 @@ public final class CubeDensityFunctions {
 				centerY,
 				surfaceNoiseRadius,
 				rounding,
+				land,
 				nf.range()
 			);
 		}
@@ -228,6 +230,7 @@ public final class CubeDensityFunctions {
 		int centerY,
 		int radiusBlocks,
 		int rounding,
+		int land,
 		Interval range
 	) implements DensityFunction {
 		@Override
@@ -240,6 +243,7 @@ public final class CubeDensityFunctions {
 			int cy = this.centerY;
 			double r = this.radiusBlocks;
 			int rounding = this.rounding;
+			int land = this.land;
 			boolean continentalness = this.noise.is(Noises.CONTINENTALNESS) || this.noise.is(Noises.CONTINENTALNESS_LARGE);
 
 			return new DensitySampler() {
@@ -256,7 +260,7 @@ public final class CubeDensityFunctions {
 					double ny = surface[1] * s + sySampler.sampleValue(ctx, x, y, z);
 					double nz = surface[2] * s + szSampler.sampleValue(ctx, x, y, z);
 					float value = (float) compiledNoise.get(nx, ny, nz);
-					return continentalness ? value + edgeLandBias(surface, r, rounding) : value;
+					return continentalness ? CubeDensityFunctions.land(value, land) + edgeLandBias(surface, r, rounding) : value;
 				}
 			};
 		}
@@ -269,7 +273,7 @@ public final class CubeDensityFunctions {
 			if (nx == this.shiftX && ny == this.shiftY && nz == this.shiftZ) {
 				return this;
 			}
-			return new CubeSurfaceNoiseFunction(this.noise, this.scale, nx, ny, nz, this.centerY, this.radiusBlocks, this.rounding, this.range);
+			return new CubeSurfaceNoiseFunction(this.noise, this.scale, nx, ny, nz, this.centerY, this.radiusBlocks, this.rounding, this.land, this.range);
 		}
 
 		@Override
@@ -281,6 +285,29 @@ public final class CubeDensityFunctions {
 		public MapCodec<? extends DensityFunction> codec() {
 			return NoiseFunction.CODEC;
 		}
+	}
+
+	/** Continentalness under -0.19 is sea, and over -0.11 is land. */
+	private static final float ALL_SEA_CENTER = -0.62F;
+	private static final float ALL_SEA_TOP = -0.22F;
+	private static final float ALL_LAND_CENTER = 0.5F;
+	private static final float ALL_LAND_BOTTOM = 0.05F;
+	/** How much of the variation of the noise stays at the ends of the setting, so that the floor and the hills are not flat. */
+	private static final float END_VARIATION = 0.4F;
+
+	/**
+	 * Continentalness for the land setting, from -100 to 100. At an end every value is sea or land, with some of the
+	 * variation of the noise, which also keeps deep and shallow sea. Between, the noise moves toward that end by the
+	 * share of the setting, so that only the most inland ground stays land on a mostly sea cube.
+	 */
+	public static float land(float value, int land) {
+		if (land == 0) {
+			return value;
+		}
+		float end = land < 0
+			? Math.min(ALL_SEA_TOP, value * END_VARIATION + ALL_SEA_CENTER)
+			: Math.max(ALL_LAND_BOTTOM, value * END_VARIATION + ALL_LAND_CENTER);
+		return Mth.lerp(Math.abs(land) / 100.0F, value, end);
 	}
 
 	/**

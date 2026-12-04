@@ -11,6 +11,7 @@ import com.mojang.serialization.codecs.RecordCodecBuilder;
 import dev.cubism.CubismMod;
 import dev.cubism.core.CoreCavern;
 import dev.cubism.worldgen.CubeSettings;
+import dev.cubism.worldgen.FlatLayers;
 import dev.cubism.worldgen.structure.SeamFold;
 import dev.cubism.cube.CubePlanetMath;
 import dev.cubism.cube.SeamLayout;
@@ -426,9 +427,47 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 			return future;
 		}
 		return future.thenApply(chunk -> {
+			if (layout.flat() != null) {
+				fillFlat(chunk, layout, layout.flat());
+			}
 			clearOutsideWedge(chunk, layout);
 			return chunk;
 		});
+	}
+
+	/** A flat cube skips the surface rules and the caves: {@link #fillFlat} sets every block. */
+	@Inject(method = {"buildSurface", "generateCarvers"}, at = @At("HEAD"), cancellable = true)
+	private void cubism$flatSkips(CallbackInfo ci) {
+		SeamLayout layout = SeamLayout.of((NoiseBasedChunkGenerator) (Object) this);
+		if (layout != null && layout.flat() != null) {
+			ci.cancel();
+		}
+	}
+
+	/** Sets every block of a flat cube by its depth, which also removes the water that the aquifer put above the ground. */
+	private static void fillFlat(ChunkAccess chunk, SeamLayout layout, FlatLayers flat) {
+		int minX = chunk.getPos().getMinBlockX();
+		int minZ = chunk.getPos().getMinBlockZ();
+		for (int x = 0; x < 16; x++) {
+			for (int z = 0; z < 16; z++) {
+				if (!layout.inRegion(minX + x, minZ + z)) {
+					continue;
+				}
+				for (int y = chunk.getMinY(); y < chunk.getMaxY(); y++) {
+					BlockState state = flat.at(layout.depthAt(minX + x, y, minZ + z), layout.deepslateDepth, layout.coreDepth - CoreCavern.BEDROCK_TOP);
+					LevelChunkSection section = chunk.getSection(chunk.getSectionIndex(y));
+					if (section.getBlockState(x, y & 15, z) != state) {
+						section.setBlockState(x, y & 15, z, state, false);
+					}
+				}
+			}
+		}
+		EnumSet<Heightmap.Types> types = EnumSet.noneOf(Heightmap.Types.class);
+		for (var entry : chunk.getHeightmaps()) {
+			types.add(entry.getKey());
+			chunk.setHeightmap(entry.getKey(), new long[entry.getValue().getRawData().length]);
+		}
+		Heightmap.primeHeightmaps(chunk, types);
 	}
 
 	private static void clearOutsideWedge(ChunkAccess chunk, SeamLayout layout) {

@@ -26,6 +26,10 @@ final class IconToggle extends AbstractWidget {
 		this.setTooltip(Tooltip.create(Component.translatable(key)));
 	}
 
+	boolean on() {
+		return this.on;
+	}
+
 	@Override
 	public void onClick(MouseButtonEvent event, boolean doubleClick) {
 		this.on = !this.on;

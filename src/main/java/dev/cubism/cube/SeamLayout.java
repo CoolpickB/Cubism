@@ -88,6 +88,10 @@ public final class SeamLayout {
 	/** Distance between region centers. A wedge is 2(R + open height) + 1 blocks wide at the top, and region edges are chunk-aligned. */
 	public final int spacing;
 	private int overworldRadius;
+	/** The land setting of the cube, see {@link CubeSettings#land}. The Nether has no sea, so it keeps 0. */
+	private int land;
+	/** The blocks of a flat cube, or null for the terrain of the noise. */
+	private dev.cubism.worldgen.@Nullable FlatLayers flat;
 	private final int[][] rotations = new int[FACES.length + 1][];
 	private final int[][][] motions = new int[FACES.length + 1][FACES.length + 1][];
 
@@ -105,7 +109,10 @@ public final class SeamLayout {
 
 	public static SeamLayout of(CubeSettings settings) {
 		int[] depths = settings.layerDepths();
-		return new SeamLayout(settings.diameterChunks(), depths[0], depths[1]);
+		SeamLayout layout = new SeamLayout(settings.diameterChunks(), depths[0], depths[1]);
+		layout.land = settings.land();
+		layout.flat = settings.flat().orElse(null);
+		return layout;
 	}
 
 	private SeamLayout(int radius, int surfaceY, int openHeight, int innerBedrockRadius, int deepslateDepth, boolean nether) {
@@ -745,6 +752,21 @@ public final class SeamLayout {
 	 * has the smallest rounding at every setting: its cave noise is flat on each face, and a rounded floor sinks under
 	 * storage Y 0. A rounded Nether needs storage below its floor, as the overworld has under its surface.
 	 */
+	public dev.cubism.worldgen.@Nullable FlatLayers flat() {
+		return this.flat;
+	}
+
+	/** Blocks under the surface at a storage position: 1 for the top block, 0 or less above the ground. */
+	public double depthAt(int sx, int sy, int sz) {
+		int[] cube = new int[3];
+		this.toCube(this.faceIndexAt(sx), sx, sy, sz, cube);
+		return -CubePlanetMath.roundedCubeDistance(cube[0], cube[1] - this.centerY, cube[2], this.radius, this.edgeRounding());
+	}
+
+	public int land() {
+		return this.land;
+	}
+
 	public int edgeRounding() {
 		return this.nether ? CubePlanetMath.MIN_EDGE_ROUNDING : CubePlanetMath.edgeRounding();
 	}

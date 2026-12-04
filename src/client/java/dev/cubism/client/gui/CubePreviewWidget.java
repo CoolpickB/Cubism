@@ -1,5 +1,8 @@
 package dev.cubism.client.gui;
 
+import dev.cubism.worldgen.FlatLayers;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import dev.cubism.worldgen.CubeBiomeMap;
@@ -208,6 +211,8 @@ final class CubePreviewWidget extends AbstractWidget {
 	private int radiusBlocks = 1;
 	private int deepslateDepth = 1;
 	private int coreDepth = 2;
+	/** The blocks of a flat cube, which the cut shows in place of stone, deepslate, ores and lava; null for normal terrain. */
+	private @Nullable FlatLayers flat;
 	private @Nullable LayerListener layerListener;
 	/** The ring that a drag moves: 0 the deepslate, 1 the core, or -1 none. */
 	private int draggedRing = -1;
@@ -297,6 +302,10 @@ final class CubePreviewWidget extends AbstractWidget {
 			this.deepslateDepth = deepslateDepth;
 			this.coreDepth = coreDepth;
 		}
+	}
+
+	void setFlat(@Nullable FlatLayers flat) {
+		this.flat = flat;
 	}
 
 	void setLayerListener(LayerListener listener) {
@@ -531,7 +540,8 @@ final class CubePreviewWidget extends AbstractWidget {
 		float core = this.ringRadius(this.coreDepth);
 		float strip = Math.min(SURFACE_STRIP, (1.0F - deepslate) / 2.0F);
 		float[][] bands = {{deepslate, 1.0F - strip}, {core, deepslate}};
-		int[] bandColors = {STONE, DEEPSLATE};
+		FlatLayers flat = this.flat;
+		int[] bandColors = flat == null ? new int[] {STONE, DEEPSLATE} : new int[] {blockColor(flat.top()), blockColor(flat.lower())};
 		for (int[] axes : CUT_FACES) {
 			Vector3f normal = new Vector3f();
 			normal.setComponent(axes[0], 1.0F);
@@ -539,14 +549,28 @@ final class CubePreviewWidget extends AbstractWidget {
 			for (int b = 0; b < bands.length; b++) {
 				float lo = bands[b][0];
 				float hi = bands[b][1];
+				if (bandColors[b] == 0) {
+					continue;
+				}
 				int color = ARGB.scaleRGB(bandColors[b], shade);
 				count = this.addCutRect(quads, colors, count, view, axes, lo, hi, 0.0F, hi, color);
 				count = this.addCutRect(quads, colors, count, view, axes, 0.0F, lo, lo, hi, color);
 			}
-			count = this.addOreCells(quads, colors, count, view, axes, core, 1.0F - strip, shade, map.cells);
+			if (flat == null) {
+				count = this.addOreCells(quads, colors, count, view, axes, core, 1.0F - strip, shade, map.cells);
+			}
 			count = this.addCutRect(quads, colors, count, view, axes, 0.0F, core, 0.0F, core, ARGB.scaleRGB(BEDROCK, shade));
-			count = this.addLavaSea(quads, colors, count, view, axes, core, shade);
-			count = this.addSurfaceStrip(quads, colors, count, view, axes, strip, shade, map, highlighted);
+			if (flat == null) {
+				count = this.addLavaSea(quads, colors, count, view, axes, core, shade);
+			}
+			// Grass takes the color of its biome, as on the outer faces. Another surface block has one color.
+			if (flat == null || flat.surface() == Blocks.GRASS_BLOCK) {
+				count = this.addSurfaceStrip(quads, colors, count, view, axes, strip, shade, map, highlighted);
+			} else if (flat.surface() != Blocks.AIR) {
+				int color = ARGB.scaleRGB(blockColor(flat.surface()), shade);
+				count = this.addCutRect(quads, colors, count, view, axes, 1.0F - strip, 1.0F, 0.0F, 1.0F, color);
+				count = this.addCutRect(quads, colors, count, view, axes, 0.0F, 1.0F - strip, 1.0F - strip, 1.0F, color);
+			}
 		}
 		return count;
 	}
@@ -672,6 +696,11 @@ final class CubePreviewWidget extends AbstractWidget {
 			count = this.addCutRect(quads, colors, count, view, axes, 1.0F - strip, 1.0F, 1.0F - strip, 1.0F, color);
 		}
 		return count;
+	}
+
+	/** The map color of a block, or 0 for air, which the cut leaves open. */
+	private static int blockColor(Block block) {
+		return block == Blocks.AIR ? 0 : ARGB.opaque(block.defaultMapColor().col);
 	}
 
 	/** The index in {@link SeamLayout#FACES} of the face on the positive side of a cube axis. */

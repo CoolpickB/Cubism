@@ -50,6 +50,9 @@ public abstract class ChunkGeneratorMixin {
 			SeamLayout layout = SeamLayout.of(settings);
 			((CubeSettings.Holder) (Object) generator).cubism$setLayout(layout);
 			((SeamRandomState) (Object) randomState).cubism$enableSeams(layout);
+			if (layout.flat() != null) {
+				((SeamRandomState) (Object) randomState).cubism$enableFlat(generator.generatorSettings().value().noiseRouter().finalDensity());
+			}
 			if (settings.shiftsClimate()) {
 				RandomStateAccessor router = (RandomStateAccessor) (Object) randomState;
 				router.cubism$setRouter(CubeDensityFunctions.withClimateShift(router.cubism$getRouter(), settings.temperature(), settings.humidity()));

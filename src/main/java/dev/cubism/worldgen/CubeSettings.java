@@ -15,6 +15,7 @@ import org.jspecify.annotations.Nullable;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * Settings of one cube world, set in the Customize screen. The overworld generator keeps them, so they are saved in
@@ -23,23 +24,26 @@ import java.util.Map;
  * @param pregen what to generate before the first player joins
  * @param temperature a shift of the temperature of the climate, in hundredths of its range: 100 is a full range hotter
  * @param humidity a shift of the humidity of the climate, in hundredths of its range
+ * @param land how far the land takes over the sea, from -100, all sea, to 100, all land, see {@link CubeDensityFunctions#land}
  * @param extraItemSources whether trades, gifts and drops give the items that a finite cube may lack, see {@code DESIGN.md}
  * @param deepslateDepth blocks from the surface down to the top of the deepslate, see {@link #layerDepths}
  * @param coreDepth blocks from the surface down to the top of the bedrock core, see {@link #layerDepths}
  * @param climate how the temperature changes over the cube, see {@link CubeClimate}
  * @param faceBiomes the biomes that each face may pick from. A face without biomes picks as vanilla does
+ * @param flat the blocks of a flat cube, or empty for the terrain of the noise
  */
 public record CubeSettings(
-	int diameterChunks, int edgeRounding, Direction spawnFace, Pregen pregen, int temperature, int humidity, boolean extraItemSources,
-	int deepslateDepth, int coreDepth, ClimateMode climate, Map<Direction, List<ResourceKey<Biome>>> faceBiomes
+	int diameterChunks, int edgeRounding, Direction spawnFace, Pregen pregen, int temperature, int humidity, int land, boolean extraItemSources,
+	int deepslateDepth, int coreDepth, ClimateMode climate, Map<Direction, List<ResourceKey<Biome>>> faceBiomes,
+	Optional<FlatLayers> flat
 ) {
 	public static final int MIN_CLIMATE_SHIFT = -100;
 	public static final int MAX_CLIMATE_SHIFT = 100;
 
 	/** The cube of worlds made before these settings existed. New worlds take their values from the world preset. */
 	public static final CubeSettings DEFAULT = new CubeSettings(
-		CubePlanetMath.TINY_DIAMETER_CHUNKS, CubePlanetMath.DEFAULT_EDGE_ROUNDING, Direction.UP, Pregen.OFF, 0, 0, false,
-		CubePlanetMath.DEFAULT_DEEPSLATE_DEPTH, CubePlanetMath.DEFAULT_CORE_DEPTH, ClimateMode.EVEN, Map.of()
+		CubePlanetMath.TINY_DIAMETER_CHUNKS, CubePlanetMath.DEFAULT_EDGE_ROUNDING, Direction.UP, Pregen.OFF, 0, 0, 0, false,
+		CubePlanetMath.DEFAULT_DEEPSLATE_DEPTH, CubePlanetMath.DEFAULT_CORE_DEPTH, ClimateMode.EVEN, Map.of(), Optional.empty()
 	);
 
 	public static final Codec<CubeSettings> CODEC = RecordCodecBuilder.create(i -> i.group(
@@ -53,6 +57,7 @@ public record CubeSettings(
 		// A world without the fields has the climate of the vanilla noise.
 		Codec.intRange(MIN_CLIMATE_SHIFT, MAX_CLIMATE_SHIFT).optionalFieldOf("temperature", 0).forGetter(CubeSettings::temperature),
 		Codec.intRange(MIN_CLIMATE_SHIFT, MAX_CLIMATE_SHIFT).optionalFieldOf("humidity", 0).forGetter(CubeSettings::humidity),
+		Codec.intRange(MIN_CLIMATE_SHIFT, MAX_CLIMATE_SHIFT).optionalFieldOf("land", 0).forGetter(CubeSettings::land),
 		// A world without the field keeps the vanilla trades, gifts and drops.
 		Codec.BOOL.optionalFieldOf("extra_item_sources", false).forGetter(CubeSettings::extraItemSources),
 		Codec.intRange(1, CubePlanetMath.MAX_CRUST_DEPTH)
@@ -61,7 +66,9 @@ public record CubeSettings(
 			.optionalFieldOf("core_depth", CubePlanetMath.DEFAULT_CORE_DEPTH).forGetter(CubeSettings::coreDepth),
 		ClimateMode.CODEC.optionalFieldOf("climate", ClimateMode.EVEN).forGetter(CubeSettings::climate),
 		Codec.unboundedMap(Direction.CODEC, ResourceKey.codec(Registries.BIOME).listOf())
-			.optionalFieldOf("face_biomes", Map.of()).forGetter(CubeSettings::faceBiomes)
+			.optionalFieldOf("face_biomes", Map.of()).forGetter(CubeSettings::faceBiomes),
+		// A world without the field has the terrain of the noise.
+		FlatLayers.CODEC.optionalFieldOf("flat").forGetter(CubeSettings::flat)
 	).apply(i, CubeSettings::new));
 
 	public CubeSettings {
@@ -107,47 +114,58 @@ public record CubeSettings(
 	}
 
 	public CubeSettings withDiameterChunks(int diameterChunks) {
-		return new CubeSettings(diameterChunks, this.edgeRounding, this.spawnFace, this.pregen, this.temperature, this.humidity, this.extraItemSources, this.deepslateDepth, this.coreDepth, this.climate, this.faceBiomes);
+		return new CubeSettings(diameterChunks, this.edgeRounding, this.spawnFace, this.pregen, this.temperature, this.humidity, this.land, this.extraItemSources, this.deepslateDepth, this.coreDepth, this.climate, this.faceBiomes, this.flat);
 	}
 
 	public CubeSettings withEdgeRounding(int edgeRounding) {
-		return new CubeSettings(this.diameterChunks, edgeRounding, this.spawnFace, this.pregen, this.temperature, this.humidity, this.extraItemSources, this.deepslateDepth, this.coreDepth, this.climate, this.faceBiomes);
+		return new CubeSettings(this.diameterChunks, edgeRounding, this.spawnFace, this.pregen, this.temperature, this.humidity, this.land, this.extraItemSources, this.deepslateDepth, this.coreDepth, this.climate, this.faceBiomes, this.flat);
 	}
 
 	public CubeSettings withPregen(Pregen pregen) {
-		return new CubeSettings(this.diameterChunks, this.edgeRounding, this.spawnFace, pregen, this.temperature, this.humidity, this.extraItemSources, this.deepslateDepth, this.coreDepth, this.climate, this.faceBiomes);
+		return new CubeSettings(this.diameterChunks, this.edgeRounding, this.spawnFace, pregen, this.temperature, this.humidity, this.land, this.extraItemSources, this.deepslateDepth, this.coreDepth, this.climate, this.faceBiomes, this.flat);
 	}
 
 	public CubeSettings withTemperature(int temperature) {
-		return new CubeSettings(this.diameterChunks, this.edgeRounding, this.spawnFace, this.pregen, temperature, this.humidity, this.extraItemSources, this.deepslateDepth, this.coreDepth, this.climate, this.faceBiomes);
+		return new CubeSettings(this.diameterChunks, this.edgeRounding, this.spawnFace, this.pregen, temperature, this.humidity, this.land, this.extraItemSources, this.deepslateDepth, this.coreDepth, this.climate, this.faceBiomes, this.flat);
 	}
 
 	public CubeSettings withHumidity(int humidity) {
-		return new CubeSettings(this.diameterChunks, this.edgeRounding, this.spawnFace, this.pregen, this.temperature, humidity, this.extraItemSources, this.deepslateDepth, this.coreDepth, this.climate, this.faceBiomes);
+		return new CubeSettings(this.diameterChunks, this.edgeRounding, this.spawnFace, this.pregen, this.temperature, humidity, this.land, this.extraItemSources, this.deepslateDepth, this.coreDepth, this.climate, this.faceBiomes, this.flat);
+	}
+
+	public CubeSettings withLand(int land) {
+		return new CubeSettings(this.diameterChunks, this.edgeRounding, this.spawnFace, this.pregen, this.temperature, this.humidity, land, this.extraItemSources, this.deepslateDepth, this.coreDepth, this.climate, this.faceBiomes, this.flat);
 	}
 
 	public CubeSettings withExtraItemSources(boolean extraItemSources) {
-		return new CubeSettings(this.diameterChunks, this.edgeRounding, this.spawnFace, this.pregen, this.temperature, this.humidity, extraItemSources, this.deepslateDepth, this.coreDepth, this.climate, this.faceBiomes);
+		return new CubeSettings(this.diameterChunks, this.edgeRounding, this.spawnFace, this.pregen, this.temperature, this.humidity, this.land, extraItemSources, this.deepslateDepth, this.coreDepth, this.climate, this.faceBiomes, this.flat);
 	}
 
 	public CubeSettings withLayerDepths(int deepslateDepth, int coreDepth) {
 		return new CubeSettings(
-			this.diameterChunks, this.edgeRounding, this.spawnFace, this.pregen, this.temperature, this.humidity, this.extraItemSources, deepslateDepth, coreDepth, this.climate,
-			this.faceBiomes
+			this.diameterChunks, this.edgeRounding, this.spawnFace, this.pregen, this.temperature, this.humidity, this.land, this.extraItemSources, deepslateDepth, coreDepth, this.climate,
+			this.faceBiomes, this.flat
 		);
 	}
 
 	public CubeSettings withClimate(ClimateMode climate) {
 		return new CubeSettings(
-			this.diameterChunks, this.edgeRounding, this.spawnFace, this.pregen, this.temperature, this.humidity, this.extraItemSources, this.deepslateDepth,
-			this.coreDepth, climate, this.faceBiomes
+			this.diameterChunks, this.edgeRounding, this.spawnFace, this.pregen, this.temperature, this.humidity, this.land, this.extraItemSources, this.deepslateDepth,
+			this.coreDepth, climate, this.faceBiomes, this.flat
+		);
+	}
+
+	public CubeSettings withFlat(Optional<FlatLayers> flat) {
+		return new CubeSettings(
+			this.diameterChunks, this.edgeRounding, this.spawnFace, this.pregen, this.temperature, this.humidity, this.land, this.extraItemSources, this.deepslateDepth,
+			this.coreDepth, this.climate, this.faceBiomes, flat
 		);
 	}
 
 	public CubeSettings withFaceBiomes(Map<Direction, List<ResourceKey<Biome>>> faceBiomes) {
 		return new CubeSettings(
-			this.diameterChunks, this.edgeRounding, this.spawnFace, this.pregen, this.temperature, this.humidity, this.extraItemSources, this.deepslateDepth,
-			this.coreDepth, this.climate, faceBiomes
+			this.diameterChunks, this.edgeRounding, this.spawnFace, this.pregen, this.temperature, this.humidity, this.land, this.extraItemSources, this.deepslateDepth,
+			this.coreDepth, this.climate, faceBiomes, this.flat
 		);
 	}
 

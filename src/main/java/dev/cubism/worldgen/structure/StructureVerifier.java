@@ -72,6 +72,9 @@ public final class StructureVerifier {
 		CubePlanetMath.setEdgeRounding(cube.edgeRounding());
 		RandomState random = RandomState.create(noises, seed, settings.value());
 		((SeamRandomState) (Object) random).cubism$enableSeams(this.layout);
+		if (this.layout.flat() != null) {
+			((SeamRandomState) (Object) random).cubism$enableFlat(settings.value().noiseRouter().finalDensity());
+		}
 		if (cube.shiftsClimate()) {
 			RandomStateAccessor router = (RandomStateAccessor) (Object) random;
 			router.cubism$setRouter(CubeDensityFunctions.withClimateShift(router.cubism$getRouter(), cube.temperature(), cube.humidity()));

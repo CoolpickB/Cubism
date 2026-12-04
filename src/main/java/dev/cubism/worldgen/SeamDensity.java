@@ -58,7 +58,7 @@ public final class SeamDensity {
 		int surfaceNoiseRadius = layout.nether ? layout.radius + layout.openHeight / 2 : layout.radius;
 		this.cubeRule = CubeDensityFunctions.cubeRule(
 			layout.centerY, layout.radius, surfaceNoiseRadius, layout.surfaceY, layout.innerBedrockRadius, layout.deepslateDepth, layout.edgeRounding(),
-			layout.nether
+			layout.land(), layout.nether
 		);
 	}
 

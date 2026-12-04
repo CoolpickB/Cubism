@@ -1,5 +1,6 @@
 package dev.cubism.client.gui;
 
+import dev.cubism.worldgen.FlatLayers;
 import com.mojang.logging.LogUtils;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
@@ -61,6 +62,7 @@ import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Random;
@@ -85,7 +87,7 @@ public class CustomizeCubismScreen extends Screen {
 	private static final int PREVIEW_CELLS = 64;
 	private static final int SEARCH_CELLS = 24;
 	private static final int GAP = 4;
-	private static final int PATTERN_WIDTH = 90;
+	private static final int PATTERN_WIDTH = 82;
 	/** The climate sliders move in steps of this many hundredths of the climate range. */
 	private static final int CLIMATE_STEP = 5;
 	private static final int ARROW_WIDTH = 14;
@@ -122,10 +124,11 @@ public class CustomizeCubismScreen extends Screen {
 			Direction.SOUTH, List.of("snowy_plains", "ice_spikes", "snowy_taiga"),
 			Direction.WEST, List.of("snowy_plains", "ice_spikes", "snowy_taiga")
 		)),
+		Preset.land("ocean_world", Items.TROPICAL_FISH, CubeSettings.MIN_CLIMATE_SHIFT),
+		Preset.land("archipelago", Items.OAK_BOAT, -60),
 		Preset.faces("polar_planet", Items.BLUE_ICE, CubeSettings.ClimateMode.POLES, Map.of()),
 		Preset.of("wonderland", Items.CHERRY_SAPLING, List.of("cherry_grove", "flower_forest", "sunflower_plains", "meadow"), List.of()),
 		Preset.of("mushroom_island", Items.RED_MUSHROOM_BLOCK, List.of("mushroom_fields"), List.of()),
-		Preset.of("ocean_world", Items.TROPICAL_FISH, List.of("warm_ocean", "lukewarm_ocean", "cold_ocean", "frozen_ocean", "deep_ocean"), List.of()),
 		Preset.of("haunted_woods", Items.PALE_OAK_SAPLING, List.of("dark_forest", "pale_garden", "swamp"), List.of()),
 		Preset.of("giant_trees", Items.SPRUCE_LOG, List.of("old_growth_pine_taiga", "old_growth_spruce_taiga", "old_growth_birch_forest", "bamboo_jungle"), List.of()),
 		Preset.planet("desert_planet", Items.SAND, 60, -50, List.of("desert")),
@@ -169,6 +172,9 @@ public class CustomizeCubismScreen extends Screen {
 	private Button climateButton;
 	private ClimateSlider temperatureSlider;
 	private ClimateSlider humiditySlider;
+	private ClimateSlider landSlider;
+	private Button terrainButton;
+	private final BandButton[] bandButtons = new BandButton[3];
 	/** The face whose biomes the list edits, or null. */
 	private @Nullable Direction editedFace;
 	private final Set<Holder<Biome>> editedBiomes = new HashSet<>();
@@ -245,7 +251,10 @@ public class CustomizeCubismScreen extends Screen {
 		this.preview = this.addRenderableWidget(new CubePreviewWidget());
 		this.compass = this.addRenderableWidget(new IconToggle(COMPASS_ICON, "cubism.customize.compass", true, this.preview::setShowDirections));
 		this.preview.addOverlay(this.compass);
-		this.layers = this.addRenderableWidget(new IconToggle(PICKAXE_ICON, "cubism.customize.layers", false, this.preview::setCutaway));
+		this.layers = this.addRenderableWidget(new IconToggle(PICKAXE_ICON, "cubism.customize.layers", false, cutaway -> {
+			this.preview.setCutaway(cutaway);
+			this.refreshClimateButton();
+		}));
 		this.preview.addOverlay(this.layers);
 		this.preview.setLayerListener((deepslate, core) -> {
 			this.settings = this.settings.withLayerDepths(deepslate, core);
@@ -265,6 +274,24 @@ public class CustomizeCubismScreen extends Screen {
 			this.settings = this.settings.withHumidity(shift);
 			this.refresh();
 		}));
+		this.landSlider = this.addRenderableWidget(new ClimateSlider("cubism.customize.land.short", land -> {
+			this.settings = this.settings.withLand(land);
+			this.refresh();
+		}));
+		this.terrainButton = this.addRenderableWidget(Button.builder(Component.empty(), button -> {
+			this.settings = this.settings.withFlat(this.settings.flat().isPresent() ? Optional.empty() : Optional.of(FlatLayers.DEFAULT));
+			this.refresh();
+		}).build());
+		for (int i = 0; i < this.bandButtons.length; i++) {
+			int band = i;
+			Component name = Component.translatable("cubism.customize.flat.band." + band);
+			this.bandButtons[i] = this.addRenderableWidget(new BandButton(name, () -> {
+				FlatLayers flat = this.settings.flat().orElse(FlatLayers.DEFAULT);
+				this.minecraft.gui.setScreen(new BlockPickerScreen(this, Component.translatable("cubism.customize.flat.pick", name), flat.band(band), block -> {
+					this.settings = this.settings.withFlat(Optional.of(flat.withBand(band, block)));
+				}));
+			}));
+		}
 		this.preview.setFaceListener(this::editFace);
 		this.preview.setFaceMarks(this::faceColors);
 		this.sizeSlider = this.addRenderableWidget(this.sizeSlider());
@@ -353,11 +380,18 @@ public class CustomizeCubismScreen extends Screen {
 		this.preview.setRectangle(previewSize, previewSize, left + (inner - previewSize) / 2, top + GAP);
 		this.compass.setPosition(this.preview.getX() + 2, this.preview.getY() + 2);
 		this.layers.setPosition(this.preview.getX() + previewSize - 22, this.preview.getY() + 2);
-		this.climateButton.setRectangle(PATTERN_WIDTH, 20, left, climateRow);
-		int sliders = inner - PATTERN_WIDTH - 2 * 4;
-		this.temperatureSlider.setRectangle(sliders / 2, 20, left + PATTERN_WIDTH + 4, climateRow);
-		this.humiditySlider.setRectangle(sliders - sliders / 2, 20, left + inner - (sliders - sliders / 2), climateRow);
-		this.sizeSlider.setRectangle(inner, 20, left, sizeRow);
+		int slider = (inner - 2 * 4) / 3;
+		this.temperatureSlider.setRectangle(slider, 20, left, climateRow);
+		this.humiditySlider.setRectangle(slider, 20, left + slider + 4, climateRow);
+		this.landSlider.setRectangle(inner - 2 * (slider + 4), 20, left + 2 * (slider + 4), climateRow);
+		this.terrainButton.setRectangle(PATTERN_WIDTH, 20, left, climateRow);
+		int band = (inner - PATTERN_WIDTH - 4 - 2 * 4) / 3;
+		for (int i = 0; i < this.bandButtons.length; i++) {
+			int x = left + PATTERN_WIDTH + 4 + i * (band + 4);
+			this.bandButtons[i].setRectangle(i == 2 ? left + inner - x : band, 20, x, climateRow);
+		}
+		this.climateButton.setRectangle(PATTERN_WIDTH, 20, left, sizeRow);
+		this.sizeSlider.setRectangle(inner - PATTERN_WIDTH - 4, 20, left + PATTERN_WIDTH + 4, sizeRow);
 		this.backButton.setRectangle(ARROW_WIDTH, 20, left, seedRow);
 		this.forwardButton.setRectangle(ARROW_WIDTH, 20, left + ARROW_WIDTH + 2, seedRow);
 		int seedLeft = left + 2 * ARROW_WIDTH + 2 + GAP;
@@ -418,13 +452,13 @@ public class CustomizeCubismScreen extends Screen {
 		Set<Identifier> structures = new HashSet<>();
 		this.requiredStructures.forEach(key -> structures.add(key.identifier()));
 		return new Preset(
-			Component.empty(), null, Preset.SAVED_ICON, biomes, structures, this.settings.temperature(), this.settings.humidity(), this.settings.climate(), this.settings.faceBiomes()
+			Component.empty(), null, Preset.SAVED_ICON, biomes, structures, this.settings.temperature(), this.settings.humidity(), this.settings.land(), this.settings.climate(), this.settings.faceBiomes()
 		);
 	}
 
 	private void usePreset(Preset preset) {
 		// A preset replaces the whole climate: what it does not set goes back to the default.
-		this.settings = this.settings.withTemperature(preset.temperature).withHumidity(preset.humidity)
+		this.settings = this.settings.withTemperature(preset.temperature).withHumidity(preset.humidity).withLand(preset.land)
 			.withClimate(preset.climate).withFaceBiomes(preset.faceBiomes);
 		this.editFace(null);
 		this.requiredBiomes.clear();
@@ -749,9 +783,9 @@ public class CustomizeCubismScreen extends Screen {
 		return slider;
 	}
 
-	/** Whether two settings give the same map. The depths of the layers change nothing on the surface. */
+	/** Whether two settings give the same map. The layers and the flat blocks change nothing in the biome map. */
 	private static boolean sameMap(CubeSettings a, @Nullable CubeSettings b) {
-		return b != null && a.withLayerDepths(1, 2).equals(b.withLayerDepths(1, 2));
+		return b != null && a.withLayerDepths(1, 2).withFlat(Optional.empty()).equals(b.withLayerDepths(1, 2).withFlat(Optional.empty()));
 	}
 
 	private void showFound() {
@@ -789,7 +823,23 @@ public class CustomizeCubismScreen extends Screen {
 		this.climateButton.setMessage(Component.translatable("cubism.customize.climate.mode." + this.settings.climate().getSerializedName()));
 		this.temperatureSlider.show(this.settings.temperature());
 		this.humiditySlider.show(this.settings.humidity());
+		this.landSlider.show(this.settings.land());
 		this.preview.setSelectedFace(this.editedFace);
+		// The layer view has the terrain row in place of the climate row: the climate does not change the layers.
+		boolean layerView = this.layers.on();
+		FlatLayers flat = this.settings.flat().orElse(null);
+		this.temperatureSlider.visible = !layerView;
+		this.humiditySlider.visible = !layerView;
+		this.landSlider.visible = !layerView;
+		this.terrainButton.visible = layerView;
+		this.terrainButton.setMessage(Component.translatable(flat == null ? "cubism.customize.terrain.normal" : "cubism.customize.terrain.flat"));
+		for (int i = 0; i < this.bandButtons.length; i++) {
+			this.bandButtons[i].visible = layerView && flat != null;
+			if (flat != null) {
+				this.bandButtons[i].show(flat.band(i));
+			}
+		}
+		this.preview.setFlat(flat);
 	}
 
 	/** A slider for a climate shift, from {@link CubeSettings#MIN_CLIMATE_SHIFT} to {@link CubeSettings#MAX_CLIMATE_SHIFT}. */
@@ -985,7 +1035,7 @@ public class CustomizeCubismScreen extends Screen {
 	 * preset that the player saves has no description, and its name is the text that the player gave it.
 	 */
 	record Preset(
-		Component name, @Nullable Component description, Item icon, Set<Identifier> biomes, Set<Identifier> structures, int temperature, int humidity,
+		Component name, @Nullable Component description, Item icon, Set<Identifier> biomes, Set<Identifier> structures, int temperature, int humidity, int land,
 		CubeSettings.ClimateMode climate, Map<Direction, List<ResourceKey<Biome>>> faceBiomes
 	) {
 		static final Item SAVED_ICON = Items.FILLED_MAP;
@@ -997,10 +1047,11 @@ public class CustomizeCubismScreen extends Screen {
 			Identifier.CODEC.listOf().optionalFieldOf("structures", List.of()).forGetter(preset -> List.copyOf(preset.structures)),
 			Codec.intRange(CubeSettings.MIN_CLIMATE_SHIFT, CubeSettings.MAX_CLIMATE_SHIFT).optionalFieldOf("temperature", 0).forGetter(Preset::temperature),
 			Codec.intRange(CubeSettings.MIN_CLIMATE_SHIFT, CubeSettings.MAX_CLIMATE_SHIFT).optionalFieldOf("humidity", 0).forGetter(Preset::humidity),
+			Codec.intRange(CubeSettings.MIN_CLIMATE_SHIFT, CubeSettings.MAX_CLIMATE_SHIFT).optionalFieldOf("land", 0).forGetter(Preset::land),
 			CubeSettings.ClimateMode.CODEC.optionalFieldOf("climate", CubeSettings.ClimateMode.EVEN).forGetter(Preset::climate),
 			Codec.unboundedMap(Direction.CODEC, ResourceKey.codec(Registries.BIOME).listOf()).optionalFieldOf("face_biomes", Map.of()).forGetter(Preset::faceBiomes)
-		).apply(i, (name, biomes, structures, temperature, humidity, climate, faceBiomes) -> new Preset(
-			Component.literal(name), null, SAVED_ICON, Set.copyOf(biomes), Set.copyOf(structures), temperature, humidity, climate, faceBiomes
+		).apply(i, (name, biomes, structures, temperature, humidity, land, climate, faceBiomes) -> new Preset(
+			Component.literal(name), null, SAVED_ICON, Set.copyOf(biomes), Set.copyOf(structures), temperature, humidity, land, climate, faceBiomes
 		)));
 
 		Preset {
@@ -1008,12 +1059,17 @@ public class CustomizeCubismScreen extends Screen {
 		}
 
 		static Preset of(String key, Item icon, List<String> biomes, List<String> structures) {
-			return builtIn(key, icon, biomes, structures, 0, 0, CubeSettings.ClimateMode.EVEN, Map.of());
+			return builtIn(key, icon, biomes, structures, 0, 0, 0, CubeSettings.ClimateMode.EVEN, Map.of());
+		}
+
+		/** A preset that sets how much of the cube is land, see {@link CubeSettings#land}. */
+		static Preset land(String key, Item icon, int land) {
+			return builtIn(key, icon, List.of(), List.of(), 0, 0, land, CubeSettings.ClimateMode.EVEN, Map.of());
 		}
 
 		/** A preset that shifts the climate, in hundredths of its range, so that the biomes are common. */
 		static Preset planet(String key, Item icon, int temperature, int humidity, List<String> biomes) {
-			return builtIn(key, icon, biomes, List.of(), temperature, humidity, CubeSettings.ClimateMode.EVEN, Map.of());
+			return builtIn(key, icon, biomes, List.of(), temperature, humidity, 0, CubeSettings.ClimateMode.EVEN, Map.of());
 		}
 
 		/** A preset that gives faces their own biomes. */
@@ -1021,17 +1077,17 @@ public class CustomizeCubismScreen extends Screen {
 			Map<Direction, List<ResourceKey<Biome>>> faceBiomes = new EnumMap<>(Direction.class);
 			faces.forEach((face, paths) -> faceBiomes.put(face, paths.stream()
 				.map(path -> ResourceKey.create(Registries.BIOME, Identifier.withDefaultNamespace(path))).toList()));
-			return builtIn(key, icon, List.of(), List.of(), 0, 0, climate, faceBiomes);
+			return builtIn(key, icon, List.of(), List.of(), 0, 0, 0, climate, faceBiomes);
 		}
 
 		private static Preset builtIn(
-			String key, Item icon, List<String> biomes, List<String> structures, int temperature, int humidity,
+			String key, Item icon, List<String> biomes, List<String> structures, int temperature, int humidity, int land,
 			CubeSettings.ClimateMode climate, Map<Direction, List<ResourceKey<Biome>>> faceBiomes
 		) {
 			return new Preset(
 				Component.translatable("cubism.customize.preset." + key),
 				Component.translatable("cubism.customize.preset." + key + ".description"), icon,
-				ids(biomes), ids(structures), temperature, humidity, climate, faceBiomes
+				ids(biomes), ids(structures), temperature, humidity, land, climate, faceBiomes
 			);
 		}
 
@@ -1040,7 +1096,7 @@ public class CustomizeCubismScreen extends Screen {
 		}
 
 		Preset named(String name) {
-			return new Preset(Component.literal(name), null, this.icon, this.biomes, this.structures, this.temperature, this.humidity, this.climate, this.faceBiomes);
+			return new Preset(Component.literal(name), null, this.icon, this.biomes, this.structures, this.temperature, this.humidity, this.land, this.climate, this.faceBiomes);
 		}
 	}
 }
