@@ -7,6 +7,7 @@ import dev.cubism.CubismMod;
 import dev.cubism.cube.SeamLayout;
 import dev.cubism.debug.StructureAudit;
 import dev.cubism.worldgen.structure.StructureMargins;
+import dev.cubism.worldgen.structure.WholeRooms;
 import net.minecraft.core.Holder;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.RegistryAccess;
@@ -81,7 +82,37 @@ public abstract class StructureMixin {
 		if (!start.isValid() || layout == null) {
 			return start;
 		}
+		boolean jigsaw = !layout.nether && selected.value().type() == StructureType.JIGSAW && !selected.is(BuiltinStructures.ANCIENT_CITY);
+		if (jigsaw) {
+			// Jigsaw placement has no margin, so a start can lie past the square of its face. Only starts in the square
+			// fold onto the next face (see FoldedStarts), so such a structure showed as the slice that lies in its own
+			// wedge. It generates again from a chunk inward, as far as the square, and stays in the chunk of its placement.
+			int offset = layout.offsetX(layout.faceIndexAt(chunk.getMiddleBlockX()));
+			int cornerX = chunk.getMinBlockX() - offset;
+			int cornerZ = chunk.getMinBlockZ();
+			int dx = cornerX >= layout.radius ? -1 : cornerX < -layout.radius ? 1 : 0;
+			int dz = cornerZ >= layout.radius ? -1 : cornerZ < -layout.radius ? 1 : 0;
+			if (dx != 0 || dz != 0) {
+				for (int steps = 1; steps <= StructureMargins.MAX_INWARD; steps++) {
+					ChunkPos moved = new ChunkPos(chunk.x() + dx * steps, chunk.z() + dz * steps);
+					int x = moved.getMinBlockX() - offset;
+					int z = moved.getMinBlockZ();
+					if (x >= layout.radius || x < -layout.radius || z >= layout.radius || z < -layout.radius) {
+						continue;
+					}
+					StructureStart retry = original.call(
+						selected, dimension, registryAccess, chunkGenerator, biomeSource, climateSampler, randomState, templates, seed, moved, references, heightAccessor, validBiome);
+					if (retry.isValid()) {
+						return cubism$audit(selected, new StructureStart(selected.value(), chunk, references, new PiecesContainer(WholeRooms.offEdge(layout, retry).getPieces())));
+					}
+				}
+				return cubism$audit(selected, StructureStart.INVALID_START);
+			}
+		}
 		StructureStart settled = StructureMargins.settle(layout, selected, start);
+		if (settled != null && jigsaw) {
+			settled = WholeRooms.offEdge(layout, settled);
+		}
 		if (settled != null) {
 			return cubism$audit(selected, settled);
 		}
