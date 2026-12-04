@@ -371,7 +371,7 @@ final class CubePreviewWidget extends AbstractWidget {
 							addQuad(quads, count, grid, side, s, start, t);
 							grow(quads, count, grow);
 							Holder<Biome> biome = cells[s * side + start];
-							colors[count++] = ARGB.scaleRGB(BiomeColors.color(biome), highlighted == null || biome == highlighted ? shade : shade * DIMMED);
+							colors[count++] = ARGB.scaleRGB(this.surfaceColor(biome), highlighted == null || biome == highlighted ? shade : shade * DIMMED);
 						}
 						start = t;
 					}
@@ -477,7 +477,9 @@ final class CubePreviewWidget extends AbstractWidget {
 			graphics.fill(x - KNOB - 1, y - KNOB - 1, x + KNOB + 2, y + KNOB + 2, 0xFF000000);
 			graphics.fill(x - KNOB, y - KNOB, x + KNOB + 1, y + KNOB + 1, color);
 			Component label = ring == 0
-				? Component.translatable("cubism.customize.layers.deepslate", this.deepslateDepth)
+				? this.flat != null
+				? Component.translatable("cubism.customize.layers.band", BlockPickerScreen.name(this.flat.lower()), this.deepslateDepth)
+				: Component.translatable("cubism.customize.layers.deepslate", this.deepslateDepth)
 				: Component.translatable("cubism.customize.layers.core", this.coreDepth, 2 * (this.radiusBlocks - this.coreDepth) + 1);
 			// The deepslate ring is the outer one, so its label goes over the label of the core when they meet.
 			int labelY = Math.min(y - 4, coreLabel - 10);
@@ -563,14 +565,7 @@ final class CubePreviewWidget extends AbstractWidget {
 			if (flat == null) {
 				count = this.addLavaSea(quads, colors, count, view, axes, core, shade);
 			}
-			// Grass takes the color of its biome, as on the outer faces. Another surface block has one color.
-			if (flat == null || flat.surface() == Blocks.GRASS_BLOCK) {
-				count = this.addSurfaceStrip(quads, colors, count, view, axes, strip, shade, map, highlighted);
-			} else if (flat.surface() != Blocks.AIR) {
-				int color = ARGB.scaleRGB(blockColor(flat.surface()), shade);
-				count = this.addCutRect(quads, colors, count, view, axes, 1.0F - strip, 1.0F, 0.0F, 1.0F, color);
-				count = this.addCutRect(quads, colors, count, view, axes, 0.0F, 1.0F - strip, 1.0F - strip, 1.0F, color);
-			}
+			count = this.addSurfaceStrip(quads, colors, count, view, axes, strip, shade, map, highlighted);
 		}
 		return count;
 	}
@@ -675,7 +670,7 @@ final class CubePreviewWidget extends AbstractWidget {
 					continue;
 				}
 				float dim = highlighted == null || biome == highlighted ? shade : shade * DIMMED;
-				int color = ARGB.scaleRGB(BiomeColors.color(biome), dim);
+				int color = ARGB.scaleRGB(this.surfaceColor(biome), dim);
 				count = edge == 1
 					? this.addCutRect(quads, colors, count, view, axes, 1.0F - strip, 1.0F, t0, t1, color)
 					: this.addCutRect(quads, colors, count, view, axes, t0, t1, 1.0F - strip, 1.0F, color);
@@ -692,10 +687,31 @@ final class CubePreviewWidget extends AbstractWidget {
 		int t = Mth.clamp(Mth.floor((corner.dot(vector(faceAxes[1])) + 1.0F) * side / 2.0F), 0, side - 1);
 		Holder<Biome> biome = map.surface[face][s * side + t];
 		if (biome != null) {
-			int color = ARGB.scaleRGB(BiomeColors.color(biome), highlighted == null || biome == highlighted ? shade : shade * DIMMED);
+			int color = ARGB.scaleRGB(this.surfaceColor(biome), highlighted == null || biome == highlighted ? shade : shade * DIMMED);
 			count = this.addCutRect(quads, colors, count, view, axes, 1.0F - strip, 1.0F, 1.0F - strip, 1.0F, color);
 		}
 		return count;
+	}
+
+	/**
+	 * The color of a surface cell. A flat cube shows its top block, which is the surface block, or the first band under
+	 * a hollow one. Grass takes the grass color of the biome, as in the world.
+	 */
+	private int surfaceColor(Holder<Biome> biome) {
+		FlatLayers flat = this.flat;
+		if (flat == null) {
+			return BiomeColors.color(biome);
+		}
+		for (int band = 0; band < 3; band++) {
+			Block block = flat.band(band);
+			if (block == Blocks.GRASS_BLOCK) {
+				return ARGB.opaque(biome.value().getGrassColor(0.0, 0.0));
+			}
+			if (block != Blocks.AIR) {
+				return blockColor(block);
+			}
+		}
+		return BEDROCK;
 	}
 
 	/** The map color of a block, or 0 for air, which the cut leaves open. */

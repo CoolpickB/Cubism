@@ -104,6 +104,7 @@ public class CustomizeCubismScreen extends Screen {
 	private static final float SIDE_SHARE = 0.32F;
 	private static final Identifier COMPASS_ICON = Identifier.withDefaultNamespace("textures/item/compass_16.png");
 	private static final Identifier PICKAXE_ICON = Identifier.withDefaultNamespace("textures/item/iron_pickaxe.png");
+	private static final Identifier FLAT_PICKAXE_ICON = Identifier.withDefaultNamespace("textures/item/golden_pickaxe.png");
 	private static final Identifier LIST_BACKGROUND = Identifier.withDefaultNamespace("textures/gui/menu_list_background.png");
 
 	static final List<Preset> PRESETS = List.of(
@@ -840,6 +841,7 @@ public class CustomizeCubismScreen extends Screen {
 			}
 		}
 		this.preview.setFlat(flat);
+		this.layers.setIcon(flat == null ? PICKAXE_ICON : FLAT_PICKAXE_ICON);
 	}
 
 	/** A slider for a climate shift, from {@link CubeSettings#MIN_CLIMATE_SHIFT} to {@link CubeSettings#MAX_CLIMATE_SHIFT}. */

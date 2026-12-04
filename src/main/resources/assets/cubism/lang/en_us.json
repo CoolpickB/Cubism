@@ -6,6 +6,7 @@
   "cubism.customize.compass": "Face Labels",
   "cubism.customize.layers": "Layers",
   "cubism.customize.layers.deepslate": "Deepslate %s down",
+  "cubism.customize.layers.band": "%s %s down",
   "cubism.customize.layers.core": "Core %s down, %s wide",
   "cubism.customize.layers.slower": "Chunks generate slower",
   "cubism.customize.layers.scale": "Not to scale",

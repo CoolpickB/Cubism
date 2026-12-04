@@ -13,22 +13,22 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.level.EmptyBlockGetter;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.core.BlockPos;
 import org.jspecify.annotations.Nullable;
 
 import java.util.List;
 import java.util.Locale;
 import java.util.function.Consumer;
 
-/** Picks the block of one band of a flat cube, from the full blocks that have an item, or air for a hollow band. */
+/**
+ * Picks the block of one band of a flat cube, from every block of the game and of mods, as vanilla Superflat allows. Air
+ * leaves a band hollow. The other kinds of air would only do the same.
+ */
 final class BlockPickerScreen extends Screen {
 	private static final Identifier SLOT_SPRITE = Identifier.withDefaultNamespace("container/slot");
 	private static final List<Block> BLOCKS = BuiltInRegistries.BLOCK.stream()
-		.filter(block -> block == Blocks.AIR
-			|| block.asItem() != Items.AIR && block.defaultBlockState().isCollisionShapeFullBlock(EmptyBlockGetter.INSTANCE, BlockPos.ZERO))
+		.filter(block -> block == Blocks.AIR || !block.defaultBlockState().isAir())
 		.toList();
 	private final Screen parent;
 	private final Block current;
@@ -87,9 +87,15 @@ final class BlockPickerScreen extends Screen {
 		return block == Blocks.AIR ? Component.translatable("cubism.customize.flat.hollow") : block.getName();
 	}
 
-	/** The item that stands for a block. Air has no item, so a barrier stands for it. */
+	/** The item that stands for a block: a barrier for air, the bucket of a fluid, or nothing for a block without an item. */
 	static ItemStack icon(Block block) {
-		return new ItemStack(block == Blocks.AIR ? Items.BARRIER : block.asItem());
+		if (block == Blocks.AIR) {
+			return new ItemStack(Items.BARRIER);
+		}
+		if (block.asItem() != Items.AIR) {
+			return new ItemStack(block.asItem());
+		}
+		return new ItemStack(block.defaultBlockState().getFluidState().getType().getBucket());
 	}
 
 	private final class BlockList extends ObjectSelectionList<BlockList.Row> {

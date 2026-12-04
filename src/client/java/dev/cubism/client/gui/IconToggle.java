@@ -14,7 +14,7 @@ import java.util.function.Consumer;
 /** An icon over the cube preview that switches one of its views on and off. A switched off icon is gray. */
 final class IconToggle extends AbstractWidget {
 	private static final int SIZE = 20;
-	private final Identifier icon;
+	private Identifier icon;
 	private final Consumer<Boolean> onChange;
 	private boolean on;
 
@@ -24,6 +24,10 @@ final class IconToggle extends AbstractWidget {
 		this.on = on;
 		this.onChange = onChange;
 		this.setTooltip(Tooltip.create(Component.translatable(key)));
+	}
+
+	void setIcon(Identifier icon) {
+		this.icon = icon;
 	}
 
 	boolean on() {
