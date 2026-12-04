@@ -26,16 +26,16 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import java.util.concurrent.CompletableFuture;
 
 /**
- * The chunks of the space region stay empty: the void biome, no structures, no features. The terrain and the mobs
- * of the noise generator are skipped in {@code NoiseBasedChunkGeneratorMixin}.
+ * The chunks of the space region, and the chunks past every face region, stay empty: the void biome, no structures,
+ * no features. The terrain and the mobs of the noise generator are skipped in {@code NoiseBasedChunkGeneratorMixin}.
  */
 @Mixin(ChunkGenerator.class)
 public abstract class SpaceChunksMixin {
 	@Inject(method = "createBiomes", at = @At("HEAD"), cancellable = true)
-	private void cubism$voidInSpace(
+	private void cubism$voidInEmptyChunks(
 		RandomState randomState, Blender blender, StructureManager structureManager, ChunkAccess chunk, CallbackInfoReturnable<CompletableFuture<ChunkAccess>> cir
 	) {
-		if (this.cubism$inSpace(chunk.getPos())) {
+		if (this.cubism$empty(chunk.getPos())) {
 			Holder<Biome> nothing = structureManager.registryAccess().lookupOrThrow(Registries.BIOME).getOrThrow(Biomes.THE_VOID);
 			chunk.fillBiomesFromNoise((x, y, z) -> nothing);
 			cir.setReturnValue(CompletableFuture.completedFuture(chunk));
@@ -43,31 +43,31 @@ public abstract class SpaceChunksMixin {
 	}
 
 	@Inject(method = "applyBiomeDecoration", at = @At("HEAD"), cancellable = true)
-	private void cubism$noFeaturesInSpace(WorldGenLevel level, ChunkAccess chunk, StructureManager structureManager, CallbackInfo ci) {
-		if (this.cubism$inSpace(chunk.getPos())) {
+	private void cubism$noFeaturesInEmptyChunks(WorldGenLevel level, ChunkAccess chunk, StructureManager structureManager, CallbackInfo ci) {
+		if (this.cubism$empty(chunk.getPos())) {
 			ci.cancel();
 		}
 	}
 
 	@Inject(method = "createStructures", at = @At("HEAD"), cancellable = true)
-	private void cubism$noStructuresInSpace(
+	private void cubism$noStructuresInEmptyChunks(
 		RegistryAccess registryAccess, ChunkGeneratorStructureState state, StructureManager structureManager, ChunkAccess chunk,
 		StructureTemplateManager templates, ResourceKey<Level> level, CallbackInfo ci
 	) {
-		if (this.cubism$inSpace(chunk.getPos())) {
+		if (this.cubism$empty(chunk.getPos())) {
 			ci.cancel();
 		}
 	}
 
 	@Inject(method = "createReferences", at = @At("HEAD"), cancellable = true)
-	private void cubism$noReferencesInSpace(WorldGenLevel level, StructureManager structureManager, ChunkAccess chunk, CallbackInfo ci) {
-		if (this.cubism$inSpace(chunk.getPos())) {
+	private void cubism$noReferencesInEmptyChunks(WorldGenLevel level, StructureManager structureManager, ChunkAccess chunk, CallbackInfo ci) {
+		if (this.cubism$empty(chunk.getPos())) {
 			ci.cancel();
 		}
 	}
 
-	private boolean cubism$inSpace(ChunkPos pos) {
+	private boolean cubism$empty(ChunkPos pos) {
 		SeamLayout layout = SeamLayout.of((ChunkGenerator) (Object) this);
-		return layout != null && layout.inSpace(pos.getMiddleBlockX(), pos.getMiddleBlockZ());
+		return layout != null && layout.emptyChunk(pos);
 	}
 }

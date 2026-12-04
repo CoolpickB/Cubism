@@ -397,22 +397,22 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 		return original.call(heights, randomState, x, z, column, tester);
 	}
 
-	/** Space has no terrain, see {@code SpaceChunksMixin}. */
+	/** Space and the chunks past every face region have no terrain, see {@code SpaceChunksMixin}. */
 	@Inject(method = "buildTerrain", at = @At("HEAD"), cancellable = true)
-	private void cubism$noTerrainInSpace(
+	private void cubism$noTerrainInEmptyChunks(
 		ChunkAccess chunk, Blender blender, RandomState randomState, StructureManager structureManager, BiomeManager biomeManager,
 		@Nullable WorldGenRegion carverRegion, Set<Holder<Biome>> possibleBiomes, CallbackInfoReturnable<CompletableFuture<ChunkAccess>> cir
 	) {
 		SeamLayout layout = SeamLayout.of((NoiseBasedChunkGenerator) (Object) this);
-		if (layout != null && layout.inSpace(chunk.getPos().getMiddleBlockX(), chunk.getPos().getMiddleBlockZ())) {
+		if (layout != null && layout.emptyChunk(chunk.getPos())) {
 			cir.setReturnValue(CompletableFuture.completedFuture(chunk));
 		}
 	}
 
 	@Inject(method = "spawnOriginalMobs", at = @At("HEAD"), cancellable = true)
-	private void cubism$noMobsInSpace(WorldGenRegion region, CallbackInfo ci) {
+	private void cubism$noMobsInEmptyChunks(WorldGenRegion region, CallbackInfo ci) {
 		SeamLayout layout = SeamLayout.of((NoiseBasedChunkGenerator) (Object) this);
-		if (layout != null && layout.inSpace(region.getCenter().getMiddleBlockX(), region.getCenter().getMiddleBlockZ())) {
+		if (layout != null && layout.emptyChunk(region.getCenter())) {
 			ci.cancel();
 		}
 	}

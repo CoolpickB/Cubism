@@ -328,6 +328,18 @@ public final class SeamLayout {
 		return this.fold.get(face, edge);
 	}
 
+	/**
+	 * True for a chunk that stays empty: in space, or touching no face region. A region-less chunk would hold only
+	 * what the wedge clearing erases, and a view distance past the region loads many of them (issue #28).
+	 */
+	public boolean emptyChunk(ChunkPos pos) {
+		if (this.inSpace(pos.getMiddleBlockX(), pos.getMiddleBlockZ())) {
+			return true;
+		}
+		return !this.inRegion(pos.getMinBlockX(), pos.getMinBlockZ()) && !this.inRegion(pos.getMaxBlockX(), pos.getMinBlockZ())
+			&& !this.inRegion(pos.getMinBlockX(), pos.getMaxBlockZ()) && !this.inRegion(pos.getMaxBlockX(), pos.getMaxBlockZ());
+	}
+
 	public boolean inRegion(int storageX, int storageZ) {
 		int index = Math.floorDiv(storageX + this.spacing / 2, this.spacing);
 		return index >= 0 && index < FACES.length && Math.abs(storageZ) < this.spacing / 2;
