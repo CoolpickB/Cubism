@@ -29,13 +29,11 @@ import java.util.List;
  * as a road or a field, bends over the edge without a cut and stays. An underground structure folds about the diagonal
  * at the depth of its first piece (see {@link dev.cubism.worldgen.structure.SeamFold.Fold#atDepth}), and a structure in the
  * Nether cave folds each piece at its own height. Its passages cross the
- * diagonal, and a room must lie wholly on one face (see {@link WholeRooms}). The corner is refused for every piece.
+ * diagonal, and a room must lie wholly on one face (see {@link WholeRooms#refusesChild}). The corner is refused for every
+ * piece. Lithostitched has its own copy of the placer, see {@link dev.cubism.compat.lithostitched.mixin.StructurePoolGeneratorMixin}.
  */
 @Mixin(targets = "net.minecraft.world.level.levelgen.structure.pools.JigsawPlacement$Placer")
 public abstract class JigsawPlacerMixin {
-	/** The tallest piece, in blocks, that the fold bends without a visible cut. */
-	private static final int FLAT_HEIGHT = 3;
-
 	@Shadow
 	@Final
 	private ChunkGenerator chunkGenerator;
@@ -53,18 +51,8 @@ public abstract class JigsawPlacerMixin {
 		@Local(ordinal = 2) BoundingBox template, @Local(ordinal = 3) BoundingBox placed, @Local(ordinal = 1) StructurePoolElement element
 	) {
 		SeamLayout layout = SeamLayout.of(this.chunkGenerator);
-		if (layout != null) {
-			// The height is that of the template. The box in the placer is taller for a piece with connectors of its own,
-			// which the expansion hack makes room for, so a road would pass as tall.
-			if (layout.splitsAtEdge(placed, template.getYSpan() > FLAT_HEIGHT)) {
-				return true;
-			}
-			// In the Nether each piece folds at its own height (see FoldedStarts#copy).
-			BoundingBox hingeBox = layout.nether ? placed : ((StructurePiece) this.pieces.getFirst()).getBoundingBox();
-			int hinge = layout.hingeDepth(hingeBox.getCenter().getY());
-			if (hinge != 0 && WholeRooms.isRoom(element, placed) && !WholeRooms.onOneFace(layout, placed, hinge)) {
-				return true;
-			}
+		if (layout != null && WholeRooms.refusesChild(layout, element, placed, template, ((StructurePiece) this.pieces.getFirst()).getBoundingBox())) {
+			return true;
 		}
 		return original.call(free, piece, op);
 	}

@@ -28,6 +28,7 @@ To play, select the **Cubism** world type when you create a world. The mod must 
 | Entity Culling | 🟡 | Entity Culling does not cull the entities of other faces. |
 | Iris | 🟢 | Shader packs load. Only Complementary Unbound r5.9.3 follows the shape of the cube. |
 | Lithium | 🟢 | Turns off a few options for collisions, hoppers and redstone. |
+| Lithostitched | 🟢 | Lithostitched has its own jigsaw generator. Cubism keeps its village houses off the edges, as for vanilla villages. |
 | More Culling | 🟡 | |
 | Sodium | 🟢 | |
 | Voxy | 🟢 | |

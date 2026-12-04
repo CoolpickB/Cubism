@@ -22,7 +22,26 @@ public final class WholeRooms {
 		"trial_chambers/corridor/", "trial_chambers/hallway/", "ancient_city/walls/", "ancient_city/city_center/walls/", "ancient_city/city/entrance/"
 	};
 
+	/** The tallest piece, in blocks, that the fold bends without a visible cut. */
+	private static final int FLAT_HEIGHT = 3;
+
 	private WholeRooms() {
+	}
+
+	/**
+	 * Whether the jigsaw placer must refuse a child piece. The fold opens a gap above an edge, so a house on both sides
+	 * of it would show a cut. A flat piece, such as a road or a field, bends over the edge without a cut and stays. An
+	 * underground room must lie wholly on one face. {@code template} is the box of the template, whose height counts:
+	 * {@code placed} is taller for a piece with connectors of its own, which the expansion hack makes room for, so a road
+	 * would pass as tall. {@code first} is the box of the first piece of the structure, which sets the hinge.
+	 */
+	public static boolean refusesChild(SeamLayout layout, StructurePoolElement element, BoundingBox placed, BoundingBox template, BoundingBox first) {
+		if (layout.splitsAtEdge(placed, template.getYSpan() > FLAT_HEIGHT)) {
+			return true;
+		}
+		// In the Nether each piece folds at its own height (see FoldedStarts#copy).
+		int hinge = layout.hingeDepth((layout.nether ? placed : first).getCenter().getY());
+		return hinge != 0 && isRoom(element, placed) && !onOneFace(layout, placed, hinge);
 	}
 
 	/** Every piece taller than a small one is a room, unless it is a single template from a passage pool. */
