@@ -24,6 +24,7 @@ import net.minecraft.client.sounds.SoundManager;
 import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
+import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.platform.cursor.CursorTypes;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Holder;
@@ -1135,6 +1136,24 @@ final class CubePreviewWidget extends AbstractWidget {
 			far = Math.min(far, Math.max(t0, t1));
 		}
 		return near <= far && far > 0.0F;
+	}
+
+	/** A right click on a ring of the layer view puts that layer back at its default depth. */
+	@Override
+	public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+		if (event.button() != InputConstants.MOUSE_BUTTON_RIGHT || !this.cutaway || this.mined < 1.0F || this.layerListener == null
+			|| !this.isMouseOver(event.x(), event.y())) {
+			return super.mouseClicked(event, doubleClick);
+		}
+		int ring = this.ringAt(CUT_VIEW, event.x(), event.y());
+		if (ring < 0) {
+			return false;
+		}
+		Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK.value(), 1.6F, 0.2F));
+		this.layerListener.layersChanged(
+			ring == 0 ? CubePlanetMath.DEFAULT_DEEPSLATE_DEPTH : this.deepslateDepth, ring == 1 ? CubePlanetMath.DEFAULT_CORE_DEPTH : this.coreDepth
+		);
+		return true;
 	}
 
 	@Override

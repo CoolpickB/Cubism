@@ -1,12 +1,14 @@
-<img src="src/main/resources/assets/cubism/icon.png" width="128" alt="Cubism logo">
+<p align="center"><img src="src/main/resources/assets/cubism/icon.png" width="160" alt="Cubism logo"></p>
 
-# Cubism
+<h1 align="center">Cubism<br>
+<a href="https://www.curseforge.com/minecraft/mc-mods/cubism"><img src="https://img.shields.io/badge/CurseForge-Cubism-F16436?logo=curseforge&logoColor=white&style=flat" alt="Cubism on CurseForge"></a>
+</h1>
 
 Cubism is a Minecraft mod that makes the overworld a finite cube planet in space.
 
 Each of the six faces is a full Minecraft world. When you walk over an edge, gravity turns and you stand on the next face. Above the build height, you can float into space and see the whole planet. Overworld and Nether supported, End not yet supported.
 
-[DESIGN.md](DESIGN.md) lists the features and the known limits.
+Check out our [wiki](https://github.com/CoolpickB/Cubism/wiki)!
 
 ## Recent changes
 
@@ -31,21 +33,7 @@ Client and server must use the same build because camera-aware item targeting ad
 
 ## Mod support
 
-| Mod | Support | Notes |
-|---|---|---|
-| C2ME | 🟢 | |
-| Continuity | 🟢 | Connected textures connect across the edges of the cube. |
-| Distant Horizons | 🔴 | Not supported. Use Voxy. |
-| Do a Barrel Roll | 🟢 | |
-| Entity Culling | 🟡 | Entity Culling does not cull the entities of other faces. |
-| Iris | 🟢 | Shader packs load. Only Complementary Unbound r5.9.3 follows the shape of the cube. |
-| Lithium | 🟢 | Turns off a few options for collisions, hoppers and redstone. |
-| Lithostitched | 🟢 | Lithostitched has its own jigsaw generator. Cubism keeps its village houses off the edges, as for vanilla villages. |
-| More Culling | 🟡 | |
-| Sodium | 🟢 | |
-| Voxy | 🟢 | |
-| Voxygen | 🟢 | On cubes larger than Huge, Voxygen generates only around the player, not every face. |
-| Xaero's Minimap and Xaero's World Map | 🟡 | The maps show the six faces side by side, not as a cube. Waypoint markers and teleports work across faces. |
+Cubism works with Sodium, Iris, Voxy, Lithium, Chunky and more. The [Mod Support](https://github.com/CoolpickB/Cubism/wiki/Mod-Support) page of the wiki lists each mod and its limits.
 
 If you find a problem with another mod, open an issue. See [CONTRIBUTING.md](CONTRIBUTING.md).
 

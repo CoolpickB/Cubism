@@ -8,7 +8,7 @@
 		"Coolpick"
 	],
 	"contact": {
-		"homepage": "https://github.com/CoolpickB/Cubism",
+		"homepage": "https://www.curseforge.com/minecraft/mc-mods/cubism",
 		"sources": "https://github.com/CoolpickB/Cubism",
 		"issues": "https://github.com/CoolpickB/Cubism/issues"
 	},
@@ -27,6 +27,7 @@
 		"cubism.mixins.json",
 		"cubism.compat.voxyworldgenv3.mixins.json",
 		"cubism.compat.lithostitched.mixins.json",
+		"cubism.compat.chunky.mixins.json",
 		{
 			"config": "cubism.client.mixins.json",
 			"environment": "client"
