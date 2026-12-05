@@ -98,6 +98,7 @@
 		"worldgen.FeaturePlacerMixin",
 		"worldgen.HeightRangePlacementMixin",
 		"worldgen.MinecraftServerMixin",
+		"worldgen.MonsterRoomFeatureMixin",
 		"worldgen.MultiNoiseBiomeSourceMixin",
 		"worldgen.NoiseBasedChunkGeneratorMixin",
 		"worldgen.RandomStateAccessor",
