@@ -11,6 +11,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import dev.cubism.gravity.GravityEntityAccess;
 import dev.cubism.gravity.GravityLock;
+import dev.cubism.gravity.GravityMotion;
 import dev.cubism.cube.SeamLayout;
 import dev.cubism.debug.LoadTrace;
 import net.minecraft.core.Direction;
@@ -38,7 +39,8 @@ import java.util.WeakHashMap;
 /**
  * Moves entities that pass the diagonal of their wedge into the region of the face that owns their position. The
  * position, velocity and look all go through the same rigid motion as the seam rendering, so the view does not
- * jump; only the direction of gravity changes.
+ * jump. Momentum and the smooth orientation reference survive the coordinate change; movement gravity then
+ * points toward the destination face's ground.
  */
 public final class SeamCrossing {
 	/**
@@ -66,8 +68,6 @@ public final class SeamCrossing {
 
 	/** How far from the middle of the rail across an edge, toward the edge, a minecart arrives at most, in blocks. */
 	private static final double RAIL_EDGE_INSET = 0.45;
-	/** The level top of an edge for a minecart: this far either side of the diagonal, in blocks, the rail across a cut corner and one beside it. */
-	private static final double LEVEL_TOP = 1.5;
 
 	/**
 	 * A minecart on its way from the rail before an edge to the rail across it, see {@link #guideAcross}.
@@ -483,44 +483,21 @@ public final class SeamCrossing {
 		};
 	}
 
-	/**
-	 * The speed that a rail slope adds to a cart under the turned gravity over a rounded edge, or null where gravity
-	 * points straight down and vanilla adds it. Vanilla pulls a cart down an ascending rail by the storage down. Both
-	 * faces fall toward the diagonal in storage, so a cart that crossed an edge met a slope up and rolled back. This
-	 * pull is the part of gravity along the rail: the same as vanilla under straight gravity, so a 45 degree rail on
-	 * the diagonal is level, and a flat rail across the turn is a slope.
-	 * <p>
-	 * Gravity only reaches 45 degrees on the diagonal, so a 45 degree rail across a cut corner is steeper than level
-	 * on both sides and the seam was the bottom of a dip. An edge rides as a hill instead, like the edge of a cube
-	 * under gravity toward its center: the rails within {@link #LEVEL_TOP} of the diagonal are level, and a rail that
-	 * pulls toward the edge farther out pulls away from it as a flat rail there does.
-	 */
+	/** The physical field projected along a rail, calibrated to vanilla's slide speed at a face center. */
 	public static @Nullable Vec3 slopePull(AbstractMinecart cart, RailShape shape, double slideSpeed) {
 		SeamLayout layout = SeamLayout.of(cart.level());
 		if (layout == null) {
 			return null;
 		}
 		Vec3 center = cart.getBoundingBox().getCenter();
-		Vec3 gravity = layout.gravity.airGravity(center.x, center.y, center.z);
+		Vec3 gravity = layout.gravity.accelerationAt(center.x, center.y, center.z);
 		if (gravity == null) {
 			return null;
 		}
 		Vec3 way = railWay(shape);
-		Vec3 flat = way.horizontal().normalize();
 		Vec3 along = way.normalize();
 		// On a 45 degree rail under straight gravity this is the horizontal slideSpeed of vanilla.
 		double pull = gravity.dot(along) * 2.0 * slideSpeed;
-		// The level part of gravity points away from the edge.
-		double level = flat.x * gravity.x + flat.z * gravity.z;
-		double tilt = Math.toDegrees(Math.atan2(Math.abs(level), -gravity.y));
-		// The turn is fastest on the diagonal, about 56 / radius degrees per block (CubeGravity.airGravity).
-		if (tilt >= 45.0 - LEVEL_TOP * 56.0 / layout.gravity.turnRadius()) {
-			return Vec3.ZERO;
-		}
-		if (pull * level < 0.0) {
-			pull = level * 2.0 * slideSpeed;
-			return new Vec3(flat.x * pull, 0.0, flat.z * pull);
-		}
 		return new Vec3(along.x * pull, 0.0, along.z * pull);
 	}
 
@@ -586,8 +563,8 @@ public final class SeamCrossing {
 
 	/**
 	 * The pull on an entity in space, in the frame of the space region, or null when the entity is not in space. A
-	 * Steadfast lock pulls along the down of its face at full strength, without end. Else the pull is
-	 * {@code CubeGravity.spacePull}, which is zero past the exosphere.
+	 * Steadfast lock pulls along the down of its face at full strength, without end. Otherwise the reference pull
+	 * blends from the supporting face into the central field, continuing beyond the atmosphere.
 	 */
 	public static @Nullable Vec3 spacePull(SeamLayout layout, Entity entity) {
 		if (layout.regionAt(Mth.floor(entity.getX()), Mth.floor(entity.getZ())) != SeamLayout.SPACE) {
@@ -598,9 +575,7 @@ public final class SeamCrossing {
 			return layout.faceDown(lock);
 		}
 		Vec3 center = entity.getBoundingBox().getCenter();
-		Vec3 p = layout.cubeOffset(SeamLayout.SPACE, center.x, center.y, center.z);
-		Vec3 pull = layout.gravity.spacePull(p.x, p.y, p.z);
-		return pull == null ? Vec3.ZERO : pull;
+		return layout.gravity.accelerationAt(center.x, center.y, center.z);
 	}
 
 	/** False on the server while a chunk under the box is not loaded, where a block read would wait for it. */
@@ -651,17 +626,17 @@ public final class SeamCrossing {
 	}
 
 	/**
-	 * The eye of a player as the client camera shows it: along the up of the air, about the center of the body.
-	 * The crosshair starts there, so rays of the server that must hit the same block start there too.
+	 * The collision-safe body eye before camera interpolation. Item uses supply the client's eased eye through
+	 * {@link ItemAim}; this is the fallback for interactions without a matching camera sample.
 	 */
 	public static Vec3 shownEye(Player player, Vec3 vanillaEye) {
 		SeamLayout layout = SeamLayout.of(player.level());
-		if (layout == null || GravityLock.locked(player)) {
+		if (layout == null) {
 			return vanillaEye;
 		}
 		Vec3 center = player.position().add(0.0, player.getBbHeight() / 2.0, 0.0);
-		Vec3 gravity = layout.gravity.airGravity(center.x, center.y, center.z);
-		return gravity == null ? vanillaEye : clearEye(player, vanillaEye, center.subtract(gravity.scale(player.getEyeHeight() - player.getBbHeight() / 2.0)));
+		Vec3 down = GravityMotion.down(player, center);
+		return clearEye(player, vanillaEye, center.subtract(down.scale(player.getEyeHeight() - player.getBbHeight() / 2.0)));
 	}
 
 	/**

@@ -3,10 +3,16 @@ package dev.cubism.client.mixin.player;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
+import dev.cubism.network.CubeNetworking;
+import dev.cubism.seam.ItemAim;
 import dev.cubism.seam.SeamInteraction;
 import dev.cubism.cube.SeamLayout;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.multiplayer.MultiPlayerGameMode;
+import net.minecraft.client.multiplayer.prediction.PredictiveAction;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
@@ -39,5 +45,20 @@ public abstract class MultiPlayerGameModeMixin {
 	@WrapMethod(method = "useItem")
 	private InteractionResult cubism$predictUseAcrossSeams(Player player, InteractionHand hand, Operation<InteractionResult> original) {
 		return SeamInteraction.predict(() -> original.call(player, hand));
+	}
+
+	/** Send the tick's crosshair eye immediately before its matching vanilla use packet. */
+	@WrapOperation(method = "useItem", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/multiplayer/MultiPlayerGameMode;startPrediction(Lnet/minecraft/client/multiplayer/ClientLevel;Lnet/minecraft/client/multiplayer/prediction/PredictiveAction;)V"))
+	private void cubism$sendItemEye(MultiPlayerGameMode gameMode, ClientLevel level, PredictiveAction prediction, Operation<Void> original,
+		@Local(argsOnly = true) Player player) {
+		if (SeamLayout.of(level) == null || !ClientPlayNetworking.canSend(CubeNetworking.ItemEyePayload.TYPE)) {
+			original.call(gameMode, level, prediction);
+			return;
+		}
+		original.call(gameMode, level, (PredictiveAction) sequence -> {
+			Vec3 eye = ItemAim.eye(player, player.getEyePosition());
+			ClientPlayNetworking.send(new CubeNetworking.ItemEyePayload(sequence, eye.subtract(player.position())));
+			return prediction.predict(sequence);
+		});
 	}
 }

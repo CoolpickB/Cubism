@@ -8,6 +8,16 @@ Each of the six faces is a full Minecraft world. When you walk over an edge, gra
 
 [DESIGN.md](DESIGN.md) lists the features and the known limits.
 
+## Recent changes
+
+- Normalized surface gravity to vanilla strength and added size-dependent, center-directed gravity for natural orbits in space.
+- Made creative/spectator flight ground-relative and corrected elytra steering.
+- Smoothed camera transitions at edges and corners, with independent horizontal and vertical mouse controls.
+- Stable mouse input and bounded horizon roll during face transitions, including near-vertical views.
+- Fixed third-person feet placement, posture, and facing during edge transitions.
+- Aligned bucket, boat, and lily-pad targeting with the camera.
+- Corrected minecart uphill braking and downhill acceleration.
+
 ## Requirements
 
 - Minecraft 26.3
@@ -16,6 +26,8 @@ Each of the six faces is a full Minecraft world. When you walk over an edge, gra
 - Java 25
 
 To play, select the **Cubism** world type when you create a world. The mod must be on the server and on each client.
+
+Client and server must use the same build because camera-aware item targeting adds a network payload.
 
 ## Mod support
 
@@ -44,7 +56,7 @@ The client options are in `config/cubism-client.properties`. The game writes thi
 | Key | Default | Effect |
 |---|---|---|
 | `debugCommands` | `false` | Adds the `/cubelight` and `/cubevoxy` commands. For debugging. |
-| `edgeCameraTilt` | `true` | The camera turns with gravity over an edge. When false, the camera turns only over the last 2 blocks before the seam. You can also set this in the Accessibility options. |
+| `edgeCameraTilt` | `true` | Stabilized forward/backward tilt follows a smoothed face/space orientation reference, with sideways screen leveling. When false, the on-foot target also follows the terrain over the last 2 blocks before a seam. Movement gravity and the grounded avatar follow the ground; eye placement uses its own smoothed reference. Also available in Accessibility options. |
 | `showStorageLine` | `false` | F3 shows the storage position and the chunks that are missing near you. For debugging. |
 | `traceLoads` | `false` | Each world load writes a timeline to `logs/cubism-load-<time>.log`. For debugging. |
 | `traceLook` | `false` | The look and the face of the player go to `logs/cubism-look.log`. For debugging. |

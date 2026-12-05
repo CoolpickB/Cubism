@@ -102,6 +102,7 @@ public class CubismClient implements ClientModInitializer {
 
 		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
 			LoadTrace.end("disconnected");
+			CubeFlight.reset();
 			SeamClient.layout = null;
 			SeamLayout.setClient(null, null);
 			SeamRenderer.clear();
