@@ -112,6 +112,12 @@ public final class CubeDensityFunctions {
 					}
 				}
 
+				if (unwrapped.getClass().getName().equals(TECTONIC_NOISE)) {
+					DensityFunction res = this.rewrite(tectonicNoise(unwrapped));
+					memo.put(fn, res);
+					return res;
+				}
+
 				Holder<NormalNoise> autoShiftYNoise = null;
 				if (unwrapped instanceof NoiseFunction nf && nf.yScale() == 0.0) {
 					DensityFunction rawShiftX = unwrapReferences(nf.shiftX());
@@ -130,6 +136,34 @@ public final class CubeDensityFunctions {
 				return transformed;
 			}
 		};
+	}
+
+	/**
+	 * The 2D noise of Tectonic: {@code noise(x * scale + shiftX, 0, z * scale + shiftZ) * multiplier + offset}. It is
+	 * not a vanilla noise, so the cube rule did not read it on the cube surface. Each face read it at its own storage
+	 * X and Z, the faces did not meet, and on the side faces it ran in stripes.
+	 */
+	private static final String TECTONIC_NOISE = "dev.worldgen.tectonic.worldgen.densityfunction.ConfigNoise";
+
+	/** The vanilla 2D noise that does what a Tectonic noise does, so that the rule rewrites it like the others. */
+	@SuppressWarnings("unchecked")
+	private static DensityFunction tectonicNoise(DensityFunction fn) {
+		try {
+			Map<String, Object> parts = new java.util.HashMap<>();
+			for (java.lang.reflect.RecordComponent component : fn.getClass().getRecordComponents()) {
+				parts.put(component.getName(), component.getAccessor().invoke(fn));
+			}
+			DensityFunction noise = new NoiseFunction(
+				(Holder<NormalNoise>) parts.get("noise"), (Float) parts.get("scale"), 0.0,
+				(DensityFunction) parts.get("shiftX"), DensityFunctions.zero(), (DensityFunction) parts.get("shiftZ")
+			);
+			return DensityFunctions.add(
+				DensityFunctions.mul(noise, DensityFunctions.constant((Float) parts.get("multiplier"))),
+				DensityFunctions.constant((Float) parts.get("offset"))
+			);
+		} catch (ReflectiveOperationException | ClassCastException e) {
+			throw new IllegalStateException("Unknown shape of the Tectonic noise " + fn, e);
+		}
 	}
 
 	private static DensityFunction unwrapReferences(DensityFunction fn) {
