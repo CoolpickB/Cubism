@@ -67,6 +67,7 @@
 		"navigation.WorldCoordinatesMixin",
 		"nether.NetherPortalBlockMixin",
 		"nether.PortalForcerMixin",
+		"structure.ChunkGeneratorInvoker",
 		"structure.ChunkGeneratorMixin",
 		"structure.ChunkGeneratorStructureStateMixin",
 		"structure.JigsawPlacerMixin",
