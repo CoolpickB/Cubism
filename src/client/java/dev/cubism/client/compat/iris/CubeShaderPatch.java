@@ -24,7 +24,8 @@ import org.joml.Vector3f;
 public final class CubeShaderPatch {
 	private static final String COMMON = "/lib/util/commonFunctions.glsl";
 	private static final String COMMON_ROOT = "/lib/common.glsl";
-	private static final String TIME_ANCHOR = "    #if SHADOW_QUALITY == -1\n      float timeAngle = worldTime / 24000.0;";
+	/** Euphoria Patches reads {@code worldTimeSmooth} here, so the anchor ends before the time. */
+	private static final String TIME_ANCHOR = "    #if SHADOW_QUALITY == -1\n      float timeAngle = ";
 	private static final String SUN_ANGLE = "float tAmin     = fract(sunAngle - 0.033333333);";
 	private static final String AURORA = "/lib/atmospherics/auroraBorealis.glsl";
 	private static final String STARS = "/lib/atmospherics/stars.glsl";
