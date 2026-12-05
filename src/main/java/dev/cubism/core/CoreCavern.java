@@ -48,7 +48,9 @@ public record CoreCavern() implements Feature {
 	private static final double BUDDING_EDGE_MAX_SCALE = 4.0;
 	private static final int BUDDING_EDGE_BASE_RADIUS = 64;
 	private static final double PREGROWN_CHANCE = 1.0 / 3.0;
-	private static final int EDGE_REACH = 1;
+	private static final int CORNER_REACH = 1;
+	/** Budding bedrock also grows a little in from an edge, so that a small core, with short edges, has enough of it. */
+	private static final int EDGE_REACH = 3;
 
 	@Override
 	public MapCodec<CoreCavern> codec() {
@@ -96,7 +98,7 @@ public record CoreCavern() implements Feature {
 					if (a == baseA) {
 						int c = Math.min(ax, Math.min(ay, az));
 						int b = ax + ay + az - a - c;
-						double chance = a - c <= EDGE_REACH ? BUDDING_CORNER : a - b <= EDGE_REACH ? buddingEdge : 0.0;
+						double chance = a - c <= CORNER_REACH ? BUDDING_CORNER : a - b <= EDGE_REACH ? buddingEdge : 0.0;
 						if (chance > 0.0 && touchesAir(layout, level, pos, sx, sy, sz) && unit(seed + 31L, cube[0], cy, cube[2]) < chance) {
 							state = budding;
 							buddingPositions.add(new int[] {sx, sy, sz});
