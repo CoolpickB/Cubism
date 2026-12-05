@@ -155,11 +155,15 @@ public final class SeamFold {
 		return new Fold(from, edge, to, new int[] {a, b, c, d, tx, tz}, dot(up, gx), dot(up, gz), strip);
 	}
 
-	/** The range of one local axis of the target face over the strip: one row from the edge row to the far edge, and the face width along the edge. */
+	/**
+	 * The range of one local axis of the target face over the strip: one row from the edge row to the far edge, and the face
+	 * width along the edge. In the Nether the face widens with height along the edge too, so a fortress past the side of
+	 * the floor still folds.
+	 */
 	private int[] range(int[] up, int ax, int ay, int az, int r, int reach) {
 		int alongUp = up[0] * ax + up[1] * ay + up[2] * az;
 		if (alongUp == 0) {
-			return new int[] {-r, r};
+			return new int[] {-r - reach, r + reach};
 		}
 		return alongUp > 0 ? new int[] {-r, r - 1 + reach} : new int[] {-(r - 1) - reach, r};
 	}
