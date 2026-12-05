@@ -453,7 +453,7 @@ public class CustomizeCubismScreen extends Screen {
 		Set<Identifier> structures = new HashSet<>();
 		this.requiredStructures.forEach(key -> structures.add(key.identifier()));
 		return new Preset(
-			Component.empty(), null, Preset.SAVED_ICON, biomes, structures, this.settings.temperature(), this.settings.humidity(), this.settings.land(), this.settings.climate(), this.settings.faceBiomes()
+			Component.empty(), Preset.SAVED_ICON, biomes, structures, this.settings.temperature(), this.settings.humidity(), this.settings.land(), this.settings.climate(), this.settings.faceBiomes()
 		);
 	}
 
@@ -1077,10 +1077,10 @@ public class CustomizeCubismScreen extends Screen {
 
 	/**
 	 * A set of required biomes and structures, and a climate: the shifts, the pattern and the biomes of each face. A
-	 * preset that the player saves has no description, and its name is the text that the player gave it.
+	 * preset that the player saves has the name that the player gave it.
 	 */
 	record Preset(
-		Component name, @Nullable Component description, Item icon, Set<Identifier> biomes, Set<Identifier> structures, int temperature, int humidity, int land,
+		Component name, Item icon, Set<Identifier> biomes, Set<Identifier> structures, int temperature, int humidity, int land,
 		CubeSettings.ClimateMode climate, Map<Direction, List<ResourceKey<Biome>>> faceBiomes
 	) {
 		static final Item SAVED_ICON = Items.FILLED_MAP;
@@ -1096,7 +1096,7 @@ public class CustomizeCubismScreen extends Screen {
 			CubeSettings.ClimateMode.CODEC.optionalFieldOf("climate", CubeSettings.ClimateMode.EVEN).forGetter(Preset::climate),
 			CubeSettings.FACE_BIOMES_CODEC.optionalFieldOf("face_biomes", Map.of()).forGetter(Preset::faceBiomes)
 		).apply(i, (name, biomes, structures, temperature, humidity, land, climate, faceBiomes) -> new Preset(
-			Component.literal(name), null, SAVED_ICON, Set.copyOf(biomes), Set.copyOf(structures), temperature, humidity, land, climate, faceBiomes
+			Component.literal(name), SAVED_ICON, Set.copyOf(biomes), Set.copyOf(structures), temperature, humidity, land, climate, faceBiomes
 		)));
 
 		Preset {
@@ -1130,8 +1130,7 @@ public class CustomizeCubismScreen extends Screen {
 			CubeSettings.ClimateMode climate, Map<Direction, List<ResourceKey<Biome>>> faceBiomes
 		) {
 			return new Preset(
-				Component.translatable("cubism.customize.preset." + key),
-				Component.translatable("cubism.customize.preset." + key + ".description"), icon,
+				Component.translatable("cubism.customize.preset." + key), icon,
 				ids(biomes), ids(structures), temperature, humidity, land, climate, faceBiomes
 			);
 		}
@@ -1141,7 +1140,7 @@ public class CustomizeCubismScreen extends Screen {
 		}
 
 		Preset named(String name) {
-			return new Preset(Component.literal(name), null, this.icon, this.biomes, this.structures, this.temperature, this.humidity, this.land, this.climate, this.faceBiomes);
+			return new Preset(Component.literal(name), this.icon, this.biomes, this.structures, this.temperature, this.humidity, this.land, this.climate, this.faceBiomes);
 		}
 	}
 }
