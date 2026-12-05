@@ -1,10 +1,20 @@
 package dev.cubism.mixin.tracking;
 
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.llamalad7.mixinextras.sugar.Local;
+import dev.cubism.seam.ItemAim;
 import dev.cubism.seam.SeamCrossing;
 import dev.cubism.seam.SeamInteraction;
 import dev.cubism.gravity.GravityEntityAccess;
 import dev.cubism.cube.SeamLayout;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.level.ServerPlayerGameMode;
+import net.minecraft.network.protocol.game.ServerboundUseItemPacket;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import net.minecraft.network.protocol.game.ServerboundMoveVehiclePacket;
 import net.minecraft.world.entity.Entity;
@@ -35,6 +45,13 @@ public abstract class ServerGamePacketListenerImplMixin {
 	@Shadow private double firstGoodX;
 	@Shadow private double firstGoodY;
 	@Shadow private double firstGoodZ;
+
+	/** A bucket, boat or lily pad aims from the eye that the client sent for this use. */
+	@WrapOperation(method = "handleUseItem", at = @At(value = "INVOKE", target = "Lnet/minecraft/server/level/ServerPlayerGameMode;useItem(Lnet/minecraft/server/level/ServerPlayer;Lnet/minecraft/world/level/Level;Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/InteractionHand;)Lnet/minecraft/world/InteractionResult;"))
+	private InteractionResult cubism$useFromCameraEye(ServerPlayerGameMode gameMode, ServerPlayer player, Level level, ItemStack stack, InteractionHand hand,
+		Operation<InteractionResult> original, @Local(argsOnly = true) ServerboundUseItemPacket packet) {
+		return ItemAim.use(player, packet.sequence(), () -> original.call(gameMode, player, level, stack, hand));
+	}
 
 	/**
 	 * A player crosses a diagonal on its own client. The first movement in the new face region makes the same crossing

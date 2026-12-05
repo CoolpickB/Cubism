@@ -1,6 +1,7 @@
 package dev.cubism.network;
 
 import dev.cubism.CubismMod;
+import dev.cubism.seam.ItemAim;
 import dev.cubism.worldgen.CubeSettings;
 import dev.cubism.worldgen.PlanetMap;
 import dev.cubism.cube.SeamLayout;
@@ -24,12 +25,28 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.piston.PistonMovingBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
 import java.util.List;
 
 public final class CubeNetworking {
 	private CubeNetworking() {}
+
+	/** The eye of the camera for one item use, as an offset from the feet. See {@link ItemAim}. */
+	public record ItemEyePayload(int sequence, Vec3 offset) implements CustomPacketPayload {
+		public static final Type<ItemEyePayload> TYPE = new Type<>(Identifier.fromNamespaceAndPath(CubismMod.MOD_ID, "item_eye"));
+		public static final StreamCodec<RegistryFriendlyByteBuf, ItemEyePayload> CODEC = StreamCodec.composite(
+			ByteBufCodecs.VAR_INT, ItemEyePayload::sequence,
+			Vec3.STREAM_CODEC, ItemEyePayload::offset,
+			ItemEyePayload::new
+		);
+
+		@Override
+		public Type<ItemEyePayload> type() {
+			return TYPE;
+		}
+	}
 
 	/**
 	 * Tells the client the shape of the overworld cube, and whether the Nether is a cube too. Worlds made before the cube
@@ -106,6 +123,8 @@ public final class CubeNetworking {
 	}
 
 	public static void register() {
+		PayloadTypeRegistry.serverboundPlay().register(ItemEyePayload.TYPE, ItemEyePayload.CODEC);
+		ServerPlayNetworking.registerGlobalReceiver(ItemEyePayload.TYPE, (payload, context) -> ItemAim.receive(context.player(), payload.sequence(), payload.offset()));
 		PayloadTypeRegistry.clientboundPlay().register(SeamPayload.TYPE, SeamPayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(MovingBlockPayload.TYPE, MovingBlockPayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(PlanetPayload.TYPE, PlanetPayload.CODEC);
