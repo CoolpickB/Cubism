@@ -1,9 +1,9 @@
 package dev.cubism.network;
 
 import dev.cubism.CubismMod;
-import dev.cubism.worldgen.CubeSettings;
 import dev.cubism.worldgen.PlanetMap;
 import dev.cubism.cube.SeamLayout;
+import dev.cubism.system.SolarSystem;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
@@ -25,24 +25,27 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.piston.PistonMovingBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceKey;
+
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 public final class CubeNetworking {
 	private CubeNetworking() {}
 
 	/**
-	 * Tells the client the shape of the overworld cube, and whether the Nether is a cube too. Worlds made before the cube
-	 * Nether have a vanilla Nether.
+	 * Tells the client the shape of each cube level of the server: the overworld, a cube Nether, and any other planet. A
+	 * level that is not in the map has no cube. Worlds made before the cube Nether have a vanilla Nether. The solar system
+	 * places the planets in the sky of each other.
 	 */
-	public record SeamPayload(int diameterChunks, int edgeRounding, int deepslateDepth, int coreDepth, boolean cubeNether) implements CustomPacketPayload {
+	public record SeamPayload(Map<ResourceKey<Level>, SeamLayout.Spec> levels, SolarSystem system) implements CustomPacketPayload {
 		public static final Type<SeamPayload> TYPE = new Type<>(Identifier.fromNamespaceAndPath(CubismMod.MOD_ID, "seam"));
 		public static final StreamCodec<RegistryFriendlyByteBuf, SeamPayload> CODEC = StreamCodec.composite(
-			ByteBufCodecs.VAR_INT, SeamPayload::diameterChunks,
-			ByteBufCodecs.VAR_INT, SeamPayload::edgeRounding,
-			ByteBufCodecs.VAR_INT, SeamPayload::deepslateDepth,
-			ByteBufCodecs.VAR_INT, SeamPayload::coreDepth,
-			ByteBufCodecs.BOOL, SeamPayload::cubeNether,
+			ByteBufCodecs.map(HashMap::new, ResourceKey.streamCodec(Registries.DIMENSION), SeamLayout.Spec.STREAM_CODEC), SeamPayload::levels,
+			SolarSystem.STREAM_CODEC, SeamPayload::system,
 			SeamPayload::new
 		);
 
@@ -52,10 +55,11 @@ public final class CubeNetworking {
 		}
 	}
 
-	/** The coarse map of the surface for the view from space, see {@link dev.cubism.worldgen.PlanetMap}. */
-	public record PlanetPayload(byte[] data) implements CustomPacketPayload {
+	/** The coarse map of the surface of the planet of a level for the view from space, see {@link dev.cubism.worldgen.PlanetMap}. */
+	public record PlanetPayload(ResourceKey<Level> dimension, byte[] data) implements CustomPacketPayload {
 		public static final Type<PlanetPayload> TYPE = new Type<>(Identifier.fromNamespaceAndPath(CubismMod.MOD_ID, "planet"));
 		public static final StreamCodec<RegistryFriendlyByteBuf, PlanetPayload> CODEC = StreamCodec.composite(
+			ResourceKey.streamCodec(Registries.DIMENSION), PlanetPayload::dimension,
 			ByteBufCodecs.BYTE_ARRAY, PlanetPayload::data,
 			PlanetPayload::new
 		);
@@ -109,7 +113,10 @@ public final class CubeNetworking {
 		PayloadTypeRegistry.clientboundPlay().register(SeamPayload.TYPE, SeamPayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(MovingBlockPayload.TYPE, MovingBlockPayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(PlanetPayload.TYPE, PlanetPayload.CODEC);
-		ServerLifecycleEvents.SERVER_STOPPED.register(server -> PlanetMap.clear());
+		ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
+			PlanetMap.clear();
+			SolarSystem.clearServer();
+		});
 
 		ServerTickEvents.END_LEVEL_TICK.register(level -> {
 			if (PENDING_MOVING_BLOCKS.isEmpty()) {
@@ -127,17 +134,31 @@ public final class CubeNetworking {
 		});
 
 		ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
-			if (SeamLayout.of(server.overworld()) != null) {
-				CubeSettings settings = CubeSettings.of(server.overworld().getChunkSource().getGenerator());
-				ServerLevel nether = server.getLevel(Level.NETHER);
-				sender.sendPacket(new SeamPayload(settings.diameterChunks(), settings.edgeRounding(), settings.layerDepths()[0], settings.layerDepths()[1], nether != null && SeamLayout.of(nether) != null));
+			Map<ResourceKey<Level>, SeamLayout.Spec> levels = new HashMap<>();
+			for (ServerLevel level : server.getAllLevels()) {
+				SeamLayout layout = SeamLayout.of(level);
+				if (layout != null) {
+					levels.put(level.dimension(), layout.spec());
+				}
+			}
+			if (levels.isEmpty()) {
+				return;
+			}
+			sender.sendPacket(new SeamPayload(levels, SolarSystem.server(server)));
+			for (ServerLevel level : server.getAllLevels()) {
+				SeamLayout layout = SeamLayout.of(level);
+				// Only a planet with space has a view from space. The Nether has a roof.
+				if (layout == null || !layout.hasSpace()) {
+					continue;
+				}
 				// The map is made in the background and goes out when it is ready.
-				PlanetMap.of(server.overworld()).thenAccept(data -> server.execute(() -> {
+				ResourceKey<Level> dimension = level.dimension();
+				PlanetMap.of(level).thenAccept(data -> server.execute(() -> {
 					if (handler.getPlayer().connection == handler) {
-						ServerPlayNetworking.send(handler.getPlayer(), new PlanetPayload(data));
+						ServerPlayNetworking.send(handler.getPlayer(), new PlanetPayload(dimension, data));
 					}
 				})).exceptionally(error -> {
-					org.slf4j.LoggerFactory.getLogger("cubism").error("The planet map failed", error);
+					org.slf4j.LoggerFactory.getLogger("cubism").error("The planet map of {} failed", dimension.identifier(), error);
 					return null;
 				});
 			}

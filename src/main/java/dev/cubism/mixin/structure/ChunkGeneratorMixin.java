@@ -1,7 +1,6 @@
 package dev.cubism.mixin.structure;
 
 import dev.cubism.CubismMod;
-import dev.cubism.cube.CubePlanetMath;
 import dev.cubism.cube.SeamLayout;
 import dev.cubism.worldgen.CubeSettings;
 import dev.cubism.worldgen.SeamRandomState;
@@ -38,12 +37,11 @@ public abstract class ChunkGeneratorMixin {
 		if ((Object) this instanceof NoiseBasedChunkGenerator generator && SeamLayout.isNether(generator)) {
 			// The server makes the overworld first. A cube Nether beside a world without a cube gets the smallest cube.
 			SeamLayout overworld = SeamLayout.ofServerLevel(Level.OVERWORLD);
-			SeamLayout layout = SeamLayout.nether(overworld != null ? overworld : new SeamLayout(CubeSettings.DEFAULT.diameterChunks()));
+			SeamLayout layout = SeamLayout.nether(overworld != null ? overworld : SeamLayout.of(CubeSettings.DEFAULT));
 			((CubeSettings.Holder) (Object) generator).cubism$setLayout(layout);
 			((SeamRandomState) (Object) randomState).cubism$enableSeams(layout);
 		} else if ((Object) this instanceof NoiseBasedChunkGenerator generator && generator.generatorSettings().is(CubismMod.SEAM_SETTINGS)) {
 			CubeSettings settings = CubeSettings.of(generator);
-			CubePlanetMath.setEdgeRounding(settings.edgeRounding());
 			SeamLayout layout = SeamLayout.of(settings);
 			((CubeSettings.Holder) (Object) generator).cubism$setLayout(layout);
 			SeamRandomState.setUp(randomState, settings, layout, generator.generatorSettings().value(), generator.getBiomeSource());

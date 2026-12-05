@@ -24,7 +24,6 @@ import net.minecraft.world.level.levelgen.synth.NormalNoise;
 import net.minecraft.world.level.levelgen.structure.StructureSet;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplateManager;
 import net.minecraft.world.level.storage.LevelStorageSource;
-import dev.cubism.cube.CubePlanetMath;
 import dev.cubism.cube.SeamLayout;
 import dev.cubism.worldgen.CubeSettings;
 import dev.cubism.worldgen.SeamRandomState;
@@ -66,7 +65,6 @@ public final class StructureVerifier {
 		this.heights = heights;
 		// The generator is new because it keeps the sea level of the first layout that it sees.
 		this.generator = new NoiseBasedChunkGenerator(biomes, settings);
-		CubePlanetMath.setEdgeRounding(cube.edgeRounding());
 		RandomState random = RandomState.create(noises, seed, settings.value());
 		SeamRandomState.setUp(random, cube, this.layout, settings.value(), biomes);
 		this.state = ChunkGeneratorStructureState.createForNormal(random, seed, ChunkPos.ZERO, biomes, sets);

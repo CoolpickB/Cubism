@@ -104,9 +104,6 @@ public final class CubeBiomeMap {
 		 */
 		@SuppressWarnings("unchecked")
 		public @Nullable CubeBiomeMap sample(int cells, @Nullable Set<Holder<Biome>> wanted, BooleanSupplier stop) {
-			// The cube surface functions read the edge rounding from here. No server runs while the Customize screen is
-			// open, and the server sets its own value when its level loads.
-			CubePlanetMath.setEdgeRounding(this.edgeRounding);
 			Holder<Biome>[][] surface = new Holder[SeamLayout.FACES.length][cells * cells];
 			Set<Holder<Biome>> present = new HashSet<>();
 			List<Set<Holder<Biome>>> presentOnFace = new ArrayList<>();

@@ -9,6 +9,7 @@ import dev.cubism.network.CubeNetworking;
 import dev.cubism.seam.SeamCrossing;
 import dev.cubism.seam.SeamLight;
 import dev.cubism.seam.SeamTrackingView;
+import dev.cubism.system.SpaceTravel;
 import dev.cubism.worldgen.CubePregen;
 import net.fabricmc.fabric.api.biome.v1.BiomeModifications;
 import net.fabricmc.fabric.api.biome.v1.BiomeSelectors;
@@ -107,6 +108,7 @@ public class CubismMod implements ModInitializer {
 		ServerChunkEvents.CHUNK_LOAD.register((level, chunk, generated) -> SeamLight.onChunkLoad(level, chunk));
 		ServerTickEvents.END_LEVEL_TICK.register(level -> {
 			SeamCrossing.tick(level);
+			SpaceTravel.tick(level);
 			if (level.getGameTime() % SeamTrackingView.REFRESH_TICKS == 0) {
 				SeamTrackingView.refreshTickets(level);
 			}

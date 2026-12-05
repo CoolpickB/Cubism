@@ -12,6 +12,7 @@ import com.mojang.serialization.codecs.RecordCodecBuilder;
 import dev.cubism.CubismMod;
 import dev.cubism.core.CoreCavern;
 import dev.cubism.worldgen.CubeSettings;
+import dev.cubism.system.PlanetPlace;
 import dev.cubism.worldgen.FlatLayers;
 import dev.cubism.worldgen.structure.SeamFold;
 import dev.cubism.cube.CubePlanetMath;
@@ -105,12 +106,27 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 		CODEC = RecordCodecBuilder.mapCodec(i -> i.group(
 			BiomeSource.CODEC.fieldOf("biome_source").forGetter(ChunkGenerator::getBiomeSource),
 			NoiseGeneratorSettings.CODEC.fieldOf("settings").forGetter(NoiseBasedChunkGenerator::generatorSettings),
-			CubeSettings.CODEC.optionalFieldOf("cubism").forGetter(g -> Optional.ofNullable(((CubeSettings.Holder) (Object) g).cubism$settings()))
-		).apply(i, i.stable((biomes, settings, cube) -> {
+			CubeSettings.CODEC.optionalFieldOf("cubism").forGetter(g -> Optional.ofNullable(((CubeSettings.Holder) (Object) g).cubism$settings())),
+			PlanetPlace.CODEC.optionalFieldOf("cubism_planet").forGetter(g -> Optional.ofNullable(((CubeSettings.Holder) (Object) g).cubism$planet()))
+		).apply(i, i.stable((biomes, settings, cube, planet) -> {
 			NoiseBasedChunkGenerator generator = new NoiseBasedChunkGenerator(biomes, settings);
 			((CubeSettings.Holder) (Object) generator).cubism$setSettings(cube.orElse(null));
+			((CubeSettings.Holder) (Object) generator).cubism$setPlanet(planet.orElse(null));
 			return generator;
 		})));
+	}
+
+	@Unique
+	private @Nullable PlanetPlace cubism$planet;
+
+	@Override
+	public @Nullable PlanetPlace cubism$planet() {
+		return this.cubism$planet;
+	}
+
+	@Override
+	public void cubism$setPlanet(@Nullable PlanetPlace planet) {
+		this.cubism$planet = planet;
 	}
 
 	@Override

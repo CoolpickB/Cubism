@@ -2,7 +2,7 @@ package dev.cubism.client.mixin.gui;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
-import dev.cubism.client.gui.CustomizeCubismScreen;
+import dev.cubism.client.gui.SolarSystemScreen;
 import dev.cubism.CubismMod;
 import net.minecraft.client.gui.screens.worldselection.PresetEditor;
 import net.minecraft.client.gui.screens.worldselection.WorldCreationContext;
@@ -29,7 +29,7 @@ public abstract class PresetEditorMixin {
 			Optional<LevelStem> overworld = ctx.selectedDimensions().get(LevelStem.OVERWORLD);
 			if (overworld.isPresent() && overworld.get().generator() instanceof NoiseBasedChunkGenerator generator
 				&& generator.generatorSettings().is(CubismMod.SEAM_SETTINGS)) {
-				cir.setReturnValue(CustomizeCubismScreen::new);
+				cir.setReturnValue(SolarSystemScreen::new);
 			}
 		}
 	}
@@ -41,7 +41,7 @@ public abstract class PresetEditorMixin {
 	@WrapOperation(method = "updatePresetLists", at = @At(value = "INVOKE", target = "Ljava/util/Map;get(Ljava/lang/Object;)Ljava/lang/Object;"))
 	private Object cubism$cubeIsCustomizable(Map<?, ?> editors, Object key, Operation<Object> original) {
 		if (key instanceof Optional<?> preset && preset.isPresent() && CubismMod.CUBE_PRESET.equals(preset.get())) {
-			return (PresetEditor) CustomizeCubismScreen::new;
+			return (PresetEditor) SolarSystemScreen::new;
 		}
 		return original.call(editors, key);
 	}

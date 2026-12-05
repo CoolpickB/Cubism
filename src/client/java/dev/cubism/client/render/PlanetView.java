@@ -19,6 +19,9 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.level.Level;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.Identifier;
@@ -59,77 +62,117 @@ public final class PlanetView {
 	private static final int TEXTURE_OFFSET = 1024;
 	private static @Nullable DynamicTexture texture;
 
-	private static byte @Nullable [] data;
-	private static @Nullable GpuBuffer mesh;
-	private static int vertices;
-	private static final int[] faceStart = new int[SeamLayout.FACES.length];
-	private static final int[] faceCount = new int[SeamLayout.FACES.length];
-	private static @Nullable SeamLayout builtFor;
+	/** The map of each planet level that the server sent, by dimension. */
+	private static final Map<ResourceKey<Level>, byte[]> DATA = new HashMap<>();
+	/** The mesh of each planet, built when it is first drawn. The planet of the camera and the others in its sky. */
+	private static final Map<ResourceKey<Level>, Mesh> MESHES = new HashMap<>();
+	/** The planet that the texture for shader packs shows: the planet of the camera. */
+	private static @Nullable ResourceKey<Level> textured;
+
+	/** The coarse mesh of one planet, in its own cube frame, with the vertices of each face in one run. */
+	static final class Mesh {
+		final SeamLayout layout;
+		final GpuBuffer buffer;
+		final int[] faceStart = new int[SeamLayout.FACES.length];
+		final int[] faceCount = new int[SeamLayout.FACES.length];
+
+		private Mesh(SeamLayout layout, GpuBuffer buffer, int[] faceStart, int[] faceCount) {
+			this.layout = layout;
+			this.buffer = buffer;
+			System.arraycopy(faceStart, 0, this.faceStart, 0, faceStart.length);
+			System.arraycopy(faceCount, 0, this.faceCount, 0, faceCount.length);
+		}
+
+		boolean usable() {
+			return !this.buffer.isClosed();
+		}
+
+		private void close() {
+			if (!this.buffer.isClosed()) {
+				this.buffer.close();
+			}
+		}
+	}
 
 	private PlanetView() {}
 
-	public static void load(byte[] bytes) {
-		close();
-		data = bytes;
-		LoggerFactory.getLogger("cubism").info("Planet map received: {} bytes, layout {}", bytes.length, SeamClient.layout != null);
+	public static void load(ResourceKey<Level> dimension, byte[] bytes) {
+		close(dimension);
+		DATA.put(dimension, bytes);
+		LoggerFactory.getLogger("cubism").info("Planet map of {} received: {} bytes, layout {}", dimension.identifier(), bytes.length, SeamClient.layout != null);
 	}
 
-	public static void close() {
-		if (mesh != null) {
-			if (!mesh.isClosed()) {
-				mesh.close();
-			}
-			mesh = null;
+	private static void close(ResourceKey<Level> dimension) {
+		Mesh old = MESHES.remove(dimension);
+		if (old != null) {
+			old.close();
 		}
-		builtFor = null;
-		vertices = 0;
+		if (dimension.equals(textured)) {
+			textured = null;
+		}
 	}
 
 	public static void clear() {
-		close();
-		data = null;
+		MESHES.values().forEach(Mesh::close);
+		MESHES.clear();
+		DATA.clear();
+		textured = null;
 	}
 
-	/** The mesh buffer, built when the data or the layout is new. Null while the server has not sent the map. */
-	static @Nullable GpuBuffer mesh() {
-		prepare();
-		return mesh != null && !mesh.isClosed() ? mesh : null;
+	/**
+	 * The mesh of the planet of a level, built when the map or the layout is new. Null while the server has not sent the
+	 * map of that planet, or when the client has no layout for it.
+	 */
+	static @Nullable Mesh mesh(ResourceKey<Level> dimension) {
+		SeamLayout layout = SeamLayout.ofClientLevel(dimension);
+		Mesh mesh = MESHES.get(dimension);
+		if (mesh != null && mesh.usable() && mesh.layout == layout) {
+			return mesh;
+		}
+		close(dimension);
+		byte[] data = DATA.get(dimension);
+		if (data == null || layout == null) {
+			return null;
+		}
+		mesh = build(layout, data, dimension);
+		if (mesh != null) {
+			MESHES.put(dimension, mesh);
+		}
+		return mesh;
 	}
 
-	/** Builds the mesh and the texture when the data or the layout is new. */
+	/** The mesh of the planet of the camera, or null. */
+	static @Nullable Mesh mesh() {
+		ClientLevel level = Minecraft.getInstance().level;
+		return level == null ? null : mesh(level.dimension());
+	}
+
+	/** Builds the mesh and the texture of the planet of the camera when its map or its layout is new. */
 	static void prepare() {
-		SeamLayout layout = SeamClient.layout;
-		if (data == null || layout == null || (mesh != null && !mesh.isClosed() && builtFor == layout)) {
+		ClientLevel level = Minecraft.getInstance().level;
+		if (level == null) {
 			return;
 		}
-		close();
-		build(layout, data);
-		builtFor = layout;
-	}
-
-	static int vertices() {
-		return vertices;
-	}
-
-	static int faceStart(int face) {
-		return faceStart[face];
-	}
-
-	static int faceCount(int face) {
-		return faceCount[face];
+		// A mesh made while the planet was only in the sky of another has no texture yet.
+		if (!level.dimension().equals(textured)) {
+			close(level.dimension());
+		}
+		mesh(level.dimension());
 	}
 
 	/** Cells are columns: a flat top at one height, and a wall on each side where the next cell is lower. */
-	private static void build(SeamLayout layout, byte[] bytes) {
+	private static @Nullable Mesh build(SeamLayout layout, byte[] bytes, ResourceKey<Level> dimension) {
 		int cells = PlanetMap.CELLS;
 		int nodes = cells + 1;
 		int faces = SeamLayout.FACES.length;
 		if (bytes.length != faces * nodes * nodes * PlanetMap.BYTES_PER_NODE) {
 			LoggerFactory.getLogger("cubism").warn("Planet map has {} bytes, expected {}", bytes.length, faces * nodes * nodes * PlanetMap.BYTES_PER_NODE);
 			// A map of another version of the mod. Without it, this ran again each frame.
-			data = null;
-			return;
+			DATA.remove(dimension);
+			return null;
 		}
+		int[] faceStart = new int[faces];
+		int[] faceCount = new int[faces];
 		ByteBuffer in = ByteBuffer.wrap(bytes);
 		short[][] nodeHeight = new short[faces][nodes * nodes];
 		int[][] nodeColor = new int[faces][nodes * nodes];
@@ -155,7 +198,12 @@ public final class PlanetView {
 				}
 			}
 		}
-		fillTexture(layout, top, nodeCold);
+		// Shader packs read the columns of the planet that the camera is on.
+		ClientLevel level = Minecraft.getInstance().level;
+		if (level != null && level.dimension().equals(dimension)) {
+			fillTexture(layout, top, nodeCold);
+			textured = dimension;
+		}
 		Corners corners = new Corners(layout);
 		// The columns on the two sides of a diagonal share the two nodes of their common edge. Their tops differ, and the
 		// higher one gets a wall down to the lower, found by the position of that edge.
@@ -215,8 +263,8 @@ public final class PlanetView {
 				faceCount[face] = total - faceStart[face];
 			}
 			try (MeshData data = builder.buildOrThrow()) {
-				mesh = RenderSystem.getDevice().createBuffer(() -> "Cube planet", 32, data.vertexBuffer());
-				vertices = total;
+				GpuBuffer gpu = RenderSystem.getDevice().createBuffer(() -> "Cube planet " + dimension.identifier(), 32, data.vertexBuffer());
+				return new Mesh(layout, gpu, faceStart, faceCount);
 			}
 		}
 	}

@@ -2,7 +2,7 @@
 
 ## What the mod is
 
-The overworld is one cube planet in empty space. Each of the six faces is a full Minecraft world. When you walk over an edge, you go onto the next face. The Nether is a smaller cube of the same type. The End is vanilla.
+The overworld is one cube planet in empty space. Each of the six faces is a full Minecraft world. When you walk over an edge, you go onto the next face. The Nether is a smaller cube of the same type. The End is vanilla. A world can have more planets in its solar system, each a cube in its own level.
 
 ## Core model
 
@@ -37,9 +37,21 @@ Every system in the mod obeys these rules:
 - **Core.** Caves go down to a hollow bedrock cube at the center. Its shell is 5 blocks thick. Budding bedrock on its edges and corners grows heavy cores, and a larger core has more of it on its edges. A lava sea fills only the middle of each bedrock face.
 - **Space.** Above the build height, the world opens into space. Gravity decreases with distance and stops past the exosphere. In space, you float and see the whole planet. When you fly in creative or spectator mode in space, or float past the exosphere, the camera does not follow gravity. When you look past straight up or down, the view turns over, so you can look at the planet from any side.
 
+### Solar system
+
+- Customize opens the solar system first. It shows the sun and up to 8 planets in the order of their orbits. The slider sets how many planets the world has. New planets are added at the outer orbits.
+- Select a planet to move it toward the sun or away from it, or to customize it. Each planet has its own size, layers, climate, biomes and seed.
+- The home planet is the overworld. Players start on it, and its portals lead to the Nether. Set as Home makes another planet the home planet.
+- The other planets are the levels `cubism:planet_1` and up. A data pack can also add a planet: a level whose generator has the `cubism:seam` noise settings and a `cubism` settings field. The optional `cubism_planet` field gives its orbit and seed.
+- **Orbits.** The planets circle the sun in the plane of the sun's path, each orbit tilted by up to 7 degrees. Where two neighbor planets pass closest, their exospheres are 3000 blocks apart. A large planet needs a wide orbit, so it pushes the planets outside it far away: put the largest planets on the outer orbits. The planets move slowly along their orbits: the innermost planet goes around in 12 days, the outer ones take longer.
+- **Sky.** Each planet shows the others where they are, lit by the sun. A far planet shows at least as a small disc. Like the moon, they are faint on the day sky and clear at night and in space.
+- **Elytra in space.** A glide in space feels the pull of the planet, and its drag fades with the pull: past the exosphere you keep your speed. There a rocket pushes you along your look up to 80 blocks a second. Fire one while you look back to brake.
+- **Flight.** Fly out of the exosphere toward a planet in the sky. When you are 256 blocks nearer to its exosphere than to the exosphere of your own planet, you move into its space, at the same place with the same speed and look. A planet is above the face that turns toward it at that time of day.
+
 ### Nether
 
 - The Nether is a cube with a 128-block cave on each face, between a bedrock floor and a bedrock roof.
+- The **Cube Nether** button on the Solar System screen turns this off. The world then has the vanilla Nether.
 - A portal leads to the same face, at half the distance from the face center.
 - Each face has vanilla Nether terrain and biomes. Caves continue across the edges.
 - On sizes smaller than Dwarf Planet, the Nether keeps the size of the Dwarf Planet Nether.
@@ -82,9 +94,12 @@ The Steadfast effect keeps you on the face where you stand. Use it to mine near 
 - Of the shader packs, only Complementary Unbound r5.9.3 follows the shape of the cube.
 - Maps are blank past the edge of a face.
 - Sometimes a short strip of chunks near an edge does not show. Fly away and come back to load it again.
+- Only the home planet is pre-generated.
+- The terrain and the structures of a planet follow its own seed, but the features, such as trees and ores, follow the seed of the world.
 
 ## Later
 
+- A tilt slider for each orbit on the Solar System screen.
 - The End as a cube dimension, and more content in space.
 - Distant Horizons support.
 - Other mechanics that use the turn between faces, for example tripwire across an edge.

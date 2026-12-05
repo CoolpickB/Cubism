@@ -101,6 +101,11 @@ public final class CubeTime {
 		return result;
 	}
 
+	/** The axis that the cube turns about once a day, in cube coordinates: the normal of the plane of the sun. */
+	public static double[] axis() {
+		return AXIS.clone();
+	}
+
 	/** The direction from the cube toward the sun at a clock time, in cube coordinates. */
 	public static double[] sunDirection(double ticks) {
 		double angle = (ticks - NOON) / DAY_TICKS * 2.0 * Math.PI;

@@ -25,7 +25,13 @@ import net.minecraft.util.ARGB;
 import net.minecraft.util.Mth;
 import net.minecraft.world.attribute.EnvironmentAttributes;
 import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix3d;
 import org.joml.Matrix3f;
+import org.joml.Vector3d;
+import dev.cubism.system.SolarSystem;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import org.joml.Vector3fc;
@@ -369,6 +375,60 @@ public final class CubeSky {
 		planetSkyEnd = level.environmentAttributes().getValue(EnvironmentAttributes.SKY_FOG_END_DISTANCE, new Vec3(layout.offsetX(0) + 0.5, layout.centerY + layout.radius, 0.5), null);
 		// From orbit the moon is lit by the sun whatever the local time under the camera is.
 		moonBrightness = Mth.lerp(orbit, 1.0F - 0.85F * Mth.clamp(daylight, 0.0F, 1.0F), 1.0F);
+		extractOtherPlanets(level, new Vector3d(cubeX, cubeY, cubeZ), ticks);
+	}
+
+	/** A planet to draw in the sky, with the frame that turns the camera face frame into the cube frame of the planet. */
+	private record SkyPlanet(PlanetView.Mesh mesh, Matrix4f frame, Vector4f modulator, double distance) {}
+
+	/** The least half width of another planet in the sky, in radians: about a third of a degree. */
+	private static final double MIN_PLANET_ANGLE = 0.006;
+
+	/** The other planets of the solar system, where the system puts them for the camera. Render thread only. */
+	private static final List<SkyPlanet> OTHER_PLANETS = new ArrayList<>();
+
+	/**
+	 * Places the other planets of the solar system around the camera. Each one draws with the planet shader as the
+	 * planet of the camera does, in its own cube frame, and its sun is in the same direction of its frame, as
+	 * {@link SolarSystem#toCube} has it. Like the moon, they are faint on the day sky and clear at night and in space.
+	 */
+	private static void extractOtherPlanets(ClientLevel level, Vector3d camera, double ticks) {
+		OTHER_PLANETS.clear();
+		SolarSystem system = SolarSystem.client();
+		SolarSystem.Orbit here = system == null ? null : system.orbit(level.dimension());
+		if (here == null) {
+			return;
+		}
+		float cameraTicks = FRAME.m33();
+		for (SolarSystem.Orbit other : system.orbits()) {
+			if (other == here) {
+				continue;
+			}
+			PlanetView.Mesh mesh = PlanetView.mesh(other.dimension());
+			if (mesh == null) {
+				continue;
+			}
+			Vector3d at = SolarSystem.between(here, other, camera, ticks);
+			Matrix3d turn = SolarSystem.turn(here, other, ticks);
+			Matrix4f frame = new Matrix4f();
+			// Columns 0-2: the camera face frame into the cube frame of this planet, the face rotation and then the turn.
+			for (int row = 0; row < 3; row++) {
+				for (int column = 0; column < 3; column++) {
+					double value = 0.0;
+					for (int k = 0; k < 3; k++) {
+						value += turn.get(k, row) * FRAME.getRowColumn(k, column);
+					}
+					frame.setRowColumn(row, column, (float) value);
+				}
+			}
+			// A far planet draws at least this wide, as if the camera were nearer along the same line, so it shows as a
+			// bright point and not as less than a pixel.
+			double distance = at.length();
+			double shown = Math.min(distance, other.planetRadius() / MIN_PLANET_ANGLE);
+			Vector3d eye = new Vector3d(at).mul(shown / distance);
+			frame.setColumn(3, new Vector4f((float) eye.x, (float) eye.y, (float) eye.z, cameraTicks));
+			OTHER_PLANETS.add(new SkyPlanet(mesh, frame, new Vector4f(other.planetRadius(), starMax, moonBrightness, planetSkyEnd), distance));
+		}
 	}
 
 	/** Draws black space, for the stars that the caller draws next. */
@@ -381,26 +441,37 @@ public final class CubeSky {
 		draw(renderPass, AIR, "Cube air");
 	}
 
-	/** Draws the coarse planet over the stars, when the camera is in orbit. */
+	/**
+	 * Draws the other planets of the solar system, and the coarse planet of the camera when the camera is in orbit. The
+	 * pass has no depth, so the planets draw from the farthest to the nearest.
+	 */
 	public static void renderPlanet(RenderPass renderPass) {
-		GpuBuffer vertices = orbit > 0.0F ? PlanetView.mesh() : null;
-		if (vertices == null) {
-			return;
+		List<SkyPlanet> planets = new ArrayList<>(OTHER_PLANETS);
+		PlanetView.Mesh own = orbit > 0.0F ? PlanetView.mesh() : null;
+		if (own != null) {
+			Vector3f camera = FRAME.getTranslation(new Vector3f());
+			planets.add(new SkyPlanet(own, new Matrix4f(FRAME), new Vector4f(radius, starMax, orbit, planetSkyEnd), camera.length()));
 		}
+		planets.sort(Comparator.comparingDouble(SkyPlanet::distance).reversed());
+		for (SkyPlanet planet : planets) {
+			if (planet.mesh().usable()) {
+				drawPlanet(renderPass, planet);
+			}
+		}
+	}
+
+	private static void drawPlanet(RenderPass renderPass, SkyPlanet planet) {
 		var transforms = RenderSystem.getDynamicUniforms().writeTransform(
-			RenderSystem.getModelViewMatrixCopy(), new Vector4f(radius, starMax, orbit, planetSkyEnd), SUN, FRAME
+			RenderSystem.getModelViewMatrixCopy(), planet.modulator(), SUN, planet.frame()
 		);
 		renderPass.pushDebugGroup(() -> "Cube planet");
 		renderPass.setPipeline(RenderSystem.getCompiledPipeline(PlanetView.PIPELINE));
 		RenderSystem.bindDefaultUniforms(renderPass);
 		renderPass.setUniform("DynamicTransforms", transforms);
-		renderPass.setVertexBuffer(0, vertices.slice());
+		renderPass.setVertexBuffer(0, planet.mesh().buffer.slice());
 		// The pass has no depth, so the faces draw from the farthest to the nearest.
-		SeamLayout layout = SeamClient.layout;
-		if (layout == null) {
-			return;
-		}
-		Vector3f camera = FRAME.getTranslation(new Vector3f());
+		SeamLayout layout = planet.mesh().layout;
+		Vector3f camera = planet.frame().getTranslation(new Vector3f());
 		Integer[] order = new Integer[SeamLayout.FACES.length];
 		double[] distance = new double[order.length];
 		for (int face = 0; face < order.length; face++) {
@@ -413,7 +484,7 @@ public final class CubeSky {
 		}
 		java.util.Arrays.sort(order, (a, b) -> Double.compare(distance[b], distance[a]));
 		for (int face : order) {
-			renderPass.draw(PlanetView.faceCount(face), 1, PlanetView.faceStart(face), 0);
+			renderPass.draw(planet.mesh().faceCount[face], 1, planet.mesh().faceStart[face], 0);
 		}
 		renderPass.popDebugGroup();
 	}

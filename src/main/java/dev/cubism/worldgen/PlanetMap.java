@@ -6,7 +6,11 @@ import java.io.ByteArrayOutputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.level.Level;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import net.minecraft.server.level.ServerLevel;
@@ -39,21 +43,21 @@ public final class PlanetMap {
 		thread.setDaemon(true);
 		return thread;
 	});
-	private static @Nullable CompletableFuture<byte[]> pending;
+	/** The map of each planet level, by dimension. */
+	private static final Map<ResourceKey<Level>, CompletableFuture<byte[]>> PENDING = new HashMap<>();
 
 	private PlanetMap() {}
 
-	/** The map of the overworld of a server, made once on a worker thread. */
+	/** The map of a planet level of a server, made once on a worker thread. */
 	public static synchronized CompletableFuture<byte[]> of(ServerLevel level) {
-		if (pending == null) {
+		return PENDING.computeIfAbsent(level.dimension(), dimension -> {
 			SeamLayout layout = SeamLayout.of(level);
-			pending = CompletableFuture.supplyAsync(() -> build(level, layout), WORKER);
-		}
-		return pending;
+			return CompletableFuture.supplyAsync(() -> build(level, layout), WORKER);
+		});
 	}
 
 	public static synchronized void clear() {
-		pending = null;
+		PENDING.clear();
 	}
 
 	private static byte[] build(ServerLevel level, SeamLayout layout) {
@@ -85,7 +89,7 @@ public final class PlanetMap {
 		} catch (IOException e) {
 			throw new UncheckedIOException(e);
 		}
-		org.slf4j.LoggerFactory.getLogger("cubism").info("Planet map made in {} ms", (System.nanoTime() - start) / 1_000_000L);
+		org.slf4j.LoggerFactory.getLogger("cubism").info("Planet map of {} made in {} ms", level.dimension().identifier(), (System.nanoTime() - start) / 1_000_000L);
 		return bytes.toByteArray();
 	}
 
