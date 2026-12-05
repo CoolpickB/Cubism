@@ -21,11 +21,15 @@ import net.minecraft.world.level.levelgen.densityfunction.generator.ConstantFunc
 import net.minecraft.world.level.levelgen.densityfunction.generator.GradientFunction;
 import net.minecraft.world.level.levelgen.densityfunction.generator.NoiseFunction;
 import net.minecraft.world.level.levelgen.densityfunction.generator.ShiftNoiseFunction;
+import net.minecraft.world.level.levelgen.densityfunction.op.CacheFunction;
 import net.minecraft.world.level.levelgen.densityfunction.op.LerpFunction;
 import net.minecraft.world.level.levelgen.densityfunction.op.SliceFunction;
 import net.minecraft.world.level.levelgen.synth.Noise;
 import net.minecraft.world.level.levelgen.synth.NormalNoise;
 
+import java.lang.reflect.RecordComponent;
+import java.util.Arrays;
+import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.Map;
 
@@ -149,8 +153,8 @@ public final class CubeDensityFunctions {
 	@SuppressWarnings("unchecked")
 	private static DensityFunction tectonicNoise(DensityFunction fn) {
 		try {
-			Map<String, Object> parts = new java.util.HashMap<>();
-			for (java.lang.reflect.RecordComponent component : fn.getClass().getRecordComponents()) {
+			Map<String, Object> parts = new HashMap<>();
+			for (RecordComponent component : fn.getClass().getRecordComponents()) {
 				parts.put(component.getName(), component.getAccessor().invoke(fn));
 			}
 			DensityFunction noise = new NoiseFunction(
@@ -204,6 +208,7 @@ public final class CubeDensityFunctions {
 				surfaceNoiseRadius,
 				rounding,
 				land,
+				surfaceOnly(nf.shiftX()) && surfaceOnly(shiftY) && surfaceOnly(nf.shiftZ()),
 				nf.range()
 			);
 		}
@@ -265,11 +270,15 @@ public final class CubeDensityFunctions {
 		int radiusBlocks,
 		int rounding,
 		int land,
+		/** True when the shifts also depend only on the surface point, so that the whole value does. */
+		boolean surfaceShifts,
 		Interval range
 	) implements DensityFunction {
 		@Override
 		public DensitySampler compileSampler(CompileContext context) {
 			Noise compiledNoise = context.createNoiseSampler(this.noise);
+			boolean surfaceShifts = this.surfaceShifts;
+			ThreadLocal<SurfaceCache> cache = ThreadLocal.withInitial(SurfaceCache::new);
 			DensitySampler sxSampler = this.shiftX.compileSampler(context);
 			DensitySampler sySampler = this.shiftY.compileSampler(context);
 			DensitySampler szSampler = this.shiftZ.compileSampler(context);
@@ -283,13 +292,21 @@ public final class CubeDensityFunctions {
 			return new DensitySampler() {
 				@Override
 				public void sampleVolume(SamplerContext ctx, DensityBuffer buffer, DensityVolume volume) {
-					DensitySampler.sampleVolumeNaive(ctx, buffer, volume, this);
+					if (surfaceShifts) {
+						sampleBySurface(ctx, buffer, volume, cy, r, rounding, cache.get(), this::value);
+					} else {
+						DensitySampler.sampleVolumeNaive(ctx, buffer, volume, this);
+					}
 				}
 
 				@Override
 				public float sampleValue(SamplerContext ctx, int x, int y, int z) {
 					double[] surface = new double[3];
 					CubePlanetMath.roundedCubeSurfacePoint(x, y - cy, z, r, rounding, surface);
+					return surfaceShifts ? cache.get().get(ctx, x, y, z, surface, this::value) : this.value(ctx, x, y, z, surface);
+				}
+
+				private float value(SamplerContext ctx, int x, int y, int z, double[] surface) {
 					double nx = surface[0] * s + sxSampler.sampleValue(ctx, x, y, z);
 					double ny = surface[1] * s + sySampler.sampleValue(ctx, x, y, z);
 					double nz = surface[2] * s + szSampler.sampleValue(ctx, x, y, z);
@@ -307,7 +324,9 @@ public final class CubeDensityFunctions {
 			if (nx == this.shiftX && ny == this.shiftY && nz == this.shiftZ) {
 				return this;
 			}
-			return new CubeSurfaceNoiseFunction(this.noise, this.scale, nx, ny, nz, this.centerY, this.radiusBlocks, this.rounding, this.land, this.range);
+			return new CubeSurfaceNoiseFunction(
+				this.noise, this.scale, nx, ny, nz, this.centerY, this.radiusBlocks, this.rounding, this.land, this.surfaceShifts, this.range
+			);
 		}
 
 		@Override
@@ -318,6 +337,73 @@ public final class CubeDensityFunctions {
 		@Override
 		public MapCodec<? extends DensityFunction> codec() {
 			return NoiseFunction.CODEC;
+		}
+	}
+
+	/** A shift that is a cube shift noise or a constant, under any caches, depends only on the surface point. */
+	private static boolean surfaceOnly(DensityFunction fn) {
+		DensityFunction f = unwrapReferences(fn);
+		while (f instanceof CacheFunction cache) {
+			f = unwrapReferences(cache.input());
+		}
+		return f instanceof CubeShiftNoiseFunction || f instanceof ConstantFunction;
+	}
+
+	private interface SurfaceValue {
+		float get(SamplerContext ctx, int x, int y, int z, double[] surface);
+	}
+
+	/**
+	 * Values of one function by surface point, for one thread. A face column has one surface point outside the rounding
+	 * of an edge, and vanilla reads its 2D noise once per column. Sampled per position, as for each 4-block section
+	 * of the biomes, these noises took a quarter of the generation time. Each slot keeps the last point that hashed to it.
+	 */
+	private static final class SurfaceCache {
+		private static final int SLOTS = 2048;
+		/** Surface points closer than this share a value. Along a face column they differ only by rounding errors. */
+		private static final double SAME_POINT = 1.0e-6;
+		private final double[] points = new double[SLOTS * 3];
+		private final float[] values = new float[SLOTS];
+
+		SurfaceCache() {
+			Arrays.fill(this.points, Double.NaN);
+		}
+
+		float get(SamplerContext ctx, int x, int y, int z, double[] surface, SurfaceValue value) {
+			long hash = Math.round(surface[0] * 4.0) * 0x9E3779B97F4A7C15L
+				^ Math.round(surface[1] * 4.0) * 0xC2B2AE3D27D4EB4FL
+				^ Math.round(surface[2] * 4.0) * 0x165667B19E3779F9L;
+			int slot = (int) (hash >>> 40) & (SLOTS - 1);
+			int at = slot * 3;
+			if (Math.abs(this.points[at] - surface[0]) < SAME_POINT && Math.abs(this.points[at + 1] - surface[1]) < SAME_POINT
+				&& Math.abs(this.points[at + 2] - surface[2]) < SAME_POINT) {
+				return this.values[slot];
+			}
+			float result = value.get(ctx, x, y, z, surface);
+			this.points[at] = surface[0];
+			this.points[at + 1] = surface[1];
+			this.points[at + 2] = surface[2];
+			this.values[slot] = result;
+			return result;
+		}
+	}
+
+	/** Samples a value that depends only on the surface point under each position, through the cache. */
+	private static void sampleBySurface(
+		SamplerContext ctx, DensityBuffer buffer, DensityVolume volume, int centerY, double r, int rounding, SurfaceCache cache, SurfaceValue value
+	) {
+		double[] surface = new double[3];
+		int index = 0;
+		for (int z = 0; z < volume.sizeZ(); z++) {
+			int blockZ = volume.blockZ(z);
+			for (int x = 0; x < volume.sizeX(); x++) {
+				int blockX = volume.blockX(x);
+				for (int y = 0; y < volume.sizeY(); y++) {
+					int blockY = volume.blockY(y);
+					CubePlanetMath.roundedCubeSurfacePoint(blockX, blockY - centerY, blockZ, r, rounding, surface);
+					buffer.set(index++, cache.get(ctx, blockX, blockY, blockZ, surface, value));
+				}
+			}
 		}
 	}
 
@@ -383,17 +469,24 @@ public final class CubeDensityFunctions {
 			int cy = this.centerY;
 			double r = this.radiusBlocks;
 			int rounding = this.rounding;
+			ThreadLocal<SurfaceCache> cache = ThreadLocal.withInitial(SurfaceCache::new);
 
 			return new DensitySampler() {
+				private final SurfaceValue value = (c, x, y, z, surface) -> this.value(surface);
+
 				@Override
 				public void sampleVolume(SamplerContext ctx, DensityBuffer buffer, DensityVolume volume) {
-					DensitySampler.sampleVolumeNaive(ctx, buffer, volume, this);
+					sampleBySurface(ctx, buffer, volume, cy, r, rounding, cache.get(), this.value);
 				}
 
 				@Override
 				public float sampleValue(SamplerContext ctx, int x, int y, int z) {
 					double[] surface = new double[3];
 					CubePlanetMath.roundedCubeSurfacePoint(x, y - cy, z, r, rounding, surface);
+					return cache.get().get(ctx, x, y, z, surface, this.value);
+				}
+
+				private float value(double[] surface) {
 					double sx = surface[0] * 0.25;
 					double sy = surface[1] * 0.25;
 					double sz = surface[2] * 0.25;

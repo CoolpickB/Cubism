@@ -6,6 +6,7 @@ import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.llamalad7.mixinextras.sugar.Local;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import dev.cubism.CubismMod;
@@ -21,12 +22,14 @@ import net.minecraft.world.level.NoiseColumn;
 import net.minecraft.world.level.biome.BiomeSource;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.CarvingMask;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.minecraft.world.level.levelgen.Aquifer;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.chunk.ChunkGenerator;
 import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
+import net.minecraft.world.level.levelgen.NoiseChunk;
 import net.minecraft.world.level.levelgen.NoiseSettings;
 import net.minecraft.world.level.levelgen.NoiseGeneratorSettings;
 import net.minecraft.world.level.levelgen.RandomState;
@@ -140,6 +143,39 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 			this.cubism$column = column;
 		}
 		return column;
+	}
+
+	/** A chunk fills its terrain from its {@link SeamLayout#generationFloor}. The noise under it was wasted work. */
+	@ModifyExpressionValue(
+		method = "buildTerrain",
+		at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/levelgen/NoiseSettings;clampToHeightAccessor(Lnet/minecraft/world/level/LevelHeightAccessor;)Lnet/minecraft/world/level/levelgen/NoiseSettings;")
+	)
+	private NoiseSettings cubism$fromWedgeFloor(NoiseSettings column, @Local(argsOnly = true) ChunkAccess chunk) {
+		SeamLayout layout = SeamLayout.of((NoiseBasedChunkGenerator) (Object) this);
+		int minY = layout == null ? Integer.MIN_VALUE : layout.generationFloor(chunk.getPos());
+		if (minY <= column.minY()) {
+			return column;
+		}
+		return new NoiseSettings(minY, Math.max(0, column.minY() + column.height() - minY));
+	}
+
+	/**
+	 * Caves are carved with the aquifer of the terrain step, which holds only the part of the column that
+	 * {@link #cubism$fromWedgeFloor} fills. A cave under it would read past the aquifer, and that part is cleared anyway.
+	 */
+	@WrapOperation(
+		method = "applyCarvingMask",
+		at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/chunk/CarvingMask;visit(Lnet/minecraft/world/level/chunk/CarvingMask$Visitor;)V")
+	)
+	private void cubism$noCaveUnderColumn(
+		CarvingMask mask, CarvingMask.Visitor visitor, Operation<Void> original, @Local(argsOnly = true) NoiseChunk noiseChunk
+	) {
+		int minY = noiseChunk.volume().minBlockY();
+		original.call(mask, (CarvingMask.Visitor) (x, z, bottomY, topY) -> {
+			if (topY >= minY) {
+				visitor.visitColumn(x, z, Math.max(bottomY, minY), topY);
+			}
+		});
 	}
 
 	@Override
@@ -467,6 +503,26 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 		Heightmap.primeHeightmaps(chunk, types);
 	}
 
+	/**
+	 * The lowest storage Y of a column inside its wedge, or the top of the chunk. The wedge widens upward, so a column
+	 * is outside up to some height and inside above it. That height is about the distance from the face middle, and the
+	 * wedge test settles the ties of the diagonal.
+	 */
+	private static int wedgeBottom(ChunkAccess chunk, SeamLayout layout, int x, int z) {
+		if (!layout.inRegion(x, z)) {
+			return chunk.getMaxY() + 1;
+		}
+		int across = Math.max(Math.abs(x - layout.offsetX(layout.faceIndexAt(x))), Math.abs(z));
+		int y = Math.clamp(layout.centerY + across, chunk.getMinY(), chunk.getMaxY() + 1);
+		while (y > chunk.getMinY() && layout.insideWedge(x, y - 1, z)) {
+			y--;
+		}
+		while (y <= chunk.getMaxY() && !layout.insideWedge(x, y, z)) {
+			y++;
+		}
+		return y;
+	}
+
 	private static void clearOutsideWedge(ChunkAccess chunk, SeamLayout layout) {
 		BlockState air = Blocks.AIR.defaultBlockState();
 		int minX = chunk.getPos().getMinBlockX();
@@ -474,9 +530,13 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 		boolean changed = false;
 		for (int x = 0; x < 16; x++) {
 			for (int z = 0; z < 16; z++) {
-				// The wedge widens upward, so each column is outside up to some height and inside above it.
-				for (int y = chunk.getMinY(); y < chunk.getMaxY() && !layout.insideWedge(minX + x, y, minZ + z); y++) {
+				int wedgeBottom = wedgeBottom(chunk, layout, minX + x, minZ + z);
+				for (int y = chunk.getMinY(); y < wedgeBottom; y++) {
 					LevelChunkSection section = chunk.getSection(chunk.getSectionIndex(y));
+					if (section.hasOnlyAir()) {
+						y |= 15;
+						continue;
+					}
 					if (!section.getBlockState(x, y & 15, z).isAir()) {
 						section.setBlockState(x, y & 15, z, air, false);
 						changed = true;

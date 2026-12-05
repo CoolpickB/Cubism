@@ -94,6 +94,7 @@
 		"worldgen.TrapezoidHeightAccessor",
 		"worldgen.UniformHeightAccessor",
 		"worldgen.ChunkGeneratorAccessor",
+		"worldgen.ChunkGeneratorBiomesMixin",
 		"worldgen.FeaturePlacerMixin",
 		"worldgen.HeightRangePlacementMixin",
 		"worldgen.MinecraftServerMixin",

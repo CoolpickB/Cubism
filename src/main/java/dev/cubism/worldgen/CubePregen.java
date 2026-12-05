@@ -33,8 +33,8 @@ public final class CubePregen {
 	 */
 	public static final TicketType TICKET = new TicketType(0L, TicketType.FLAG_LOADING);
 	private static final int TICKET_RADIUS = 1;
-	/** Chunks with a ticket at one time. More keeps the worker threads busy, but holds more chunks in memory. */
-	private static final int IN_FLIGHT = 192;
+	/** Chunks with a ticket at one time. A whole Tiny cube took 88 s with 96, 93 s with 192, 98 s with 48 and 139 s with 512. */
+	private static final int IN_FLIGHT = 96;
 
 	private static volatile @Nullable Progress progress;
 

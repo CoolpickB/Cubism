@@ -97,9 +97,6 @@ public final class CubePlanetMath {
 		return coreDepth + vanillaDepth - 128.0F;
 	}
 
-	/** Height of the open sky above the surface of each face. */
-	public static final int ATMOSPHERE_HEIGHT = 96;
-
 	public static final int MIN_EDGE_ROUNDING = 2;
 	public static final int MAX_EDGE_ROUNDING = 96;
 	public static final int DEFAULT_EDGE_ROUNDING = 16;

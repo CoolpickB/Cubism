@@ -106,7 +106,8 @@ public final class SeamLayout {
 
 	public SeamLayout(int diameterChunks, int deepslateDepth, int coreDepth) {
 		this(
-			CubePlanetMath.getRadiusBlocks(diameterChunks), CubePlanetMath.TOP_SURFACE_Y, CubePlanetMath.ATMOSPHERE_HEIGHT,
+			CubePlanetMath.getRadiusBlocks(diameterChunks), CubePlanetMath.TOP_SURFACE_Y,
+			CubePlanetMath.BUILD_TOP_Y - CubePlanetMath.TOP_SURFACE_Y,
 			CubePlanetMath.getInnerBedrockRadius(diameterChunks, coreDepth), deepslateDepth, false
 		);
 	}
@@ -342,6 +343,29 @@ public final class SeamLayout {
 		}
 		return !this.inRegion(pos.getMinBlockX(), pos.getMinBlockZ()) && !this.inRegion(pos.getMaxBlockX(), pos.getMinBlockZ())
 			&& !this.inRegion(pos.getMinBlockX(), pos.getMaxBlockZ()) && !this.inRegion(pos.getMaxBlockX(), pos.getMaxBlockZ());
+	}
+
+	/** Blocks under the wedge floor that a chunk still generates, for the caves and aquifers next to the wedge wall. */
+	private static final int WEDGE_FLOOR_MARGIN = 16;
+
+	/**
+	 * The storage Y, a section boundary, from which a chunk generates its terrain and biomes: a little under the lowest
+	 * wedge floor in it. Everything under the floor is cleared, and near the side of a face region the floor is high.
+	 * {@link Integer#MIN_VALUE} for a chunk that generates its whole column.
+	 */
+	public int generationFloor(ChunkPos pos) {
+		if (this.nether || !this.inRegion(pos.getMiddleBlockX(), pos.getMiddleBlockZ())) {
+			return Integer.MIN_VALUE;
+		}
+		int offset = this.offsetX(this.faceIndexAt(pos.getMiddleBlockX()));
+		int across = Math.max(
+			distanceFromZero(pos.getMinBlockX() - offset, pos.getMaxBlockX() - offset), distanceFromZero(pos.getMinBlockZ(), pos.getMaxBlockZ())
+		);
+		return Math.floorDiv(this.centerY + across - WEDGE_FLOOR_MARGIN, 16) * 16;
+	}
+
+	private static int distanceFromZero(int min, int max) {
+		return min > 0 ? min : max < 0 ? -max : 0;
 	}
 
 	public boolean inRegion(int storageX, int storageZ) {
