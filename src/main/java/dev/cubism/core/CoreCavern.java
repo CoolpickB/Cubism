@@ -22,14 +22,21 @@ import net.minecraft.world.level.levelgen.feature.Feature;
 public record CoreCavern() implements Feature {
 	public static final MapCodec<CoreCavern> CODEC = MapCodec.unit(CoreCavern::new);
 
-	/** The vanilla bedrock band is 5 blocks thick from the bottom of the storage. The cube face is its top. */
-	public static final int BEDROCK_TOP = 3;
+	/**
+	 * The cube face is the second block of the vanilla bedrock band, and the vanilla rule scatters the rest of the band
+	 * over it, as over the bottom of a vanilla world. With the deepest core, the bottom of the band is the bottom of the
+	 * storage, so the face cannot be lower and keep the shell under it.
+	 */
+	public static final int BEDROCK_TOP = 1;
 	/** The lava sea over the core reaches this many blocks above its face. */
 	public static final int LAVA_SEA_HEIGHT = 8;
 	/** The lava sea stays this far, along the face, from every edge of the core. */
 	public static final int LAVA_SEA_EDGE_MARGIN = 40;
-	/** The bedrock of the core is a shell as thick as the vanilla bedrock band. Inside it is air, down to the center. */
-	private static final int SHELL = 5;
+	/**
+	 * The solid bedrock of the core. Vanilla has 1 solid block, but a shell of 1 would put the hollow under budding
+	 * bedrock, and heavy cores would grow into it. Inside it is air, down to the center.
+	 */
+	private static final int SHELL = 2;
 	/** Budding bedrock grows only on the edges and corners of the cube, where it juts into the caves. */
 	private static final double BUDDING_EDGE = 1.0 / 60.0;
 	private static final double BUDDING_CORNER = 1.0 / 2.0;
