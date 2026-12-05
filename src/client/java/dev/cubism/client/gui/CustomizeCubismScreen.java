@@ -753,9 +753,9 @@ public class CustomizeCubismScreen extends Screen {
 	 * the Cube Settings screen did.
 	 */
 	/** The sizes on offer, closer together at the small end, where a few chunks change a cube more. */
-	private static final int[] SIZES = {7, 12, 24, 32, 48, 80, 128, 512, 4096, 62500};
+	private static final int[] SIZES = {7, 12, 24, 32, 48, 80, 128, 256, 512, 4096, 62500};
 	private static final String[] SIZE_NAMES = {
-		"pocket_edition", "dwarf_planet", "tiny", "small", "medium", "large", "huge", "colossal", "absurd", "basically_infinite"
+		"pocket_edition", "dwarf_planet", "tiny", "small", "medium", "large", "huge", "giant", "colossal", "absurd", "basically_infinite"
 	};
 
 	/** The sizes on offer, and the size of the world if a world preset gave it another one. */
