@@ -13,6 +13,7 @@ import net.minecraft.core.Holder;
 import net.minecraft.core.QuartPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.WorldGenerationContext;
@@ -26,6 +27,7 @@ import net.minecraft.world.level.levelgen.structure.pools.StructureTemplatePool;
 import net.minecraft.world.level.levelgen.structure.pools.alias.PoolAliasLookup;
 import net.minecraft.world.level.levelgen.structure.structures.JigsawStructure;
 import net.minecraft.world.level.levelgen.structure.templatesystem.LiquidSettings;
+import org.jspecify.annotations.Nullable;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
@@ -40,17 +42,17 @@ import org.spongepowered.asm.mixin.injection.At;
  * The city then rises out of the lava sea over the bedrock core if it reaches it (#47). Vanilla keeps its floor a few
  * blocks over the lava of the deep. On the cube, the vanilla start height takes the stretch of the layers, so with a thin
  * band between the deepslate and the core it lands in the lava sea and in the bedrock. Its biome stays checked at the start,
- * where it was found.
+ * where it was found. Trial chambers rise the same way, as their vanilla depth also takes the stretch.
  */
 @Mixin(JigsawStructure.class)
 public abstract class JigsawStructureMixin {
 	/** Room for the center piece below its start: it reaches 24 blocks down, and the lowest 8 are kept free. */
 	private static final int FLOOR_MARGIN = 32;
 	private static final int STEP = 4;
-	/** Blocks of rock between the floor of the ancient city and the top of the lava sea. Vanilla keeps 2 over its lava. */
+	/** Blocks of rock between the floor of a risen structure and the top of the lava sea. Vanilla keeps 2 over its lava. */
 	@Unique
 	private static final int LAVA_CLEARANCE = 4;
-	/** Blocks of rock that a risen city keeps under the surface of the cube. */
+	/** Blocks of rock that a risen structure keeps under the surface of the cube. */
 	@Unique
 	private static final int SURFACE_COVER = 16;
 	/** The pieces of a vanilla city reach this far below and above its start. */
@@ -80,7 +82,7 @@ public abstract class JigsawStructureMixin {
 			}
 		}
 		int height = original.call(provider, random, heights);
-		if (SeamLayout.of(context.chunkGenerator()) == null || !this.cubism$isAncientCity(context)) {
+		if (SeamLayout.of(context.chunkGenerator()) == null || !BuiltinStructures.ANCIENT_CITY.equals(this.cubism$key(context))) {
 			return height;
 		}
 		int x = QuartPos.fromBlock(context.chunkPos().getMinBlockX());
@@ -103,7 +105,9 @@ public abstract class JigsawStructureMixin {
 		DimensionPadding padding, LiquidSettings liquids, Operation<Optional<Structure.GenerationStub>> original
 	) {
 		SeamLayout layout = SeamLayout.of(context.chunkGenerator());
-		if (layout == null || layout.nether || !this.cubism$isAncientCity(context)) {
+		ResourceKey<Structure> key = layout == null || layout.nether ? null : this.cubism$key(context);
+		boolean city = BuiltinStructures.ANCIENT_CITY.equals(key);
+		if (!city && !BuiltinStructures.TRIAL_CHAMBERS.equals(key)) {
 			return original.call(context, pool, startJigsaw, maxDepth, start, expansionHack, heightmap, maxDistance, aliases, padding, liquids);
 		}
 		// The aquifer fills the lava sea below this Y, see NoiseBasedChunkGeneratorMixin.
@@ -111,7 +115,7 @@ public abstract class JigsawStructureMixin {
 		int ceiling = layout.surfaceY - SURFACE_COVER;
 		// The pieces join at the risen start. Joined low, the pieces under the bottom of the column were left out, and only
 		// the center piece was left.
-		int lift = cubism$lift(start.getY() - CITY_BELOW_START, start.getY() + CITY_ABOVE_START, floor, ceiling);
+		int lift = city ? cubism$lift(start.getY() - CITY_BELOW_START, start.getY() + CITY_ABOVE_START, floor, ceiling) : 0;
 		Optional<Structure.GenerationStub> stub = original.call(
 			context, pool, startJigsaw, maxDepth, start.above(lift), expansionHack, heightmap, maxDistance, aliases, padding, liquids
 		);
@@ -137,8 +141,7 @@ public abstract class JigsawStructureMixin {
 	}
 
 	@Unique
-	private boolean cubism$isAncientCity(Structure.GenerationContext context) {
-		return context.registryAccess().lookupOrThrow(Registries.STRUCTURE).getResourceKey((Structure) (Object) this)
-			.filter(BuiltinStructures.ANCIENT_CITY::equals).isPresent();
+	private @Nullable ResourceKey<Structure> cubism$key(Structure.GenerationContext context) {
+		return context.registryAccess().lookupOrThrow(Registries.STRUCTURE).getResourceKey((Structure) (Object) this).orElse(null);
 	}
 }
