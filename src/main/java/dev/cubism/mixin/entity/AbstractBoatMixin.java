@@ -1,6 +1,9 @@
 package dev.cubism.mixin.entity;
 
-import dev.cubism.gravity.GravityEntityAccess;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.llamalad7.mixinextras.sugar.Local;
+import dev.cubism.gravity.GravityMotion;
 import dev.cubism.cube.SeamLayout;
 import net.minecraft.core.BlockPos;
 import net.minecraft.tags.FluidTags;
@@ -17,9 +20,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * Boats add their own pull in {@code floatBoat}, not in {@code applyGravity}. In the air over an edge, that pull turns
- * to the edge pull, as for other entities. Without it, a boat that falls off an edge crosses the diagonal back and
- * forth.
+ * Boats add their own pull in {@code floatBoat}, not in {@code applyGravity}. On land and in the air they use the
+ * shared field; floating water contact still uses the storage face's fluid surface.
  */
 @Mixin(AbstractBoat.class)
 public abstract class AbstractBoatMixin {
@@ -28,11 +30,23 @@ public abstract class AbstractBoatMixin {
 	@Inject(method = "floatBoat", at = @At("TAIL"))
 	private void cubism$edgeGravity(CallbackInfo ci) {
 		AbstractBoat self = (AbstractBoat) (Object) this;
-		Vec3 pull = ((GravityEntityAccess) self).cubism$edgePull();
-		if (pull != null && this.status == AbstractBoat.Status.IN_AIR) {
+		Vec3 pull = GravityMotion.acceleration(self, self.getGravity());
+		if (pull != null && (this.status == AbstractBoat.Status.IN_AIR || this.status == AbstractBoat.Status.ON_LAND)) {
+			pull = GravityMotion.supported(self, pull, self.getDeltaMovement());
 			double gravity = self.getGravity();
-			self.setDeltaMovement(self.getDeltaMovement().add(pull.x * gravity, (pull.y + 1.0) * gravity, pull.z * gravity));
+			self.setDeltaMovement(self.getDeltaMovement().add(pull.x, pull.y + gravity, pull.z));
 		}
+	}
+
+	@WrapOperation(method = "floatBoat", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/vehicle/boat/AbstractBoat;setDeltaMovement(DDD)V", ordinal = 0))
+	private void cubism$airDrag(AbstractBoat self, double x, double y, double z, Operation<Void> original,
+		@Local(name = "movement") Vec3 movement) {
+		if (this.status == AbstractBoat.Status.IN_AIR) {
+			double drag = GravityMotion.airDrag(self, 0.9F);
+			x = movement.x * drag;
+			z = movement.z * drag;
+		}
+		original.call(self, x, y, z);
 	}
 
 	/**

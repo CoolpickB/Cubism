@@ -1,7 +1,9 @@
 package dev.cubism.mixin.entity;
 
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import dev.cubism.gravity.GravityMotion;
 import dev.cubism.seam.SeamCrossing;
 import net.minecraft.world.entity.vehicle.minecart.AbstractMinecart;
 import net.minecraft.world.entity.vehicle.minecart.MinecartBehavior;
@@ -14,6 +16,13 @@ import org.spongepowered.asm.mixin.injection.At;
 public abstract class AbstractMinecartMixin {
 	/** Less than this part of a tick left on arrival is not worth a run of the physics, which scales the speed by its inverse. */
 	@Unique private static final double MIN_REST = 0.25;
+
+	/** Track speed limits must not clip a free body's sideways orbital velocity in vacuum. */
+	@ModifyExpressionValue(method = "comeOffTrack", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/vehicle/minecart/AbstractMinecart;getMaxSpeed(Lnet/minecraft/server/level/ServerLevel;)D"))
+	private double cubism$vacuumSpeed(double speed) {
+		AbstractMinecart self = (AbstractMinecart) (Object) this;
+		return !self.onGround() && GravityMotion.airDensity(self) == 0.0 ? Double.MAX_VALUE : speed;
+	}
 
 	@WrapOperation(method = "tick", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/vehicle/minecart/MinecartBehavior;tick()V"))
 	private void cubism$guideAcross(MinecartBehavior behavior, Operation<Void> original) {
