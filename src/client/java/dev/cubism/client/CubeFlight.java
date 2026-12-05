@@ -33,9 +33,10 @@ import java.util.function.Consumer;
  * Flight, avatar and gaze references for the local player. Elytra and eye placement follow a retained gravity
  * reference. Powered flight and the upright avatar share a camera-independent reference softening changes of face.
  *
- * <p>Gaze has a separate, damped reference in cube-world coordinates:
+ * <p>Stabilized gaze has a separate, damped reference in cube-world coordinates:
  * rapid changes of body orientation do not wrench the view around. Mouse look acts on that reference without
- * filtering. All state here is used on the client thread only.
+ * filtering. Classic face transitions instead follow the rounded surface's full tilt.
+ * All state here is used on the client thread only.
  */
 public final class CubeFlight {
 	private static final float EASE_TICKS = 8.0F;
@@ -112,6 +113,20 @@ public final class CubeFlight {
 		free = false;
 		freeRegion = -1;
 		freeReturnTicks = 0;
+	}
+
+	/** A settings change starts fresh gaze history without disturbing motion, body orientation or a free-space view. */
+	public static void cameraModeChanged() {
+		if (viewPlayer == null || viewLayout == null) {
+			return;
+		}
+		int face = SeamInteraction.regionFace(viewLayout, viewPlayer.getX(), viewPlayer.getZ());
+		if (face >= 0 && face != SeamLayout.SPACE) {
+			hasGaze = false;
+			lastUpFace = -1;
+			screenUpState = ScreenUp.NONE;
+			glideRoll = glideRollO = 0.0F;
+		}
 	}
 
 	/**
@@ -312,8 +327,8 @@ public final class CubeFlight {
 	}
 
 	/**
-	 * Carries only the forward incline of the stabilized gravity reference. Sideways leveling has its own supporting
-	 * surface reference, so sideways gravity cannot bank the screen or turn the player's heading.
+	 * Carries the selected reference's incline. Stabilized uses only its forward component and levels sideways
+	 * against the supporting face; Classic follows the full rounded-surface turn.
 	 */
 	private static void carryLook(LocalPlayer player) {
 		glideRollO = glideRoll;
@@ -358,13 +373,19 @@ public final class CubeFlight {
 			screenUp.fma(-screenUp.dot(syncedLook), syncedLook).normalize();
 			return;
 		}
-		upright(screenUp, syncedLook, level);
+		boolean classic = classicView(player);
+		if (!classic) {
+			upright(screenUp, syncedLook, level);
+		}
 		// A return from free flight levels the screen around the chosen look. Carrying the incline at the same time
 		// would swing a look at the planet toward its horizon. Tick interpolation serves camera and targeting alike.
 		// The tilt ended and the yaw took the screen heading. The last step of the tilt is a fraction of a degree, but
 		// carried after that it moved a yaw close to straight down by 20 degrees, and the screen rolled with it.
 		if (freeReturnTicks <= 0 && !placed && !tiltEnds) {
 			carryIncline(player, layout, face, lastFace, last, up, level);
+		}
+		if (classic) {
+			return;
 		}
 		// Bound the final screen orientation, after gaze has been carried and the new look projected. Limiting
 		// the reference normal before that pitch change still allowed a near-vertical look to flip screen up.
@@ -403,16 +424,21 @@ public final class CubeFlight {
 		}
 		float yRot = player.getYRot();
 		float xRot = player.getXRot();
-		Vector3f look = look(yRot, xRot);
-		Vector3f normal = level.transform(new Vector3f(0, 1, 0));
-		Vector3f forward = heading(look, level);
-		// Only the change of incline along the heading carries gaze. A sideways change of gravity must not yaw
-		// or bank the screen. Eye placement follows its own retained orientation reference.
-		float change = incline(up, normal, forward) - incline(last, normal, forward);
-		change = (float) Math.atan2(Math.sin(change), Math.cos(change));
-		float facePitch = (float) Math.atan2(-look.dot(normal), screenUp.dot(normal));
-		change = Mth.clamp(facePitch + change, -MAX_PITCH * Mth.DEG_TO_RAD, MAX_PITCH * Mth.DEG_TO_RAD) - facePitch;
-		Quaternionf carry = new Quaternionf().rotationAxis(change, new Vector3f(normal).cross(forward).normalize());
+		Quaternionf carry;
+		if (classicView(player)) {
+			// Classic follows the full change of surface up, including the sideways bank at an oblique crossing.
+			carry = new Quaternionf().rotationTo(last, up);
+		} else {
+			Vector3f look = look(yRot, xRot);
+			Vector3f normal = level.transform(new Vector3f(0, 1, 0));
+			Vector3f forward = heading(look, level);
+			// Stabilized gaze follows only the forward incline; sideways gravity cannot yaw or bank the screen.
+			float change = incline(up, normal, forward) - incline(last, normal, forward);
+			change = (float) Math.atan2(Math.sin(change), Math.cos(change));
+			float facePitch = (float) Math.atan2(-look.dot(normal), screenUp.dot(normal));
+			change = Mth.clamp(facePitch + change, -MAX_PITCH * Mth.DEG_TO_RAD, MAX_PITCH * Mth.DEG_TO_RAD) - facePitch;
+			carry = new Quaternionf().rotationAxis(change, new Vector3f(normal).cross(forward).normalize());
+		}
 		Vector3f carried = carry.transform(look(yRot, xRot));
 		player.setYRot(yaw(carried, yRot));
 		player.setXRot(pitch(carried));
@@ -835,17 +861,30 @@ public final class CubeFlight {
 		return new float[] {yaw(local, yRot), pitch(local)};
 	}
 
-	/** Whether a complete, coordinate-independent gaze reference is available for this local player. */
-	public static boolean stabilizedView(Entity entity) {
+	/** Whether this local player's camera has initialized its shared look and orientation history. */
+	public static boolean hasView(Entity entity) {
 		return hasGaze && entity == viewPlayer && SeamLayout.of(entity.level()) == viewLayout && !BarrelRoll.rolling(entity);
 	}
 
-	/** The stabilized gaze reference, interpolated in cube axes before converting to the current storage face. */
+	/** Classic applies to cube faces only; orbital/free-space cameras retain their continuous reference. */
+	public static boolean classicView(Entity entity) {
+		if (ClientConfig.stabilizedFaceCamera() || !(entity instanceof LocalPlayer) || BarrelRoll.rolling(entity)) {
+			return false;
+		}
+		SeamLayout layout = SeamLayout.of(entity.level());
+		int face = layout == null ? -1 : SeamInteraction.regionFace(layout, entity.getX(), entity.getZ());
+		return face >= 0 && face != SeamLayout.SPACE && !freeView(entity);
+	}
+
+	/** The selected face camera reference, or the retained orbital/free-space reference. */
 	public static Quaternionf viewFrame(Entity entity, float partialTicks) {
 		if (freeView(entity)) {
 			return new Quaternionf(freeFrame);
 		}
-		if (stabilizedView(entity)) {
+		if (classicView(entity)) {
+			return targetViewFrame(entity, partialTicks);
+		}
+		if (hasView(entity)) {
 			int face = SeamInteraction.regionFace(viewLayout, entity.getX(), entity.getZ());
 			if (face >= 0) {
 				return SeamRenderer.motionRotation(viewLayout.rotation(face)).conjugate().mul(gaze.frame(partialTicks));
@@ -854,14 +893,17 @@ public final class CubeFlight {
 		return targetViewFrame(entity, partialTicks);
 	}
 
-	/** Roll and mouse yaw use the supporting face; the reference is transported through seams in cube axes. */
+	/** Roll and mouse yaw use the leveled supporting face, or the rounded-surface reference in Classic mode. */
 	public static Quaternionf screenFrame(Entity entity, float partialTicks) {
+		if (classicView(entity)) {
+			return viewFrame(entity, partialTicks);
+		}
 		if (freeView(entity)) {
 			return new Quaternionf(freeFrame);
 		}
 		SeamLayout layout = SeamLayout.of(entity.level());
 		int face = layout == null ? -1 : SeamInteraction.regionFace(layout, entity.getX(), entity.getZ());
-		if (stabilizedView(entity) && face >= 0) {
+		if (hasView(entity) && face >= 0) {
 			return SeamRenderer.motionRotation(layout.rotation(face)).conjugate().mul(surface.frame(partialTicks));
 		}
 		return face >= 0 && face != SeamLayout.SPACE ? new Quaternionf() : viewFrame(entity, partialTicks);
@@ -880,6 +922,11 @@ public final class CubeFlight {
 	private static Quaternionf freeViewFrame(SeamLayout layout, Entity entity, float partialTicks) {
 		Vec3 center = entity.getPosition(partialTicks).add(0.0, entity.getBbHeight() / 2.0, 0.0);
 		boolean local = entity instanceof LocalPlayer;
+		if (classicView(entity)) {
+			int face = SeamInteraction.regionFace(layout, entity.getX(), entity.getZ());
+			return ClassicFaceCamera.frame(layout, face, center, viewOffsetO.lerp(viewOffset, partialTicks),
+				ClientConfig.edgeCameraTilt(), Mth.lerp(partialTicks, wideWeightO, wideWeight), flightWeight(partialTicks));
+		}
 		Quaternionf physical = frameAt(layout, center, local);
 		if (!local || ClientConfig.edgeCameraTilt() || SeamInteraction.regionFace(layout, center.x, center.z) == SeamLayout.SPACE) {
 			return physical;

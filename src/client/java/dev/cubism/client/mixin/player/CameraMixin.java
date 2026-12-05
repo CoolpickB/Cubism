@@ -39,10 +39,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * The camera follows the stabilized gaze reference of {@link CubeFlight}. A seam changes storage
+ * The camera follows the selected gaze reference of {@link CubeFlight}. A seam changes storage
  * coordinates, carrying look and interpolation history with it, without adding a second visual turn.
  *
- * <p>The gaze reference also stabilizes accessibility and Steadfast transitions. Other camera providers retain
+ * <p>The retained reference also stabilizes accessibility and Steadfast transitions. Other camera providers retain
  * their residual seam correction. Eye placement follows its own retained gravity frame.
  */
 @Mixin(Camera.class)
@@ -89,6 +89,7 @@ public abstract class CameraMixin implements CameraEye {
 	}
 
 	@Unique private Entity cubism$lastEntity;
+	@Unique private boolean cubism$stabilizedFaceCamera;
 	@Unique private final Quaternionf cubism$correction = new Quaternionf();
 	@Unique private float cubism$flipTime;
 	@Unique private final Quaternionf cubism$frameRotation = new Quaternionf();
@@ -117,10 +118,12 @@ public abstract class CameraMixin implements CameraEye {
 		float now = this.entity.tickCount + partialTicks;
 		this.cubism$view = CubeFlight.viewFrame(this.entity, partialTicks);
 		Quaternionf airTurn = this.cubism$airTurn(partialTicks);
-		if (this.entity != this.cubism$lastEntity) {
+		if (this.entity != this.cubism$lastEntity || this.cubism$stabilizedFaceCamera != ClientConfig.stabilizedFaceCamera()) {
 			this.cubism$lastEntity = this.entity;
+			this.cubism$stabilizedFaceCamera = ClientConfig.stabilizedFaceCamera();
 			this.cubism$correction.identity();
 			this.cubism$lastFace = -1;
+			this.cubism$timeBefore = this.cubism$lastTime = now;
 		}
 		this.cubism$turnAcrossSeam(partialTicks, now, airTurn);
 		this.cubism$rotationBefore.set(this.rotation);
@@ -151,10 +154,12 @@ public abstract class CameraMixin implements CameraEye {
 		float xRot = this.entity.getViewXRot(partialTicks);
 		if (Math.abs(air.x) < 1.0E-6F && Math.abs(air.y) < 1.0E-6F && Math.abs(air.z) < 1.0E-6F
 			&& Math.abs(now.x) < 1.0E-6F && Math.abs(now.y) < 1.0E-6F && Math.abs(now.z) < 1.0E-6F
-			&& !CubeFlight.stabilizedView(this.entity)) {
+			&& (!(this.entity instanceof LocalPlayer) || SeamLayout.of(this.entity.level()) == null || BarrelRoll.rolling(this.entity))) {
 			return new Quaternionf().rotationAxis(glideRoll, CubeFlight.look(yRot, xRot));
 		}
 		if (this.entity instanceof LocalPlayer player) {
+			// A live mode change can clear gaze history between ticks. Keep the shared look interpolation even
+			// then, while both references are upright, so targeting still agrees with the first rendered frame.
 			// Vanilla blends the yaw and the pitch of the face frame between two ticks. Over an edge the look in that frame
 			// turns fast and passes near straight up or down, where the yaw swings, and the blended look left the straight
 			// turn within each tick: a wobble that grew with the speed. The look is blended in the view frame instead and
@@ -217,7 +222,7 @@ public abstract class CameraMixin implements CameraEye {
 				m[6] * last.x + m[7] * last.y + m[8] * last.z + m[11]
 			);
 			if (carried.distanceToSqr(position) < SEAM_TURN_MAX_JUMP * SEAM_TURN_MAX_JUMP) {
-				if (CubeFlight.stabilizedView(this.entity)
+				if (CubeFlight.hasView(this.entity)
 					|| ClientConfig.edgeCameraTilt() && !GravityLock.locked(this.entity) && !BarrelRoll.rolling(this.entity)) {
 					// The retained gaze and carried look already describe the same camera in the new storage
 					// frame. Easing a second face turn here would rotate an otherwise stationary world.
