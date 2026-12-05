@@ -556,6 +556,27 @@ public final class CubeShaderPatch {
 				    }
 				""");
 		}
+		if (name.endsWith("/lib/atmospherics/netherNoise.glsl")) {
+			// Euphoria Patches draws a haze on a flat plane over the Nether. The cube has no sun there, so the cube code of
+			// the pack is off, but the haze still lies under the rounded up of the camera and turns with the ground at an edge.
+			source = source.replace("vec3 GetNetherNoise(vec3 viewPos, float VdotU, float dither) {\n", """
+				vec3 GetNetherNoise(vec3 viewPos, float VdotU, float dither) {
+				    #ifdef CUBISM
+				        vec3 cubismUp = normalize(cubism_upPosition);
+				        VdotU = dot(normalize(viewPos), cubismUp);
+				    #endif
+				""")
+				.replace("        vec3 wpos = (gbufferModelViewInverse * vec4(viewPos, 1.0)).xyz;\n             wpos.xz /= wpos.y;\n", """
+				        vec3 wpos = (gbufferModelViewInverse * vec4(viewPos, 1.0)).xyz;
+				        #ifdef CUBISM
+				            // The shortest turn that takes the up to y. K is the cross product of the up and y.
+				            vec3 cubismU = mat3(gbufferModelViewInverse) * cubismUp;
+				            vec3 cubismK = vec3(-cubismU.z, 0.0, cubismU.x);
+				            wpos = wpos * cubismU.y + cross(cubismK, wpos) + cubismK * dot(cubismK, wpos) / (1.0 + cubismU.y);
+				        #endif
+				             wpos.xz /= wpos.y;
+				""");
+		}
 		if (name.endsWith("/lib/voxelization/lightVoxelization.glsl")) {
 			// The light volume of colored lighting, and the block volume of the reflections, are laid out in the frame of the
 			// camera face. A folded face draws, and writes its blocks in the shadow pass, in its own frame, so its positions
@@ -897,6 +918,17 @@ public final class CubeShaderPatch {
 					+ "                if (cubism_active != 0) cLightPosAdd = cubismPlanar(mat3(cubism_cubeFromFeet) * cLightPosAdd, tracePos);")
 			.replace("float aboveClouds = clamp01((cameraPos.y - lowerPlaneAltitude) * 0.05);",
 				"float aboveClouds = clamp01((cubismAlt(cameraPos) - lowerPlaneAltitude) * 0.05);");
+		// Euphoria Patches writes these lines in other forms. In the plain pack the edits find nothing.
+		source = source.replace("const float cloudRoundness = CLOUD_ROUNDNESS;\n", "const float cloudRoundness = CLOUD_ROUNDNESS;\n" + CLOUD_PLANE)
+			.replace("float threshold = clamp(abs(cloudAltitude - tracePos.y) / cloudStretchParam,",
+				"float threshold = clamp(abs(cloudAltitude - cubismAlt(tracePos)) / cloudStretchParam,")
+			.replace("(higherPlaneAltitude - tracePos.y) / localCloudTallness", "(higherPlaneAltitude - cubismAlt(tracePos)) / localCloudTallness")
+			.replace("vec3 cLightPosAdd = normalize(ViewToPlayer(lightVec * 1000000000.0)) * vec3(0.08) * shadowTime;",
+				"vec3 cLightPosAdd = normalize(ViewToPlayer(lightVec * 1000000000.0)) * vec3(0.08) * shadowTime;\n"
+					+ "                    if (cubism_active != 0) cLightPosAdd = cubismPlanar(mat3(cubism_cubeFromFeet) * cLightPosAdd, tracePos);")
+			.replace("vec3 cLightPosAdd = nPlayerPos * REIMAGINED_CLOUDS_OUTLINE * localCloudTallness * 0.01;",
+				"vec3 cLightPosAdd = nPlayerPos * REIMAGINED_CLOUDS_OUTLINE * localCloudTallness * 0.01;\n"
+					+ "                    if (cubism_active != 0) cLightPosAdd = cubismPlanar(cLightPosAdd, tracePos);");
 		// The band of these clouds is thin, and they take one step per block of it. On the cube the march is cut to the
 		// length that a ray at its angle to the shell stays in the band, so a ray along the shell does not take thousands.
 		source = patchCloudShell(source,
@@ -963,6 +995,13 @@ public final class CubeShaderPatch {
 		// The haze and the end of the march read the distance on the ground. A ray that bends over an edge covers little of it
 		// while it travels far, so on the cube they read the true distance.
 		source = source.replace("float lTracePosXZ = length(cloudPlayerPos.xz);", "float lTracePosXZ = cubism_active != 0 ? lTracePos : length(cloudPlayerPos.xz);");
+		// The glow of Euphoria Patches about the point of the clouds under the sun or the moon, in the face frame of the camera.
+		source = source.replace("(cameraPos.y - cloudAltitude) / (cloudTallness * 3.0)", "(cubismAlt(cameraPos) - cloudAltitude) / (cloudTallness * 3.0)")
+			.replace("smoothstep(-20.0, 0.0, cameraPos.y - cloudAltitude)", "smoothstep(-20.0, 0.0, cubismAlt(cameraPos) - cloudAltitude)")
+			.replace("float sunPlaneIntersect = (cloudAltitude - cameraPos.y) / worldLightVec.y;",
+				"float sunPlaneIntersect = (cloudAltitude - cubismAlt(cameraPos)) / worldLightVec.y;")
+			.replace("vec2 posVector = cameraPos.xz + worldLightVec.xz * sunPlaneIntersect - tracePos.xz;",
+				"vec2 posVector = worldLightVec.xz * sunPlaneIntersect - cubismToFeet(tracePos - cameraPos).xz;");
 		source = source.replace("if (lTracePosXZ > distanceThreshold) break;", "if (lTracePosXZ > distanceThreshold || (cubism_active != 0 && lTracePos > cubismStop)) break;");
 		return source.replace(
 			"float cloudShading = 1.0 - (higherPlaneAltitude - tracePos.y) / cloudTallness;",
@@ -976,7 +1015,9 @@ public final class CubeShaderPatch {
 		// The low cloud quality reads a flat map of noise.
 		source = source.replace("noise += texture2DLod(noisetex, tracePosM.xz - vec2(0.0, wind), 0.0).b * currentPersist;",
 			"noise += texture2DLod(noisetex, cubismPlanar(tracePosM, tracePos).xz - vec2(0.0, wind), 0.0).b * currentPersist;")
-			.replace("const float cloudTallness = cloudStretch * 2.0;\n", "const float cloudTallness = cloudStretch * 2.0;\n" + CLOUD_PLANE);
+			.replace("const float cloudTallness = cloudStretch * 2.0;\n", "const float cloudTallness = cloudStretch * 2.0;\n" + CLOUD_PLANE)
+			// Euphoria Patches sets that line only where the second layer is off. This place is outside the condition.
+			.replace("#if CLOUD_QUALITY_INTERNAL > 1\n    const float cloudNarrowness", CLOUD_PLANE + "#if CLOUD_QUALITY_INTERNAL > 1\n    const float cloudNarrowness");
 		// The closed area check reads the shadow map at points far from the camera. On the cube the body of the planet shades
 		// the far side from the sun, so the check would remove the clouds there.
 		source = source.replace("if (shadowLength < lTracePos)", "if (cubism_active == 0 && shadowLength < lTracePos)");
@@ -995,7 +1036,17 @@ public final class CubeShaderPatch {
 		source = source.replace(
 			"GetCloudNoise(tracePos, cloudAltitude, lTracePosXZ, cloudPlayerPos.y)",
 			"GetCloudNoise(tracePos, cloudAltitude, lTracePosXZ, cubismAlt(tracePos) - cubismAlt(cameraPos))");
-		return source;
+		// Euphoria Patches writes these lines in other forms. In the plain pack the edits find nothing. The shading took the
+		// y of the cube coordinates, which is not a height, and made the clouds dark.
+		return source.replace("float cloudSampleY = tracePos.y;", "float cloudSampleY = cubismAlt(tracePos);")
+			.replace("cloudSampleY = mix(cloudTracePos.y, tracePos.y, 0.66);", "cloudSampleY = mix(cubismAlt(cloudTracePos), cubismAlt(tracePos), 0.66);")
+			.replace("float cloudHeight01 = clamp01((tracePos.y - lowerPlaneAltitude) / cloudTallness);",
+				"float cloudHeight01 = clamp01((cubismAlt(tracePos) - lowerPlaneAltitude) / cloudTallness);")
+			.replace("cloudTracePos.y - cameraPos.y)", "cubismAlt(cloudTracePos) - cubismAlt(cameraPos))")
+			.replace("abs(tracePos.y - cloudAlt2i)", "abs(cubismAlt(tracePos) - float(cloudAlt2i))")
+			.replace("abs(tracePos.y - cloudAlt1i)", "abs(cubismAlt(tracePos) - float(cloudAlt1i))")
+			.replace("noise += texture2DLod(noisetex, pos.xz, 0.0).b * currentPersist;",
+				"noise += texture2DLod(noisetex, cubismPlanar(pos, tracePos).xz, 0.0).b * currentPersist;");
 	}
 
 	private static String replaceBetween(String source, String start, String end, java.util.function.UnaryOperator<String> edit) {

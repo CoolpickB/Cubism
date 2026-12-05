@@ -213,6 +213,19 @@ public final class CubeSky {
 		return SURFACE_UP;
 	}
 
+	/**
+	 * Sets the surface normal at a point of the camera face. It is set in every level, also where the cube has no sun,
+	 * as the Nether shaders read it. Off the cube it is straight up.
+	 */
+	public static void setSurfaceUp(@Nullable SeamLayout layout, Vec3 body) {
+		if (layout == null) {
+			SURFACE_UP.set(0.0F, 1.0F, 0.0F);
+			return;
+		}
+		double[] up = CubeTime.surfaceNormal(layout, body.x, body.y, body.z);
+		SURFACE_UP.set((float) up[0], (float) up[1], (float) up[2]).normalize();
+	}
+
 	/** Takes a position relative to the camera in the face frame of the camera to cube coordinates about the center. */
 	public static Matrix4f cubeFromFeet() {
 		return CUBE_FROM_FEET;
@@ -324,8 +337,7 @@ public final class CubeSky {
 			fillTable(level, time, texture, sample, planet);
 		}
 		radius = layout.radius;
-		double[] up = CubeTime.surfaceNormal(layout, body.x, body.y, body.z);
-		SURFACE_UP.set((float) up[0], (float) up[1], (float) up[2]).normalize();
+		setSurfaceUp(layout, body);
 		TILT.rotation(new org.joml.Quaternionf().rotationTo(SURFACE_UP, new Vector3f(0.0F, 1.0F, 0.0F)));
 		core = layout.radius - CubeTime.EDGE_BLEND;
 		centerY = layout.centerY;
