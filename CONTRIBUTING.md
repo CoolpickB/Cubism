@@ -20,6 +20,7 @@ Each package holds one feature. The mixins of a feature are in a subpackage of `
 |---|---|
 | `dev.cubism.cube` | The shape of the cube (`SeamLayout`), its gravity (`CubeGravity`), the paths over edges and the sizes |
 | `dev.cubism.seam` | Blocks, light, updates and entities across a seam |
+| `dev.cubism.system` | The solar system: the orbits, the seed of each planet, elytra flight in space and the flight between planets |
 | `dev.cubism.worldgen` | Terrain, biomes, pregeneration and the Customize settings |
 | `dev.cubism.worldgen.structure` | Structures and features that meet an edge |
 | `dev.cubism.gravity` | Steadfast and the gravity of entities |
@@ -74,6 +75,8 @@ Give the pack name and version in the pull request. Add screenshots of an edge a
 ## Test
 
 Do a test in game before you open a pull request. Look at an edge, walk over it, and look at the faces across it. Most bugs show at the seams, not in the middle of a face.
+
+`./gradlew build` also runs the unit tests in `src/test`, and so does the build of each push. Run them alone with `./gradlew test`. They cover the code that needs no running game: the orbits and the flight between planets, the flight in space, and the formats that the mod saves and sends. `GameBootstrap` starts the registries of the game for a test. The mixins do not apply in a test, so a test calls the mod's own code. When you change math that a test covers, or fix a bug in it, add a test that fails without the change.
 
 Commit messages are plain sentences that tell what changed and why.
 

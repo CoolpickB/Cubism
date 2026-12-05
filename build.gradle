@@ -4,6 +4,7 @@ plugins {
 }
 
 repositories {
+	mavenCentral()
 	exclusiveContent {
 		forRepository {
 			maven {
@@ -40,6 +41,23 @@ dependencies {
 	compileOnly "maven.modrinth:lithostitched:${project.lithostitched_version}"
 	clientCompileOnly "maven.modrinth:entityculling:${project.entityculling_version}"
 	clientCompileOnly "maven.modrinth:xaeros-minimap:${project.xaerominimap_version}"
+
+	// Unit tests of the pure math and the formats, without a game. See CONTRIBUTING.md.
+	testImplementation platform("org.junit:junit-bom:${project.junit_version}")
+	testImplementation "org.junit.jupiter:junit-jupiter"
+	testRuntimeOnly "org.junit.platform:junit-platform-launcher"
+}
+
+tasks.named('test') {
+	useJUnitPlatform()
+	// The game writes logs/ in the directory it runs in, which is not the project.
+	def runDir = layout.buildDirectory.dir("test-run").get().asFile
+	workingDir = runDir
+	doFirst { runDir.mkdirs() }
+	testLogging {
+		events "failed"
+		exceptionFormat "full"
+	}
 }
 
 processResources {
