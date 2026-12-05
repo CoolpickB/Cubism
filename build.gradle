@@ -38,6 +38,7 @@ dependencies {
 	clientCompileOnly "maven.modrinth:voxy:${project.voxy_version}"
 	compileOnly "maven.modrinth:voxy-worldgen:${project.voxygen_version}"
 	compileOnly "maven.modrinth:lithostitched:${project.lithostitched_version}"
+	compileOnly "maven.modrinth:chunky:${project.chunky_version}"
 	clientCompileOnly "maven.modrinth:entityculling:${project.entityculling_version}"
 	clientCompileOnly "maven.modrinth:xaeros-minimap:${project.xaerominimap_version}"
 }

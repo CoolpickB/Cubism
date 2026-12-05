@@ -27,6 +27,7 @@
 		"cubism.mixins.json",
 		"cubism.compat.voxyworldgenv3.mixins.json",
 		"cubism.compat.lithostitched.mixins.json",
+		"cubism.compat.chunky.mixins.json",
 		{
 			"config": "cubism.client.mixins.json",
 			"environment": "client"

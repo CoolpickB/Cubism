@@ -22,6 +22,7 @@ To play, select the **Cubism** world type when you create a world. The mod must 
 | Mod | Support | Notes |
 |---|---|---|
 | C2ME | 🟢 | |
+| Chunky | 🟢 | In a cube world, the Chunky selection is the whole cube. `/chunky start` generates every face. `/chunky worldborder` selects the whole cube again. |
 | Continuity | 🟢 | Connected textures connect across the edges of the cube. |
 | Distant Horizons | 🔴 | Not supported. Use Voxy. |
 | Do a Barrel Roll | 🟢 | |
