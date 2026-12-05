@@ -46,9 +46,6 @@ public abstract class SkyRendererMixin {
 		SeamLayout layout = SeamLayout.of(level);
 		cubism$celestial = null;
 		CubeSky.setCelestial(null);
-		net.minecraft.world.entity.Entity body = camera.entity();
-		net.minecraft.world.phys.Vec3 focus = body == null ? camera.position() : dev.cubism.client.CubeFlight.timeFocus(body, partialTicks);
-		CubeSky.setSurfaceUp(layout, focus);
 		if (layout == null || state.skybox != DimensionType.Skybox.OVERWORLD) {
 			return;
 		}
@@ -57,7 +54,8 @@ public abstract class SkyRendererMixin {
 			double ticks = instance.totalTicks() + (instance.isPaused() ? 0.0F : partialTicks * instance.rate());
 			cubism$celestial = CubeTime.celestial(layout, layout.regionOfX(Mth.floor(camera.position().x)), ticks);
 			CubeSky.setCelestial(cubism$celestial);
-			CubeSky.extract(level, camera.position(), focus, ticks);
+			net.minecraft.world.entity.Entity body = camera.entity();
+			CubeSky.extract(level, camera.position(), body == null ? camera.position() : dev.cubism.client.CubeFlight.timeFocus(body, partialTicks), ticks);
 			// The air already covers the sky below the horizon.
 			state.shouldRenderDarkDisc = false;
 		});

@@ -27,6 +27,9 @@ import net.minecraft.world.attribute.EnvironmentAttributes;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
+import org.joml.Quaternionf;
+import org.joml.Vector2f;
+import org.joml.Vector2fc;
 import org.joml.Vector3f;
 import org.joml.Vector3fc;
 import org.joml.Vector4f;
@@ -104,6 +107,10 @@ public final class CubeSky {
 	private static final Matrix3f TILT = new Matrix3f();
 	private static final Vector3f SURFACE_UP = new Vector3f(0.0F, 1.0F, 0.0F);
 	private static final Matrix4f CUBE_FROM_FEET = new Matrix4f();
+	private static final Vector3f LAST_CUBE_CAMERA = new Vector3f();
+	private static final Vector2f PLANE_SCROLL = new Vector2f();
+	private static final Vector3f VIEW_UP = new Vector3f(0.0F, 1.0F, 0.0F);
+	private static boolean cubeLevel;
 	private static float core;
 	/** The sky color of the full day at the camera, the brightest of the day. */
 	private static final Vector3f DAY_SKY = new Vector3f();
@@ -226,6 +233,70 @@ public final class CubeSky {
 		SURFACE_UP.set((float) up[0], (float) up[1], (float) up[2]).normalize();
 	}
 
+	/**
+	 * Sets the turn from the frame of the camera face to the one of the cube, the camera in the cube frame, and the up of
+	 * the view. It is set in every cube level, as the Nether shaders read it.
+	 */
+	public static void setCubeFrame(SeamLayout layout, Vec3 camera, Vector3fc viewUp) {
+		cubeLevel = true;
+		VIEW_UP.set(viewUp);
+		int face = layout.regionOfX(Mth.floor(camera.x));
+		int[] m = layout.rotation(face);
+		FRAME.identity();
+		for (int row = 0; row < 3; row++) {
+			for (int column = 0; column < 3; column++) {
+				FRAME.setRowColumn(row, column, m[row * 3 + column]);
+			}
+		}
+		// About the center of the cube, which is the center of a block (see CubeTime.surfaceNormal).
+		double x = camera.x - layout.offsetX(face) - 0.5;
+		double y = camera.y - layout.centerY - 0.5;
+		double z = camera.z - 0.5;
+		Vector3f cube = new Vector3f((float) (m[0] * x + m[1] * y + m[2] * z), (float) (m[3] * x + m[4] * y + m[5] * z), (float) (m[6] * x + m[7] * y + m[8] * z));
+		FRAME.setColumn(3, new Vector4f(cube, 1.0F));
+		CUBE_FROM_FEET.set(FRAME);
+		// The step of the camera, in the frame turned so that the up of the view is y. That frame turns smoothly over an
+		// edge, while the frame of the camera face turns at once at a crossing. A jump of a teleport does not count.
+		Vector3f step = cube.sub(LAST_CUBE_CAMERA, new Vector3f());
+		if (step.lengthSquared() < 16.0F * 16.0F) {
+			FRAME.get3x3(new Matrix3f()).transpose().transform(step);
+			new Quaternionf().rotationTo(VIEW_UP, new Vector3f(0.0F, 1.0F, 0.0F)).transform(step);
+			PLANE_SCROLL.add(step.x, step.z);
+		}
+		LAST_CUBE_CAMERA.set(cube);
+	}
+
+	/**
+	 * How far the camera went over the ground, in the frame turned so that the up of the view is y. Effects of a shader
+	 * pack that lie on a plane over the camera scroll with it in place of the x and z of the camera, which jump at a
+	 * crossing.
+	 */
+	public static Vector2fc planeScroll() {
+		return PLANE_SCROLL;
+	}
+
+	/**
+	 * The up of the view in the face frame of the camera, as the edge camera turns it over an edge. The plane effects lie
+	 * under it, so that they turn with the ground the view shows. The up of the time of day turns over a much wider band.
+	 */
+	public static Vector3fc viewUp() {
+		return VIEW_UP;
+	}
+
+	/** True in every level of the cube, the Nether too, from the last frame. */
+	public static boolean cubeLevel() {
+		return cubeLevel;
+	}
+
+	/** Off the cube the plane is the flat ground, and the scroll is the x and z of the camera, as the pack has them. */
+	public static void setFlatScroll(Vec3 camera) {
+		cubeLevel = false;
+		VIEW_UP.set(0.0F, 1.0F, 0.0F);
+		PLANE_SCROLL.set((float) camera.x, (float) camera.z);
+		// The next cube level starts from a jump, which does not count.
+		LAST_CUBE_CAMERA.set(Float.MAX_VALUE);
+	}
+
 	/** Takes a position relative to the camera in the face frame of the camera to cube coordinates about the center. */
 	public static Matrix4f cubeFromFeet() {
 		return CUBE_FROM_FEET;
@@ -337,29 +408,17 @@ public final class CubeSky {
 			fillTable(level, time, texture, sample, planet);
 		}
 		radius = layout.radius;
-		setSurfaceUp(layout, body);
-		TILT.rotation(new org.joml.Quaternionf().rotationTo(SURFACE_UP, new Vector3f(0.0F, 1.0F, 0.0F)));
+		// LevelExtractorMixin has set the surface up and the frame of the camera this frame.
+		TILT.rotation(new Quaternionf().rotationTo(SURFACE_UP, new Vector3f(0.0F, 1.0F, 0.0F)));
 		core = layout.radius - CubeTime.EDGE_BLEND;
 		centerY = layout.centerY;
 
-		int face = layout.regionOfX(Mth.floor(camera.x));
-		int[] m = layout.rotation(face);
-		FRAME.identity();
-		for (int row = 0; row < 3; row++) {
-			for (int column = 0; column < 3; column++) {
-				FRAME.setRowColumn(row, column, m[row * 3 + column]);
-			}
-		}
-		// About the center of the cube, which is the center of a block (see CubeTime.surfaceNormal).
-		double x = camera.x - layout.offsetX(face) - 0.5;
-		double y = camera.y - layout.centerY - 0.5;
-		double z = camera.z - 0.5;
 		// The fog of vanilla at the camera follows the local time there, which the shader needs to match the horizon.
 		long cameraTicks = Math.floorMod((long) ticks + CubeTime.offsetTicks(layout, body.x, body.y, body.z), CubeTime.DAY_TICKS);
-		double cubeX = m[0] * x + m[1] * y + m[2] * z;
-		double cubeY = m[3] * x + m[4] * y + m[5] * z;
-		double cubeZ = m[6] * x + m[7] * y + m[8] * z;
-		FRAME.setColumn(3, new Vector4f((float) cubeX, (float) cubeY, (float) cubeZ, cameraTicks));
+		double cubeX = FRAME.m30();
+		double cubeY = FRAME.m31();
+		double cubeZ = FRAME.m32();
+		FRAME.m33(cameraTicks);
 		// How high the camera is over the rounded cube, from cloud height to well past the top of the air.
 		double over = Math.sqrt(sq(cubeX - Math.clamp(cubeX, -core, core)) + sq(cubeY - Math.clamp(cubeY, -core, core))
 			+ sq(cubeZ - Math.clamp(cubeZ, -core, core))) - CubeTime.EDGE_BLEND - ORBIT_START;
@@ -372,7 +431,6 @@ public final class CubeSky {
 		double side = Math.max(Math.min(ax, ay), Math.min(Math.max(ax, ay), az));
 		double toSide = side - layout.sideSpaceLevel() + 4.0 + FOG_CLEAR_SPAN;
 		fogClear = Mth.smoothstep(Mth.clamp((float) (Math.max(aboveAir, toSide) / FOG_CLEAR_SPAN), 0.0F, 1.0F));
-		CUBE_FROM_FEET.set(FRAME).m33(1.0F);
 		double[] sun = CubeTime.sunDirection(ticks);
 		SUN.set(sun[0], sun[1], sun[2]);
 
