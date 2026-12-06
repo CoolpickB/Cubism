@@ -40,7 +40,7 @@ public final class SeamDensity {
 				return cached;
 			}
 			DensityFunction result;
-			if (SeamDensity.this.layout.nether && fn instanceof BlendedNoise) {
+			if ((SeamDensity.this.layout.nether && fn instanceof BlendedNoise) || stretchedNoise(fn)) {
 				result = new FaceBlend(fn, SeamDensity.this.layout);
 			} else {
 				result = readsCoordinates(fn) ? new ToCube(fn, SeamDensity.this.layout) : fn.rewriteChildren(this);
@@ -64,6 +64,21 @@ public final class SeamDensity {
 
 	public synchronized DensityFunction rewrite(DensityFunction fn) {
 		return this.remapRule.rewrite(this.cubeRule.rewrite(fn));
+	}
+
+	/**
+	 * A 3D noise that is stretched along Y, such as the noises of the caves, the aquifers and the ore veins. Read in cube
+	 * coordinates, its Y axis is horizontal on the four side faces and upside down on the bottom face, so caves would lie
+	 * along the up of the planet and not along the up of the face. It needs the face frame, as {@link FaceBlend} gives it.
+	 * A noise with equal scales has no direction, and one with shifts that read the position is not remapped by this rule.
+	 */
+	private static boolean stretchedNoise(DensityFunction fn) {
+		return fn instanceof NoiseFunction noise
+			&& noise.yScale() != 0.0
+			&& noise.yScale() != noise.xzScale()
+			&& noise.shiftX().domainAxes() == DensityFunction.NO_AXES
+			&& noise.shiftY().domainAxes() == DensityFunction.NO_AXES
+			&& noise.shiftZ().domainAxes() == DensityFunction.NO_AXES;
 	}
 
 	/** Nodes that sample their position directly. Their children get the same, already remapped, position. */
@@ -109,8 +124,8 @@ public final class SeamDensity {
 	}
 
 	/**
-	 * The 3D noise of the Nether, read in the storage frame of each face, where its vertical axis is the up of the face.
-	 * In cube coordinates, the noise is stretched along the cube Y axis, which is horizontal on four faces. Within
+	 * A stretched 3D noise, read in the storage frame of each face,
+	 * where its vertical axis is the up of the face. In cube coordinates, the noise is stretched along the cube Y axis, which is horizontal on four faces. Within
 	 * {@link #BLEND} of a diagonal, the noise of the faces on both sides is mixed, so terrain goes on across the edge.
 	 */
 	record FaceBlend(DensityFunction input, SeamLayout layout) implements DensityFunction {
