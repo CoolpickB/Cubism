@@ -19,7 +19,12 @@ import org.spongepowered.asm.mixin.injection.At;
  */
 @Mixin({RangedAttackGoal.class, RangedBowAttackGoal.class, RangedCrossbowAttackGoal.class, CrossbowAttack.class})
 public abstract class RangedAttackMixin {
-	@WrapOperation(method = "tick", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/monster/RangedAttackMob;performRangedAttack(Lnet/minecraft/world/entity/LivingEntity;F)V"))
+	/** Not required: in a pack with MCA Reborn, a mod changed the tick of CrossbowAttack and the call was gone. Those mobs then aim only on their own face. */
+	@WrapOperation(
+		method = "tick",
+		at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/monster/RangedAttackMob;performRangedAttack(Lnet/minecraft/world/entity/LivingEntity;F)V"),
+		require = 0
+	)
 	private void cubism$aimAcrossSeam(RangedAttackMob mob, LivingEntity target, float power, Operation<Void> original) {
 		SeamInteraction.withTargetShown((Entity) mob, target, () -> original.call(mob, target, power));
 	}
