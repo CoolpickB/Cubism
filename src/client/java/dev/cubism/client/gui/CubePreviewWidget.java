@@ -206,6 +206,8 @@ final class CubePreviewWidget extends AbstractWidget {
 	/** How far the octant is mined, from 0 to 1. At 1 it is gone. */
 	private float mined;
 	private int radiusBlocks = 1;
+	private int defaultDeepslateDepth = CubePlanetMath.DEFAULT_DEEPSLATE_DEPTH;
+	private int defaultCoreDepth = CubePlanetMath.DEFAULT_CORE_DEPTH;
 	private int deepslateDepth = 1;
 	private int coreDepth = 2;
 	/** The blocks of a flat cube, which the cut shows in place of stone, deepslate, ores and lava; null for normal terrain. */
@@ -293,9 +295,11 @@ final class CubePreviewWidget extends AbstractWidget {
 	}
 
 	/** The radius of the cube and the depths of its layers, in blocks, that the layer view shows. */
-	void setLayers(int radiusBlocks, int deepslateDepth, int coreDepth) {
+	void setLayers(int radiusBlocks, int defaultDeepslateDepth, int defaultCoreDepth, int deepslateDepth, int coreDepth) {
 		if (this.draggedRing < 0) {
 			this.radiusBlocks = Math.max(1, radiusBlocks);
+			this.defaultDeepslateDepth = defaultDeepslateDepth;
+			this.defaultCoreDepth = defaultCoreDepth;
 			this.deepslateDepth = deepslateDepth;
 			this.coreDepth = coreDepth;
 		}
@@ -1151,7 +1155,7 @@ final class CubePreviewWidget extends AbstractWidget {
 		}
 		Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK.value(), 1.6F, 0.2F));
 		this.layerListener.layersChanged(
-			ring == 0 ? CubePlanetMath.DEFAULT_DEEPSLATE_DEPTH : this.deepslateDepth, ring == 1 ? CubePlanetMath.DEFAULT_CORE_DEPTH : this.coreDepth
+			ring == 0 ? this.defaultDeepslateDepth : this.deepslateDepth, ring == 1 ? this.defaultCoreDepth : this.coreDepth
 		);
 		return true;
 	}

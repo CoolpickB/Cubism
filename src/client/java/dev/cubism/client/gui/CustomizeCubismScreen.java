@@ -851,7 +851,8 @@ public class CustomizeCubismScreen extends Screen {
 		this.preview.setPlaceholder(Component.translatable("cubism.customize.preview.loading"));
 		this.preview.setLoading(!this.searching && (found == null || this.foundSeed != this.seed || !sameMap(this.settings, this.foundSettings)));
 		int[] depths = this.settings.layerDepths();
-		this.preview.setLayers(CubePlanetMath.getRadiusBlocks(this.settings.diameterChunks()), depths[0], depths[1]);
+		int[] defaultDepths = CubeSettings.DEFAULT.withDiameterChunks(this.settings.diameterChunks()).layerDepths();
+		this.preview.setLayers(CubePlanetMath.getRadiusBlocks(this.settings.diameterChunks()), defaultDepths[0], defaultDepths[1], depths[0], depths[1]);
 		this.biomeList.setPresent(
 			found == null ? null : this.editedFace != null ? found.map.presentOnFace.get(SeamLayout.indexOf(this.editedFace)) : found.biomes);
 		this.structureList.setPresent(found == null ? null : found.structures);
