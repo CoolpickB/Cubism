@@ -23,8 +23,9 @@ import java.time.Duration;
 
 /**
  * The answer of /locate in cube coordinates, to match the commands that take them (see {@link WorldCoordinatesMixin}), with
- * the distance over the surface. The height is the height of the sender, as the {@code ~} of vanilla is, but written out,
- * because a cube position needs all three numbers to name its face.
+ * the distance over the surface. As in vanilla, the height of a structure shows as {@code ~}. On a side face the height
+ * is along x or z, so the {@code ~} goes on the axis of the face of the structure. The click keeps the height of the
+ * sender over the face.
  */
 @Mixin(LocateCommand.class)
 public abstract class LocateCommandMixin {
@@ -53,8 +54,11 @@ public abstract class LocateCommandMixin {
 		int x = Mth.floor(cube.x);
 		int y = Mth.floor(cube.y);
 		int z = Mth.floor(cube.z);
-		String displayedY = includeY ? String.valueOf(y) : "~";
-		Component coordinates = ComponentUtils.wrapInSquareBrackets(Component.translatable("chat.coordinates", x, displayedY, z))
+		Object[] shown = {x, y, z};
+		if (!includeY) {
+			shown[SeamLayout.FACES[layout.regionAt(Mth.floor(target.x), Mth.floor(target.z))].getAxis().ordinal()] = "~";
+		}
+		Component coordinates = ComponentUtils.wrapInSquareBrackets(Component.translatable("chat.coordinates", shown))
 			.withStyle(
 				s -> s.withColor(ChatFormatting.GREEN)
 					.withClickEvent(new ClickEvent.SuggestCommand("/tp @s " + x + " " + y + " " + z))
