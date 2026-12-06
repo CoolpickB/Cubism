@@ -45,7 +45,10 @@ public final class CubeStructureSearch {
 			}
 		}
 		int ownFace = layout.faceIndexAt(Mth.floor(from.x));
-		Vec3 cube = layout.storageToCube(ownFace, from.x, from.y, from.z);
+		// The distance over the surface is measured between points on the planes of the faces, see SeamPaths.distance. So the
+		// bounds start from the source moved onto the plane of its face: from its real height, a source under the ground or on
+		// a mountain lay nearer to or farther from the other faces, and the search could stop before a nearer structure.
+		Vec3 cube = layout.storageToCube(ownFace, from.x, layout.centerY + layout.radius + 0.5, from.z);
 		int half = layout.spacing / 2;
 		int faces = SeamLayout.FACES.length;
 		int[] anchorX = new int[faces];
