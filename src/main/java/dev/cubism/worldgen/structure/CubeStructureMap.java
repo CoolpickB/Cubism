@@ -205,38 +205,93 @@ public final class CubeStructureMap {
 		int[] cube3 = new int[3];
 		for (int face = 0; face < SeamLayout.FACES.length && !remaining.isEmpty(); face++) {
 			int center = layout.offsetX(face);
-			for (int chunkX = Math.floorDiv(center - r - reach, 16); chunkX <= Math.floorDiv(center + r + reach, 16); chunkX++) {
+			int minChunkX = Math.floorDiv(center - r - reach, 16);
+			int maxChunkX = Math.floorDiv(center + r + reach, 16);
+			int minChunkZ = Math.floorDiv(-r - reach, 16);
+			int maxChunkZ = Math.floorDiv(r + reach, 16);
+			for (Holder<StructureSet> set : remaining.toArray(new Holder[0])) {
 				if (stop.getAsBoolean()) {
 					return;
 				}
-				for (int chunkZ = Math.floorDiv(-r - reach, 16); chunkZ <= Math.floorDiv(r + reach, 16); chunkZ++) {
-					// Where a jigsaw structure starts: the corner of the chunk with the lowest x and z.
-					int x = chunkX * 16;
-					int z = chunkZ * 16;
-					boolean past = Math.abs(x - center) > r || Math.abs(z) > r;
-					if (past && (Math.abs(x - center) > r + reach || Math.abs(z) > r + reach || layout.faceIndexAt(x + 8) != face)) {
-						continue;
+				// The generator check gave up on this set, so it counts as absent and no later chunk can change that.
+				if (verifier != null && verifier.gaveUp(set)) {
+					remaining.remove(set);
+					continue;
+				}
+				Scan scan = new Scan(sampler, layout, state, verifier, stop, hit, face, center, r, reach, movers.contains(set), cube3);
+				boolean done;
+				if (set.value().placement() instanceof RandomSpreadStructurePlacement spread) {
+					// One potential chunk per cell: visiting the cells is far cheaper than asking every chunk of the face.
+					int spacing = spread.spacing();
+					int margin = StructureMargins.of(spread);
+					int moved = margin == StructureMargins.NONE ? 0 : Math.ceilDiv(StructureMargins.maxSqueeze(layout, margin) / 16 + 2, spacing);
+					Set<Long> tried = new HashSet<>();
+					done = false;
+					cells:
+					for (int cellX = Math.floorDiv(minChunkX, spacing) - moved; cellX <= Math.floorDiv(maxChunkX, spacing) + moved; cellX++) {
+						if (stop.getAsBoolean()) {
+							return;
+						}
+						for (int cellZ = Math.floorDiv(minChunkZ, spacing) - moved; cellZ <= Math.floorDiv(maxChunkZ, spacing) + moved; cellZ++) {
+							ChunkPos chunk = spread.getPotentialStructureChunk(state.getLevelSeed(), cellX * spacing, cellZ * spacing);
+							if (chunk.x() < minChunkX || chunk.x() > maxChunkX || chunk.z() < minChunkZ || chunk.z() > maxChunkZ
+								|| !tried.add((long) chunk.x() << 32 | (chunk.z() & 0xFFFFFFFFL))) {
+								continue;
+							}
+							if (scan.visit(set, chunk.x(), chunk.z())) {
+								done = true;
+								break cells;
+							}
+						}
 					}
-					Holder<Biome> biome = null;
-					for (Holder<StructureSet> set : remaining.toArray(new Holder[0])) {
-						if (past && !movers.contains(set) || !set.value().placement().isStructureChunk(state, chunkX, chunkZ)) {
-							continue;
+				} else {
+					done = false;
+					chunks:
+					for (int chunkX = minChunkX; chunkX <= maxChunkX; chunkX++) {
+						if (stop.getAsBoolean()) {
+							return;
 						}
-						if (biome == null) {
-							layout.toCube(face, Math.clamp(x, center - r, center + r), layout.centerY + layout.radius, Math.clamp(z, -r, r), cube3);
-							biome = sampler.surfaceBiomeAt(cube3[0], cube3[1], cube3[2]);
-						}
-						Holder<Biome> here = biome;
-						// A structure of a cave biome, such as an ancient city, has no surface biome that fits it. Only the cave
-						// biomes count: the ground under most spots has the same plain biome as the surface, which would let
-						// every structure of that biome pass where the surface biome does not fit.
-						if ((fits(set, List.of(here)) || fits(set, caveOnly(sampler.caveBiomesBelow(cube3, SeamLayout.FACES[face].getUnitVec3i()))))
-							&& (verifier == null || verifier.generates(set, chunkX, chunkZ)) && hit.accept(set, cube3)) {
-							remaining.remove(set);
+						for (int chunkZ = minChunkZ; chunkZ <= maxChunkZ; chunkZ++) {
+							if (scan.visit(set, chunkX, chunkZ)) {
+								done = true;
+								break chunks;
+							}
 						}
 					}
 				}
+				if (done) {
+					remaining.remove(set);
+				}
 			}
+		}
+	}
+
+	/** The checks of one chunk of one face for a set. */
+	private record Scan(
+		CubeBiomeMap.Sampler sampler, SeamLayout layout, ChunkGeneratorStructureState state, @Nullable StructureVerifier verifier,
+		BooleanSupplier stop, Hit hit, int face, int center, int r, int reach, boolean mover, int[] cube3
+	) {
+		/** Returns true when the set needs no more chunks. */
+		boolean visit(Holder<StructureSet> set, int chunkX, int chunkZ) {
+			// Where a jigsaw structure starts: the corner of the chunk with the lowest x and z.
+			int x = chunkX * 16;
+			int z = chunkZ * 16;
+			boolean past = Math.abs(x - center) > r || Math.abs(z) > r;
+			if (past && (!mover || Math.abs(x - center) > r + reach || Math.abs(z) > r + reach || layout.faceIndexAt(x + 8) != face)) {
+				return false;
+			}
+			if (!set.value().placement().isStructureChunk(state, chunkX, chunkZ)) {
+				return false;
+			}
+			layout.toCube(face, Math.clamp(x, center - r, center + r), layout.centerY + layout.radius, Math.clamp(z, -r, r), cube3);
+			Holder<Biome> here = sampler.surfaceBiomeAt(cube3[0], cube3[1], cube3[2]);
+			// A structure of a cave biome, such as an ancient city, has no surface biome that fits it. Only the cave
+			// biomes count: the ground under most spots has the same plain biome as the surface, which would let
+			// every structure of that biome pass where the surface biome does not fit.
+			return (fits(set, List.of(here)) || fits(set, caveOnly(sampler.caveBiomesBelow(cube3, SeamLayout.FACES[face].getUnitVec3i()))))
+				&& !stop.getAsBoolean()
+				&& (verifier == null || verifier.generates(set, chunkX, chunkZ))
+				&& hit.accept(set, cube3);
 		}
 	}
 }

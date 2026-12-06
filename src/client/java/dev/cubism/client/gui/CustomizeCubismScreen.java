@@ -104,6 +104,7 @@ public class CustomizeCubismScreen extends Screen {
 	private static final Identifier COMPASS_ICON = Identifier.withDefaultNamespace("textures/item/compass_16.png");
 	private static final Identifier PICKAXE_ICON = Identifier.withDefaultNamespace("textures/item/iron_pickaxe.png");
 	private static final Identifier FLAT_PICKAXE_ICON = Identifier.withDefaultNamespace("textures/item/golden_pickaxe.png");
+	private static final Identifier STRUCTURE_ICON = Identifier.withDefaultNamespace("textures/item/ender_eye.png");
 	private static final Identifier LIST_BACKGROUND = Identifier.withDefaultNamespace("textures/gui/menu_list_background.png");
 
 	static final List<Preset> PRESETS = List.of(
@@ -181,6 +182,12 @@ public class CustomizeCubismScreen extends Screen {
 	private Set<Holder<Biome>> caveBiomes = Set.of();
 	private IconToggle compass;
 	private IconToggle layers;
+	private IconToggle structureCheck;
+	/**
+	 * Whether the screen looks for the structures of a seed. With the structures of many mods, that takes minutes and much
+	 * memory, so the player can turn it off. It stays across screens, as the slowness does.
+	 */
+	private static boolean checkStructures = true;
 	private AbstractSliderButton sizeSlider;
 	private boolean searching;
 	/** The biome that the cube highlights, which the player picked with its mark in the list. */
@@ -209,7 +216,16 @@ public class CustomizeCubismScreen extends Screen {
 	private int typingPause;
 
 	/** What a sampling of a seed found. */
-	private record Found(CubeBiomeMap map, Set<Holder<Biome>> biomes, Set<ResourceKey<StructureSet>> structures) {
+	private static final class Found {
+		final CubeBiomeMap map;
+		final Set<Holder<Biome>> biomes;
+		/** Null until the structure scan ends: the screen shows the map first. */
+		volatile @Nullable Set<ResourceKey<StructureSet>> structures;
+
+		Found(CubeBiomeMap map, Set<Holder<Biome>> biomes) {
+			this.map = map;
+			this.biomes = biomes;
+		}
 	}
 
 	public CustomizeCubismScreen(CreateWorldScreen parent, WorldCreationContext context) {
@@ -256,6 +272,8 @@ public class CustomizeCubismScreen extends Screen {
 			this.refreshClimateButton();
 		}));
 		this.preview.addOverlay(this.layers);
+		this.structureCheck = this.addRenderableWidget(new IconToggle(STRUCTURE_ICON, "cubism.customize.check_structures", checkStructures, this::setCheckStructures));
+		this.preview.addOverlay(this.structureCheck);
 		this.preview.setLayerListener((deepslate, core) -> {
 			this.settings = this.settings.withLayerDepths(deepslate, core);
 			this.showFound();
@@ -379,7 +397,8 @@ public class CustomizeCubismScreen extends Screen {
 		int previewSize = Math.max(0, Math.min(inner, climateRow - GAP - (top + GAP)));
 		this.preview.setRectangle(previewSize, previewSize, left + (inner - previewSize) / 2, top + GAP);
 		this.compass.setPosition(this.preview.getX() + 2, this.preview.getY() + 2);
-		this.layers.setPosition(this.preview.getX() + previewSize - 22, this.preview.getY() + 2);
+		this.layers.setPosition(this.preview.getX() + (previewSize - 20) / 2, this.preview.getY() + 2);
+		this.structureCheck.setPosition(this.preview.getX() + previewSize - 22, this.preview.getY() + 2);
 		int slider = (inner - 2 * 4) / 3;
 		this.temperatureSlider.setRectangle(slider, 20, left, climateRow);
 		this.humiditySlider.setRectangle(slider, 20, left + slider + 4, climateRow);
@@ -541,6 +560,7 @@ public class CustomizeCubismScreen extends Screen {
 		Set<Holder<Biome>> wantedBiomes = Set.copyOf(this.requiredBiomes);
 		Set<ResourceKey<StructureSet>> wantedStructures = this.structuresOff() ? Set.of() : Set.copyOf(this.requiredStructures);
 		CubeSettings settings = this.settings;
+		boolean scanStructures = !this.structuresOff();
 		SearchStats stats = SearchStats.of(wantedBiomes, wantedStructures);
 		this.stats = stats;
 		this.biomeList.setRates(stats::biomeRate);
@@ -549,14 +569,14 @@ public class CustomizeCubismScreen extends Screen {
 		this.refreshSearchButton();
 		BooleanSupplier halt = () -> stop.getAsBoolean() || stats.finished().get();
 		for (int i = 0; i < SEARCH_THREADS; i++) {
-			run(() -> this.searchSeeds(stats, wantedBiomes, wantedStructures, settings, stop, halt));
+			run(() -> this.searchSeeds(stats, wantedBiomes, wantedStructures, scanStructures, settings, stop, halt));
 		}
 	}
 
 	/** One thread of a search. {@code stop} ends the search, {@code halt} also ends it when another thread found the seed. */
 	private void searchSeeds(
-		SearchStats stats, Set<Holder<Biome>> wantedBiomes, Set<ResourceKey<StructureSet>> wantedStructures, CubeSettings settings,
-		BooleanSupplier stop, BooleanSupplier halt
+		SearchStats stats, Set<Holder<Biome>> wantedBiomes, Set<ResourceKey<StructureSet>> wantedStructures, boolean scanStructures,
+		CubeSettings settings, BooleanSupplier stop, BooleanSupplier halt
 	) {
 		Random random = ThreadLocalRandom.current();
 		while (!halt.getAsBoolean()) {
@@ -598,7 +618,11 @@ public class CustomizeCubismScreen extends Screen {
 			// Both maps are samples of the same world, so a biome in either one is in the world.
 			Set<Holder<Biome>> biomes = new HashSet<>(full.present);
 			biomes.addAll(quick.present);
-			Found result = new Found(full, biomes, this.structures(sampler, settings, null, verifier != null ? verifier : this.verifier(settings, seed), full, stop));
+			Found result = new Found(full, biomes);
+			if (!scanStructures) {
+				result.structures = Set.of();
+			}
+			// The world shows first, and the structures come when their scan ends.
 			this.minecraft.execute(() -> {
 				if (!stop.getAsBoolean()) {
 					this.searching = false;
@@ -607,6 +631,9 @@ public class CustomizeCubismScreen extends Screen {
 					this.refreshSearchButton();
 				}
 			});
+			if (scanStructures) {
+				this.findStructures(result, sampler, settings, verifier != null ? verifier : this.verifier(settings, seed), stop);
+			}
 			return;
 		}
 	}
@@ -647,17 +674,44 @@ public class CustomizeCubismScreen extends Screen {
 		BooleanSupplier stop = () -> this.task.get() != id;
 		long seed = this.seed;
 		CubeSettings settings = this.settings;
+		boolean scanStructures = !this.structuresOff();
 		this.showFound();
 		run(() -> {
 			CubeBiomeMap.Sampler sampler = this.sampler(settings, seed);
 			CubeBiomeMap map = sampler.sample(PREVIEW_CELLS, null, stop);
 			if (map != null) {
-				Found result = new Found(map, map.present, this.structures(sampler, settings, null, this.verifier(settings, seed), map, stop));
-						this.minecraft.execute(() -> {
+				Found result = new Found(map, map.present);
+				if (!scanStructures) {
+					result.structures = Set.of();
+				}
+				this.minecraft.execute(() -> {
 					if (!stop.getAsBoolean()) {
 						this.setFound(result, seed, settings);
 					}
 				});
+				if (scanStructures) {
+					this.findStructures(result, sampler, settings, this.verifier(settings, seed), stop);
+				}
+			}
+		});
+	}
+
+	/** Scans the structures of a map that the screen already shows, and shows them when the scan ends. */
+	private void findStructures(Found found, CubeBiomeMap.Sampler sampler, CubeSettings settings, @Nullable StructureVerifier verifier, BooleanSupplier stop) {
+		Set<ResourceKey<StructureSet>> structures;
+		try {
+			structures = this.structures(sampler, settings, null, verifier, found.map, stop);
+		} catch (RuntimeException | OutOfMemoryError e) {
+			LOGGER.error("The structure scan failed", e);
+			structures = Set.of();
+		}
+		if (stop.getAsBoolean()) {
+			return;
+		}
+		found.structures = structures;
+		this.minecraft.execute(() -> {
+			if (!stop.getAsBoolean()) {
+				this.showFound();
 			}
 		});
 	}
@@ -828,9 +882,19 @@ public class CustomizeCubismScreen extends Screen {
 		return settings.withLayerDepths(1, 2).withFlat(settings.flat().map(flat -> FlatLayers.DEFAULT));
 	}
 
-	/** Whether Generate Structures is off in the world options. The structure list then has no effect. */
+	/** Whether Generate Structures is off in the world options, or the player turned the structure check off. The structure list then has no effect. */
 	private boolean structuresOff() {
-		return !this.parent.getUiState().isGenerateStructures();
+		return !checkStructures || !this.parent.getUiState().isGenerateStructures();
+	}
+
+	/** Turns the structure check on or off. A search and the scans that run end, and the shown seed is sampled again. */
+	private void setCheckStructures(boolean on) {
+		checkStructures = on;
+		this.task.incrementAndGet();
+		this.searching = false;
+		this.clearRates();
+		this.sample();
+		this.refreshSearchButton();
 	}
 
 	private void showFound() {
@@ -854,7 +918,8 @@ public class CustomizeCubismScreen extends Screen {
 		this.preview.setLayers(CubePlanetMath.getRadiusBlocks(this.settings.diameterChunks()), depths[0], depths[1]);
 		this.biomeList.setPresent(
 			found == null ? null : this.editedFace != null ? found.map.presentOnFace.get(SeamLayout.indexOf(this.editedFace)) : found.biomes);
-		this.structureList.setPresent(found == null ? null : found.structures);
+		Set<ResourceKey<StructureSet>> foundStructures = found == null ? null : found.structures;
+		this.structureList.setPresent(foundStructures);
 		int biomes = this.biomeSource.possibleBiomes().size();
 		int structures = this.structureCandidates.size();
 		this.biomeList.setTitle(this.editedFace != null
@@ -865,9 +930,9 @@ public class CustomizeCubismScreen extends Screen {
 		this.structureList.setDisabled(this.structuresOff());
 		this.structureList.setTitle(this.structuresOff()
 			? Component.translatable("cubism.customize.structures.off")
-			: found == null
-			? Component.translatable("cubism.customize.structures")
-			: Component.translatable("cubism.customize.structures.count", found.structures.size() + 1, structures + 1));
+			: foundStructures == null
+			? Component.translatable(found == null ? "cubism.customize.structures" : "cubism.customize.structures.scanning")
+			: Component.translatable("cubism.customize.structures.count", foundStructures.size() + 1, structures + 1));
 	}
 
 	/** The climate row shows the climate of the settings, which a preset can change. */

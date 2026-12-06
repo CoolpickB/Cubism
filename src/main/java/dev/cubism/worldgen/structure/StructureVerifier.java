@@ -34,6 +34,9 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Comparator;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Stream;
 
 /**
@@ -47,6 +50,8 @@ import java.util.stream.Stream;
  */
 public final class StructureVerifier {
 	private static final Logger LOGGER = LogUtils.getLogger();
+	/** A set that fails this many checks in a row is given up. A structure that the generator cannot make here would (certainly) fail again. */
+	private static final int MAX_FAILED_CHECKS = 24;
 
 	private final SeamLayout layout;
 	private final NoiseBasedChunkGenerator generator;
@@ -55,6 +60,9 @@ public final class StructureVerifier {
 	private final StructureTemplateManager templates;
 	private final LevelHeightAccessor heights;
 	private volatile boolean failed;
+	/** The checks that each set failed since its last success. */
+	private final Map<Holder<StructureSet>, Integer> failedChecks = new ConcurrentHashMap<>();
+	private final Set<Holder<StructureSet>> givenUp = ConcurrentHashMap.newKeySet();
 
 	public StructureVerifier(
 		RegistryAccess registries, Holder<NoiseGeneratorSettings> settings, HolderGetter<NormalNoise> noises, MultiNoiseBiomeSource biomes,
@@ -90,20 +98,51 @@ public final class StructureVerifier {
 		}
 	}
 
-	/** Whether the set makes a valid structure in the chunk. When the generator fails, the answer is yes, so the map stays as it was. */
+	/** Whether the check of this set ended without an answer, so that the set counts as absent and the scan can skip it. */
+	public boolean gaveUp(Holder<StructureSet> set) {
+		return this.givenUp.contains(set);
+	}
+
+	/**
+	 * Whether the set makes a valid structure in the chunk. When the generator fails, the answer is yes, so the map stays as it was.
+	 * A set that the generator fails to make {@link #MAX_FAILED_CHECKS} times in a row, or that fills the memory, is given up: its
+	 * answer is no from then on, and the generator does not run for it again.
+	 */
 	public boolean generates(Holder<StructureSet> set, int chunkX, int chunkZ) {
 		if (this.failed) {
 			return true;
 		}
+		if (this.givenUp.contains(set)) {
+			return false;
+		}
 		try {
-			return SeamLayout.withActive(this.layout, () -> {
+			boolean made = SeamLayout.withActive(this.layout, () -> {
 				Climate.Sampler climate = this.state.randomState().createClimateSampler(SamplerContext.builder().enableCaches().build());
 				return FoldedStarts.startOf(set, this.generator, this.registries, this.state, this.templates, Level.OVERWORLD, this.heights, climate, chunkX, chunkZ) != null;
 			});
+			if (made) {
+				this.failedChecks.remove(set);
+				return true;
+			}
+			if (this.failedChecks.merge(set, 1, Integer::sum) >= MAX_FAILED_CHECKS) {
+				this.givenUp.add(set);
+				LOGGER.warn("The generator made no structure of {} in {} checks, so the check of this set ends", name(set), MAX_FAILED_CHECKS);
+			}
+			return false;
+		} catch (OutOfMemoryError e) {
+			// The structure that ran out of memory is out of reach when this unwinds, so its memory is free again. A retry
+			// would fill it again, so the set is given up.
+			this.givenUp.add(set);
+			LOGGER.error("The generator ran out of memory on a structure of {}, so the check of this set ends", name(set));
+			return false;
 		} catch (RuntimeException e) {
 			LOGGER.error("Cannot check structures with the generator, so the map shows where they can start", e);
 			this.failed = true;
 			return true;
 		}
+	}
+
+	private static String name(Holder<StructureSet> set) {
+		return set.unwrapKey().map(key -> key.identifier().toString()).orElse("a structure set");
 	}
 }
