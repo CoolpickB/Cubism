@@ -579,7 +579,7 @@ public class CustomizeCubismScreen extends Screen {
 			StructureVerifier verifier = null;
 			if (!wantedStructures.isEmpty() && score + wantedStructures.size() > stats.best().get().score()) {
 				verifier = this.verifier(settings, seed);
-				Set<ResourceKey<StructureSet>> structures = this.structures(sampler, settings, wantedStructures, verifier, quick);
+				Set<ResourceKey<StructureSet>> structures = this.structures(sampler, settings, wantedStructures, verifier, quick, halt);
 				stats.structuresChecked().incrementAndGet();
 				structures.forEach(key -> stats.structureHits().get(key).incrementAndGet());
 				score += structures.size();
@@ -598,7 +598,7 @@ public class CustomizeCubismScreen extends Screen {
 			// Both maps are samples of the same world, so a biome in either one is in the world.
 			Set<Holder<Biome>> biomes = new HashSet<>(full.present);
 			biomes.addAll(quick.present);
-			Found result = new Found(full, biomes, this.structures(sampler, settings, null, verifier != null ? verifier : this.verifier(settings, seed), full));
+			Found result = new Found(full, biomes, this.structures(sampler, settings, null, verifier != null ? verifier : this.verifier(settings, seed), full, stop));
 			this.minecraft.execute(() -> {
 				if (!stop.getAsBoolean()) {
 					this.searching = false;
@@ -652,7 +652,7 @@ public class CustomizeCubismScreen extends Screen {
 			CubeBiomeMap.Sampler sampler = this.sampler(settings, seed);
 			CubeBiomeMap map = sampler.sample(PREVIEW_CELLS, null, stop);
 			if (map != null) {
-				Found result = new Found(map, map.present, this.structures(sampler, settings, null, this.verifier(settings, seed), map));
+				Found result = new Found(map, map.present, this.structures(sampler, settings, null, this.verifier(settings, seed), map, stop));
 						this.minecraft.execute(() -> {
 					if (!stop.getAsBoolean()) {
 						this.setFound(result, seed, settings);
@@ -664,9 +664,9 @@ public class CustomizeCubismScreen extends Screen {
 
 	private Set<ResourceKey<StructureSet>> structures(
 		CubeBiomeMap.Sampler sampler, CubeSettings settings, @Nullable Set<ResourceKey<StructureSet>> wanted, @Nullable StructureVerifier verifier,
-		CubeBiomeMap map
+		CubeBiomeMap map, BooleanSupplier stop
 	) {
-		return CubeStructureMap.find(sampler, settings, this.structureSets, this.biomeSource, this.structureCandidates, wanted, verifier, map);
+		return CubeStructureMap.find(sampler, settings, this.structureSets, this.biomeSource, this.structureCandidates, wanted, verifier, map, stop);
 	}
 
 	/** The generator check for a seed, or null when the templates of structures cannot load: the map then shows where structures can start. */
@@ -731,16 +731,18 @@ public class CustomizeCubismScreen extends Screen {
 		this.pins = List.of();
 		CubeSettings settings = this.foundSettings;
 		long seed = this.foundSeed;
+		int id = this.task.get();
+		BooleanSupplier stop = () -> this.task.get() != id;
 		run(() -> {
 			List<Vector3f> points;
 			if (key == BuiltinStructureSets.STRONGHOLDS) {
 				points = CubeStructureMap.strongholdPositions(settings, seed);
 			} else {
 				Holder<StructureSet> set = this.structureCandidates.stream().filter(candidate -> candidate.is(key)).findFirst().orElseThrow();
-				points = CubeStructureMap.positions(this.sampler(settings, seed), settings, this.structureSets, this.biomeSource, set, this.verifier(settings, seed));
+				points = CubeStructureMap.positions(this.sampler(settings, seed), settings, this.structureSets, this.biomeSource, set, this.verifier(settings, seed), stop);
 			}
 			this.minecraft.execute(() -> {
-				if (this.pinned == key && this.pinnedFound == found) {
+				if (!stop.getAsBoolean() && this.pinned == key && this.pinnedFound == found) {
 					this.pins = points;
 					this.showFound();
 				}

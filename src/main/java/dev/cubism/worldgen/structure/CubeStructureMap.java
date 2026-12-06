@@ -26,6 +26,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 
 /**
  * Which structures a seed is likely to have, without generating terrain, for the Customize screen. A structure counts
@@ -51,7 +52,7 @@ public final class CubeStructureMap {
 	/**
 	 * The keys of the candidate sets that the seed has. With {@code wanted}, the scan ends as soon as every wanted set
 	 * is found, and the result holds no more than what the scan found until then. With a {@code verifier}, a place counts
-	 * only when the generator makes a structure there.
+	 * only when the generator makes a structure there. The scan also ends when {@code stop} becomes true.
 	 *
 	 * <p>Past {@link #SCAN_RADIUS} the scan does not reach, so with a {@code map} a set also counts when the rest of the
 	 * cube gives it enough places in fitting biomes, see {@link #likelyBeyondScan}.
@@ -64,11 +65,12 @@ public final class CubeStructureMap {
 		List<Holder<StructureSet>> candidates,
 		@Nullable Set<ResourceKey<StructureSet>> wanted,
 		@Nullable StructureVerifier verifier,
-		@Nullable CubeBiomeMap map
+		@Nullable CubeBiomeMap map,
+		BooleanSupplier stop
 	) {
 		Set<ResourceKey<StructureSet>> found = new HashSet<>();
 		List<Holder<StructureSet>> open = candidates.stream().filter(set -> wanted == null || set.unwrapKey().map(wanted::contains).orElse(false)).toList();
-		scan(sampler, cube, sets, biomes, open, verifier, (set, point) -> {
+		scan(sampler, cube, sets, biomes, open, verifier, stop, (set, point) -> {
 			set.unwrapKey().ifPresent(found::add);
 			return true;
 		});
@@ -127,11 +129,11 @@ public final class CubeStructureMap {
 	 */
 	public static List<Vector3f> positions(
 		CubeBiomeMap.Sampler sampler, CubeSettings cube, HolderLookup<StructureSet> sets, MultiNoiseBiomeSource biomes, Holder<StructureSet> set,
-		@Nullable StructureVerifier verifier
+		@Nullable StructureVerifier verifier, BooleanSupplier stop
 	) {
 		List<Vector3f> points = new ArrayList<>();
 		SeamLayout layout = SeamLayout.of(cube);
-		scan(sampler, cube, sets, biomes, List.of(set), verifier, (hit, point) -> {
+		scan(sampler, cube, sets, biomes, List.of(set), verifier, stop, (hit, point) -> {
 			// The position is a block position of the level: the cube center is at the center height.
 			points.add(new Vector3f(point[0], point[1] - layout.centerY, point[2]).div(layout.radius));
 			return false;
@@ -178,20 +180,20 @@ public final class CubeStructureMap {
 
 	private static void scan(
 		CubeBiomeMap.Sampler sampler, CubeSettings cube, HolderLookup<StructureSet> sets, MultiNoiseBiomeSource biomes,
-		List<Holder<StructureSet>> open, @Nullable StructureVerifier verifier, Hit hit
+		List<Holder<StructureSet>> open, @Nullable StructureVerifier verifier, BooleanSupplier stop, Hit hit
 	) {
 		ChunkGeneratorStructureState state = ChunkGeneratorStructureState.createForNormal(sampler.randomState(), sampler.seed(), ChunkPos.ZERO, biomes, sets);
 		SeamLayout layout = SeamLayout.of(cube);
 		StructureMargins.register(state, layout);
 		SeamLayout.withActive(layout, () -> {
-			scan(sampler, layout, state, open, verifier, hit);
+			scan(sampler, layout, state, open, verifier, stop, hit);
 			return null;
 		});
 	}
 
 	private static void scan(
 		CubeBiomeMap.Sampler sampler, SeamLayout layout, ChunkGeneratorStructureState state, List<Holder<StructureSet>> open,
-		@Nullable StructureVerifier verifier, Hit hit
+		@Nullable StructureVerifier verifier, BooleanSupplier stop, Hit hit
 	) {
 		Set<Holder<StructureSet>> remaining = new HashSet<>(open);
 		int r = Math.min(layout.radius, SCAN_RADIUS);
@@ -204,6 +206,9 @@ public final class CubeStructureMap {
 		for (int face = 0; face < SeamLayout.FACES.length && !remaining.isEmpty(); face++) {
 			int center = layout.offsetX(face);
 			for (int chunkX = Math.floorDiv(center - r - reach, 16); chunkX <= Math.floorDiv(center + r + reach, 16); chunkX++) {
+				if (stop.getAsBoolean()) {
+					return;
+				}
 				for (int chunkZ = Math.floorDiv(-r - reach, 16); chunkZ <= Math.floorDiv(r + reach, 16); chunkZ++) {
 					// Where a jigsaw structure starts: the corner of the chunk with the lowest x and z.
 					int x = chunkX * 16;
