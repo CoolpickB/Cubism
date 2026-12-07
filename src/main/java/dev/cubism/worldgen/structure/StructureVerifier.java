@@ -6,13 +6,15 @@ import net.minecraft.core.HolderGetter;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.server.packs.PackType;
+import net.minecraft.server.WorldLoader;
+import net.minecraft.server.packs.repository.PackRepository;
 import net.minecraft.server.packs.repository.ServerPacksSource;
-import net.minecraft.server.packs.resources.FallbackResourceManager;
+import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.util.datafix.DataFixers;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelHeightAccessor;
+import net.minecraft.world.level.WorldDataConfiguration;
 import net.minecraft.world.level.biome.MultiNoiseBiomeSource;
 import net.minecraft.world.level.biome.Climate;
 import net.minecraft.world.level.chunk.ChunkGeneratorStructureState;
@@ -73,12 +75,16 @@ public final class StructureVerifier {
 		StructureMargins.register(this.state, this.layout);
 	}
 
-	/** Templates from the vanilla data pack, for the structures that read them. */
-	public static StructureTemplateManager templates(RegistryAccess registries) throws IOException {
+	/**
+	 * Templates from the data packs of the new world, for the structures that read them. A template that is not found
+	 * loads as empty, and the jigsaw structures of mods can then grow without end (#55).
+	 */
+	public static StructureTemplateManager templates(RegistryAccess registries, WorldDataConfiguration packs) throws IOException {
 		Path directory = Files.createTempDirectory("cubism-verify");
 		try (LevelStorageSource.LevelStorageAccess access = LevelStorageSource.createDefault(directory).createAccess("verify")) {
-			FallbackResourceManager data = new FallbackResourceManager(PackType.SERVER_DATA, "minecraft");
-			data.push(ServerPacksSource.createVanillaPackSource().fullResources());
+			// The repository of a world, as the server makes it. Fabric adds the data packs of mods only to this kind.
+			PackRepository repository = ServerPacksSource.createPackRepository(access);
+			ResourceManager data = new WorldLoader.PackConfig(repository, packs, false, false).createResourceManager().getSecond();
 			return new StructureTemplateManager(
 				data,
 				access, DataFixers.getDataFixer(), registries.lookupOrThrow(Registries.BLOCK)

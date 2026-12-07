@@ -41,6 +41,7 @@ import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.MultiNoiseBiomeSource;
 import net.minecraft.world.level.chunk.ChunkGenerator;
 import net.minecraft.world.level.LevelHeightAccessor;
+import net.minecraft.world.level.WorldDataConfiguration;
 import net.minecraft.world.level.dimension.DimensionType;
 import net.minecraft.world.level.dimension.LevelStem;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplateManager;
@@ -155,6 +156,7 @@ public class CustomizeCubismScreen extends Screen {
 	private final LevelHeightAccessor heights;
 	/** The templates for the generator check, made when the first check needs them. */
 	private @Nullable StructureTemplateManager templates;
+	private final WorldDataConfiguration packs;
 	private final MultiNoiseBiomeSource biomeSource;
 	private final List<Holder<StructureSet>> structureCandidates;
 	private final Set<Holder<Biome>> requiredBiomes = new HashSet<>();
@@ -222,6 +224,7 @@ public class CustomizeCubismScreen extends Screen {
 		this.noiseSettingsHolder = generator.generatorSettings();
 		this.noiseSettings = this.noiseSettingsHolder.value();
 		this.registries = context.worldgenRegistries().compositeAccess();
+		this.packs = context.dataConfiguration();
 		DimensionType dimension = context.selectedDimensions().get(LevelStem.OVERWORLD).orElseThrow().type().value();
 		this.heights = LevelHeightAccessor.create(dimension.minY(), dimension.height());
 		this.biomeSource = (MultiNoiseBiomeSource) generator.getBiomeSource();
@@ -674,7 +677,7 @@ public class CustomizeCubismScreen extends Screen {
 		try {
 			synchronized (this) {
 				if (this.templates == null) {
-					this.templates = StructureVerifier.templates(this.registries);
+					this.templates = StructureVerifier.templates(this.registries, this.packs);
 				}
 			}
 			return new StructureVerifier(
