@@ -2,6 +2,7 @@
 
 <h1 align="center">Cubism<br>
 <a href="https://www.curseforge.com/minecraft/mc-mods/cubism"><img src="https://img.shields.io/badge/CurseForge-Cubism-F16436?logo=curseforge&logoColor=white&style=flat" alt="Cubism on CurseForge"></a>
+<a href="https://discord.gg/mu4cBXxt4f"><img src="https://img.shields.io/badge/Discord-Join-5865F2?logo=discord&logoColor=white&style=flat" alt="Cubism Discord server"></a>
 </h1>
 
 Cubism is a Minecraft mod that makes the overworld a finite cube planet in space.
