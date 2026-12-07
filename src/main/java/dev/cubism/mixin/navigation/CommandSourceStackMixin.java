@@ -34,7 +34,9 @@ public abstract class CommandSourceStackMixin {
 
 	@ModifyVariable(method = "sendSuccess", at = @At("HEAD"), argsOnly = true)
 	private Supplier<Component> cubism$cubeCoordinates(Supplier<Component> supplier) {
-		SeamLayout layout = SeamLayout.of(this.getLevel());
+		// The console source has no level while the server starts, when mods such as LuckPerms already send messages (#72).
+		net.minecraft.server.level.ServerLevel level = this.getLevel();
+		SeamLayout layout = level == null ? null : SeamLayout.of(level);
 		if (layout == null) {
 			return supplier;
 		}
