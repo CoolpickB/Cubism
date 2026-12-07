@@ -5,6 +5,7 @@ import dev.cubism.mixin.structure.SpreadingPlacementAccessor;
 import dev.cubism.worldgen.CubeBiomeMap;
 import dev.cubism.worldgen.CubeSettings;
 
+import net.minecraft.core.Direction;
 import net.minecraft.core.Holder;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.resources.ResourceKey;
@@ -27,6 +28,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 
 /**
  * Which structures a seed is likely to have, without generating terrain, for the Customize screen. A structure counts
@@ -70,7 +72,7 @@ public final class CubeStructureMap {
 	) {
 		Set<ResourceKey<StructureSet>> found = new HashSet<>();
 		List<Holder<StructureSet>> open = candidates.stream().filter(set -> wanted == null || set.unwrapKey().map(wanted::contains).orElse(false)).toList();
-		scan(sampler, cube, sets, biomes, open, verifier, stop, (set, point) -> {
+		scan(sampler, cube, sets, biomes, open, verifier, false, stop, (set, point) -> {
 			set.unwrapKey().ifPresent(found::add);
 			return true;
 		});
@@ -125,20 +127,20 @@ public final class CubeStructureMap {
 
 	/**
 	 * The places of one structure set on the surface of the cube, as points of a cube with a radius of 1 and its center at
-	 * the origin. Every place that {@link #find} would count is here.
+	 * the origin. The places cover the whole cube. A face with more than {@link #PIN_PLACES} places, or with more cells
+	 * than {@link #PIN_CHECKS}, gives a sample of them, spread over the face, so that the scan stays short and the cube
+	 * does not fill with places. Each place goes to {@code place} when the scan finds it.
 	 */
-	public static List<Vector3f> positions(
+	public static void positions(
 		CubeBiomeMap.Sampler sampler, CubeSettings cube, HolderLookup<StructureSet> sets, MultiNoiseBiomeSource biomes, Holder<StructureSet> set,
-		@Nullable StructureVerifier verifier, BooleanSupplier stop
+		@Nullable StructureVerifier verifier, BooleanSupplier stop, Consumer<Vector3f> place
 	) {
-		List<Vector3f> points = new ArrayList<>();
 		SeamLayout layout = SeamLayout.of(cube);
-		scan(sampler, cube, sets, biomes, List.of(set), verifier, stop, (hit, point) -> {
+		scan(sampler, cube, sets, biomes, List.of(set), verifier, true, stop, (hit, point) -> {
 			// The position is a block position of the level: the cube center is at the center height.
-			points.add(new Vector3f(point[0], point[1] - layout.centerY, point[2]).div(layout.radius));
+			place.accept(new Vector3f(point[0], point[1] - layout.centerY, point[2]).div(layout.radius));
 			return false;
 		});
-		return points;
 	}
 
 	/** The places of the strongholds, as {@link #positions} gives them. */
@@ -172,69 +174,142 @@ public final class CubeStructureMap {
 	 * larger face has billions of chunks, and every structure of a fitting biome shows up somewhere on it anyway.
 	 */
 	private static final int SCAN_RADIUS = 1024;
+	/** The faces from the top of the cube down, the order in which the pins of a structure come. */
+	private static final int[] SCAN_ORDER = {
+		SeamLayout.indexOf(Direction.UP), SeamLayout.indexOf(Direction.EAST), SeamLayout.indexOf(Direction.WEST),
+		SeamLayout.indexOf(Direction.SOUTH), SeamLayout.indexOf(Direction.NORTH), SeamLayout.indexOf(Direction.DOWN)
+	};
+	/** The most places of a face that {@link #positions} gives. */
+	private static final int PIN_PLACES = 100;
+	/**
+	 * The most cells of a face that {@link #positions} checks. A cell costs a random number, and a biome when the placement
+	 * allows a structure in it. Only a place costs the generator.
+	 */
+	private static final int PIN_CHECKS = 100_000;
 
 	/** Called for a chunk where a set can place a structure. Returns true when the set needs no more chunks. */
 	private interface Hit {
 		boolean accept(Holder<StructureSet> set, int[] cubePoint);
 	}
 
+	/** Called for a cell of a face. Returns true when the scan of the face ends. */
+	private interface Cell {
+		boolean visit(int x, int z);
+	}
+
+	/**
+	 * Visits the cells of a rectangle from coarse to fine: a grid with a wide stride, then the cells that halve the
+	 * stride, down to every cell. Wherever the visits end, the cells that came are spread over the whole rectangle.
+	 * Returns true when {@code cell} ended the visits.
+	 */
+	private static boolean coarseToFine(int minX, int maxX, int minZ, int maxZ, Cell cell) {
+		int top = Integer.highestOneBit(Math.max(maxX - minX, maxZ - minZ) + 1);
+		for (int stride = top; stride >= 1; stride /= 2) {
+			for (int x = minX; x <= maxX; x += stride) {
+				for (int z = minZ; z <= maxZ; z += stride) {
+					// The cells on the grid of twice the stride came in the pass before.
+					if (stride < top && (x - minX) % (2 * stride) == 0 && (z - minZ) % (2 * stride) == 0) {
+						continue;
+					}
+					if (cell.visit(x, z)) {
+						return true;
+					}
+				}
+			}
+		}
+		return false;
+	}
+
 	private static void scan(
 		CubeBiomeMap.Sampler sampler, CubeSettings cube, HolderLookup<StructureSet> sets, MultiNoiseBiomeSource biomes,
-		List<Holder<StructureSet>> open, @Nullable StructureVerifier verifier, BooleanSupplier stop, Hit hit
+		List<Holder<StructureSet>> open, @Nullable StructureVerifier verifier, boolean wholeCube, BooleanSupplier stop, Hit hit
 	) {
 		ChunkGeneratorStructureState state = ChunkGeneratorStructureState.createForNormal(sampler.randomState(), sampler.seed(), ChunkPos.ZERO, biomes, sets);
 		SeamLayout layout = SeamLayout.of(cube);
 		StructureMargins.register(state, layout);
 		SeamLayout.withActive(layout, () -> {
-			scan(sampler, layout, state, open, verifier, stop, hit);
+			scan(sampler, layout, state, open, verifier, wholeCube, stop, hit);
 			return null;
 		});
 	}
 
 	private static void scan(
 		CubeBiomeMap.Sampler sampler, SeamLayout layout, ChunkGeneratorStructureState state, List<Holder<StructureSet>> open,
-		@Nullable StructureVerifier verifier, BooleanSupplier stop, Hit hit
+		@Nullable StructureVerifier verifier, boolean wholeCube, BooleanSupplier stop, Hit hit
 	) {
 		Set<Holder<StructureSet>> remaining = new HashSet<>(open);
-		int r = Math.min(layout.radius, SCAN_RADIUS);
+		int r = wholeCube ? layout.radius : Math.min(layout.radius, SCAN_RADIUS);
 		// A jigsaw structure placed past the square moves onto it (see StructureMixin), so the scan reaches that far
 		// past the square when it covers the whole face.
 		int reach = r == layout.radius ? StructureMargins.MAX_INWARD * 16 : 0;
 		Set<Holder<StructureSet>> movers = new HashSet<>();
 		open.stream().filter(CubeStructureMap::movesOntoFace).forEach(movers::add);
 		int[] cube3 = new int[3];
-		for (int face = 0; face < SeamLayout.FACES.length && !remaining.isEmpty(); face++) {
+		for (int face : SCAN_ORDER) {
+			if (remaining.isEmpty()) {
+				break;
+			}
 			int center = layout.offsetX(face);
-			for (int chunkX = Math.floorDiv(center - r - reach, 16); chunkX <= Math.floorDiv(center + r + reach, 16); chunkX++) {
+			int minChunkX = Math.floorDiv(center - r - reach, 16);
+			int maxChunkX = Math.floorDiv(center + r + reach, 16);
+			int minChunkZ = Math.floorDiv(-r - reach, 16);
+			int maxChunkZ = Math.floorDiv(r + reach, 16);
+			for (Holder<StructureSet> set : remaining.toArray(new Holder[0])) {
 				if (stop.getAsBoolean()) {
 					return;
 				}
-				for (int chunkZ = Math.floorDiv(-r - reach, 16); chunkZ <= Math.floorDiv(r + reach, 16); chunkZ++) {
+				boolean mover = movers.contains(set);
+				int[] checks = {0};
+				int[] places = {0};
+				// Returns true when the scan of the face ends: at the first place of a search, and at PIN_CHECKS chunks or
+				// PIN_PLACES places of the pins.
+				Cell chunk = (chunkX, chunkZ) -> {
+					if (stop.getAsBoolean() || wholeCube && ++checks[0] > PIN_CHECKS) {
+						return true;
+					}
 					// Where a jigsaw structure starts: the corner of the chunk with the lowest x and z.
 					int x = chunkX * 16;
 					int z = chunkZ * 16;
 					boolean past = Math.abs(x - center) > r || Math.abs(z) > r;
-					if (past && (Math.abs(x - center) > r + reach || Math.abs(z) > r + reach || layout.faceIndexAt(x + 8) != face)) {
-						continue;
+					if (past && (!mover || Math.abs(x - center) > r + reach || Math.abs(z) > r + reach || layout.faceIndexAt(x + 8) != face)
+						|| !set.value().placement().isStructureChunk(state, chunkX, chunkZ)) {
+						return false;
 					}
-					Holder<Biome> biome = null;
-					for (Holder<StructureSet> set : remaining.toArray(new Holder[0])) {
-						if (past && !movers.contains(set) || !set.value().placement().isStructureChunk(state, chunkX, chunkZ)) {
-							continue;
+					layout.toCube(face, Math.clamp(x, center - r, center + r), layout.centerY + layout.radius, Math.clamp(z, -r, r), cube3);
+					Holder<Biome> here = sampler.surfaceBiomeAt(cube3[0], cube3[1], cube3[2]);
+					// A structure of a cave biome, such as an ancient city, has no surface biome that fits it. Only the cave
+					// biomes count: the ground under most spots has the same plain biome as the surface, which would let
+					// every structure of that biome pass where the surface biome does not fit.
+					return (fits(set, List.of(here)) || fits(set, caveOnly(sampler.caveBiomesBelow(cube3, SeamLayout.FACES[face].getUnitVec3i()))))
+						&& (verifier == null || verifier.generates(set, chunkX, chunkZ))
+						&& (hit.accept(set, cube3) || wholeCube && ++places[0] >= PIN_PLACES);
+				};
+				boolean done;
+				if (set.value().placement() instanceof RandomSpreadStructurePlacement spread) {
+					// One potential chunk per cell: visiting the cells is far cheaper than asking every chunk of the face.
+					int spacing = spread.spacing();
+					int margin = StructureMargins.of(spread);
+					int moved = margin == StructureMargins.NONE ? 0 : Math.ceilDiv(StructureMargins.maxSqueeze(layout, margin) / 16 + 2, spacing);
+					Set<Long> tried = new HashSet<>();
+					done = coarseToFine(
+						Math.floorDiv(minChunkX, spacing) - moved, Math.floorDiv(maxChunkX, spacing) + moved,
+						Math.floorDiv(minChunkZ, spacing) - moved, Math.floorDiv(maxChunkZ, spacing) + moved,
+						(cellX, cellZ) -> {
+							ChunkPos potential = spread.getPotentialStructureChunk(state.getLevelSeed(), cellX * spacing, cellZ * spacing);
+							return potential.x() >= minChunkX && potential.x() <= maxChunkX && potential.z() >= minChunkZ && potential.z() <= maxChunkZ
+								&& tried.add((long) potential.x() << 32 | (potential.z() & 0xFFFFFFFFL))
+								&& chunk.visit(potential.x(), potential.z());
 						}
-						if (biome == null) {
-							layout.toCube(face, Math.clamp(x, center - r, center + r), layout.centerY + layout.radius, Math.clamp(z, -r, r), cube3);
-							biome = sampler.surfaceBiomeAt(cube3[0], cube3[1], cube3[2]);
-						}
-						Holder<Biome> here = biome;
-						// A structure of a cave biome, such as an ancient city, has no surface biome that fits it. Only the cave
-						// biomes count: the ground under most spots has the same plain biome as the surface, which would let
-						// every structure of that biome pass where the surface biome does not fit.
-						if ((fits(set, List.of(here)) || fits(set, caveOnly(sampler.caveBiomesBelow(cube3, SeamLayout.FACES[face].getUnitVec3i()))))
-							&& (verifier == null || verifier.generates(set, chunkX, chunkZ)) && hit.accept(set, cube3)) {
-							remaining.remove(set);
-						}
-					}
+					);
+				} else {
+					done = coarseToFine(minChunkX, maxChunkX, minChunkZ, maxChunkZ, chunk);
+				}
+				if (stop.getAsBoolean()) {
+					return;
+				}
+				// The pins go on to the next face. A search has found the structure.
+				if (done && !wholeCube) {
+					remaining.remove(set);
 				}
 			}
 		}

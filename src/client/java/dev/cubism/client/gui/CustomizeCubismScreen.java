@@ -67,8 +67,11 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Random;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -101,6 +104,8 @@ public class CustomizeCubismScreen extends Screen {
 	private static final int MIN_RATE_SAMPLES = 20;
 	/** A typed seed loads after this many ticks without a key. */
 	private static final int TYPING_PAUSE_TICKS = 20;
+	/** How long a new map waits for its structures. A slower scan, as with the structures of many mods, shows the map first. */
+	private static final long MAP_WAIT_MILLIS = 1000;
 	private static final float SIDE_SHARE = 0.32F;
 	private static final Identifier COMPASS_ICON = Identifier.withDefaultNamespace("textures/item/compass_16.png");
 	private static final Identifier PICKAXE_ICON = Identifier.withDefaultNamespace("textures/item/iron_pickaxe.png");
@@ -211,7 +216,21 @@ public class CustomizeCubismScreen extends Screen {
 	private int typingPause;
 
 	/** What a sampling of a seed found. */
-	private record Found(CubeBiomeMap map, Set<Holder<Biome>> biomes, Set<ResourceKey<StructureSet>> structures) {
+	private static final class Found {
+		final CubeBiomeMap map;
+		final Set<Holder<Biome>> biomes;
+		/** Null until the structure scan ends. A slow scan shows the map before it. */
+		volatile @Nullable Set<ResourceKey<StructureSet>> structures;
+		/** The task that scans the structures. When the task number moves on first, the structures never come. */
+		final int task;
+		/** The places of each structure that the player pinned on this seed. A list grows while its scan runs. */
+		final Map<ResourceKey<StructureSet>, List<Vector3f>> pins = new ConcurrentHashMap<>();
+
+		Found(CubeBiomeMap map, Set<Holder<Biome>> biomes, int task) {
+			this.map = map;
+			this.biomes = biomes;
+			this.task = task;
+		}
 	}
 
 	public CustomizeCubismScreen(CreateWorldScreen parent, WorldCreationContext context) {
@@ -353,11 +372,11 @@ public class CustomizeCubismScreen extends Screen {
 		}
 	}
 
-	/** Samples the seed again if the map is out of date. */
+	/** Samples the seed again if the map is out of date, or if its structure scan was stopped before it ended. */
 	private void refresh() {
 		this.refreshClimateButton();
 		this.showFound();
-		if (!this.searching && (this.found == null || this.foundSeed != this.seed || !sameMap(this.settings, this.foundSettings))) {
+		if (!this.searching && (this.found == null || this.found.structures == null && this.found.task != this.task.get() || this.foundSeed != this.seed || !sameMap(this.settings, this.foundSettings))) {
 			this.sample();
 		}
 		this.refreshSearchButton();
@@ -601,14 +620,12 @@ public class CustomizeCubismScreen extends Screen {
 			// Both maps are samples of the same world, so a biome in either one is in the world.
 			Set<Holder<Biome>> biomes = new HashSet<>(full.present);
 			biomes.addAll(quick.present);
-			Found result = new Found(full, biomes, this.structures(sampler, settings, null, verifier != null ? verifier : this.verifier(settings, seed), full, stop));
-			this.minecraft.execute(() -> {
-				if (!stop.getAsBoolean()) {
-					this.searching = false;
-					this.showSeed(seed);
-					this.setFound(result, seed, settings);
-					this.refreshSearchButton();
-				}
+			Found result = new Found(full, biomes, this.task.get());
+			this.scanAndShow(result, sampler, settings, verifier != null ? verifier : this.verifier(settings, seed), stop, () -> {
+				this.searching = false;
+				this.showSeed(seed);
+				this.setFound(result, seed, settings);
+				this.refreshSearchButton();
 			});
 			return;
 		}
@@ -655,12 +672,44 @@ public class CustomizeCubismScreen extends Screen {
 			CubeBiomeMap.Sampler sampler = this.sampler(settings, seed);
 			CubeBiomeMap map = sampler.sample(PREVIEW_CELLS, null, stop);
 			if (map != null) {
-				Found result = new Found(map, map.present, this.structures(sampler, settings, null, this.verifier(settings, seed), map, stop));
-						this.minecraft.execute(() -> {
-					if (!stop.getAsBoolean()) {
-						this.setFound(result, seed, settings);
-					}
-				});
+				Found result = new Found(map, map.present, id);
+				this.scanAndShow(result, sampler, settings, this.verifier(settings, seed), stop, () -> this.setFound(result, seed, settings));
+			}
+		});
+	}
+
+	/**
+	 * Scans the structures of a map, then runs {@code show} on the render thread. A scan that takes longer than
+	 * {@link #MAP_WAIT_MILLIS} runs {@code show} first, and the structures come when the scan ends.
+	 */
+	private void scanAndShow(
+		Found found, CubeBiomeMap.Sampler sampler, CubeSettings settings, @Nullable StructureVerifier verifier, BooleanSupplier stop, Runnable show
+	) {
+		CompletableFuture.delayedExecutor(MAP_WAIT_MILLIS, TimeUnit.MILLISECONDS, this.minecraft).execute(() -> {
+			if (!stop.getAsBoolean() && found.structures == null) {
+				show.run();
+			}
+		});
+		Set<ResourceKey<StructureSet>> structures;
+		try {
+			structures = this.structures(sampler, settings, null, verifier, found.map, stop);
+		} catch (RuntimeException | OutOfMemoryError e) {
+			LOGGER.error("The structure scan failed", e);
+			structures = Set.of();
+		}
+		// A stopped scan found only part of the structures. The screen scans again when it refreshes.
+		if (stop.getAsBoolean()) {
+			return;
+		}
+		found.structures = structures;
+		this.minecraft.execute(() -> {
+			if (stop.getAsBoolean()) {
+				return;
+			}
+			if (this.found == found) {
+				this.showFound();
+			} else {
+				show.run();
 			}
 		});
 	}
@@ -722,34 +771,54 @@ public class CustomizeCubismScreen extends Screen {
 			this.pinned = key;
 			this.loadPins();
 		}
-		this.preview.pause();
 		this.showFound();
 	}
 
-	/** Finds the places of the pinned structure on the shown seed. The cube shows no pins until they come. */
+	/**
+	 * Finds the places of the pinned structure on the shown seed. The cube shows each pin when its place is found. The
+	 * places stay with the seed, so that a second click shows them without a new scan.
+	 */
 	private void loadPins() {
 		ResourceKey<StructureSet> key = this.pinned;
 		Found found = this.found;
 		this.pinnedFound = found;
+		List<Vector3f> known = found.pins.get(key);
+		if (known != null) {
+			this.pins = List.copyOf(known);
+			return;
+		}
+		List<Vector3f> points = new CopyOnWriteArrayList<>();
+		found.pins.put(key, points);
 		this.pins = List.of();
 		CubeSettings settings = this.foundSettings;
 		long seed = this.foundSeed;
 		int id = this.task.get();
 		BooleanSupplier stop = () -> this.task.get() != id;
 		run(() -> {
-			List<Vector3f> points;
 			if (key == BuiltinStructureSets.STRONGHOLDS) {
-				points = CubeStructureMap.strongholdPositions(settings, seed);
+				points.addAll(CubeStructureMap.strongholdPositions(settings, seed));
+				this.showPins(points, key, found, stop);
 			} else {
 				Holder<StructureSet> set = this.structureCandidates.stream().filter(candidate -> candidate.is(key)).findFirst().orElseThrow();
-				points = CubeStructureMap.positions(this.sampler(settings, seed), settings, this.structureSets, this.biomeSource, set, this.verifier(settings, seed), stop);
+				CubeStructureMap.positions(this.sampler(settings, seed), settings, this.structureSets, this.biomeSource, set, this.verifier(settings, seed), stop,
+					point -> {
+						points.add(point);
+						this.showPins(points, key, found, stop);
+					});
 			}
-			this.minecraft.execute(() -> {
-				if (!stop.getAsBoolean() && this.pinned == key && this.pinnedFound == found) {
-					this.pins = points;
-					this.showFound();
-				}
-			});
+			// A stopped scan has only part of the places, so the next click scans again.
+			if (stop.getAsBoolean()) {
+				found.pins.remove(key, points);
+			}
+		});
+	}
+
+	private void showPins(List<Vector3f> points, ResourceKey<StructureSet> key, Found found, BooleanSupplier stop) {
+		this.minecraft.execute(() -> {
+			if (!stop.getAsBoolean() && this.pinned == key && this.pinnedFound == found) {
+				this.pins = List.copyOf(points);
+				this.showFound();
+			}
 		});
 	}
 
@@ -858,7 +927,8 @@ public class CustomizeCubismScreen extends Screen {
 		this.preview.setLayers(CubePlanetMath.getRadiusBlocks(this.settings.diameterChunks()), defaultDepths[0], defaultDepths[1], depths[0], depths[1]);
 		this.biomeList.setPresent(
 			found == null ? null : this.editedFace != null ? found.map.presentOnFace.get(SeamLayout.indexOf(this.editedFace)) : found.biomes);
-		this.structureList.setPresent(found == null ? null : found.structures);
+		Set<ResourceKey<StructureSet>> foundStructures = found == null ? null : found.structures;
+		this.structureList.setPresent(foundStructures);
 		int biomes = this.biomeSource.possibleBiomes().size();
 		int structures = this.structureCandidates.size();
 		this.biomeList.setTitle(this.editedFace != null
@@ -869,9 +939,9 @@ public class CustomizeCubismScreen extends Screen {
 		this.structureList.setDisabled(this.structuresOff());
 		this.structureList.setTitle(this.structuresOff()
 			? Component.translatable("cubism.customize.structures.off")
-			: found == null
-			? Component.translatable("cubism.customize.structures")
-			: Component.translatable("cubism.customize.structures.count", found.structures.size() + 1, structures + 1));
+			: foundStructures == null
+			? Component.translatable(found == null ? "cubism.customize.structures" : "cubism.customize.structures.scanning")
+			: Component.translatable("cubism.customize.structures.count", foundStructures.size() + 1, structures + 1));
 	}
 
 	/** The climate row shows the climate of the settings, which a preset can change. */

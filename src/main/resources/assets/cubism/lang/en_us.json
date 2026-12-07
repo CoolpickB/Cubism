@@ -68,6 +68,7 @@
   "cubism.customize.biomes.count": "Biomes (%s/%s)",
   "cubism.customize.structures": "Structures",
   "cubism.customize.structures.off": "Structures (off)",
+  "cubism.customize.structures.scanning": "Structures (scanning...)",
   "cubism.customize.structures.count": "Structures (%s/%s)",
   "cubism.customize.presets": "Presets",
   "cubism.customize.presets.title": "Cubism Presets",
