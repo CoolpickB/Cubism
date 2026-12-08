@@ -3,6 +3,7 @@ package dev.cubism.client.mixin.player;
 import dev.cubism.client.compat.BarrelRoll;
 import dev.cubism.client.CubeFlight;
 import dev.cubism.client.render.SeamRenderer;
+import dev.cubism.seam.SeamContact;
 import dev.cubism.seam.SeamCrossing;
 import dev.cubism.debug.LoadTrace;
 import dev.cubism.client.SeamClient;
@@ -12,8 +13,11 @@ import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
 import net.minecraft.util.Mth;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 import org.joml.AxisAngle4f;
@@ -347,6 +351,17 @@ public abstract class CameraMixin {
 	private void cubism$placeCartEyeInFrame(Camera camera, Vec3 position, Operation<Void> original, float partialTicks) {
 		original.call(camera, position);
 		this.cubism$placeEye(partialTicks, position.subtract(0.0, Mth.lerp(partialTicks, this.eyeHeightOld, this.eyeHeight), 0.0));
+	}
+
+	/**
+	 * A spectator with the eye in a solid block draws without occlusion culling, and sees the caves through the rock.
+	 * Past the diagonal, the storage of the camera face is air and the rock there is the rock of the next face, so
+	 * culling came back on within a block or two of an edge and the far caves disappeared.
+	 */
+	@WrapOperation(method = "extractRenderState", at = @At(value = "INVOKE",
+		target = "Lnet/minecraft/world/level/Level;getBlockState(Lnet/minecraft/core/BlockPos;)Lnet/minecraft/world/level/block/state/BlockState;"))
+	private BlockState cubism$eyeBlockAcrossSeam(Level level, BlockPos pos, Operation<BlockState> original) {
+		return SeamContact.touched(level, pos, original.call(level, pos));
 	}
 
 	/** Places the eye of an entity with its feet at {@code feet} along the up of its frame. */
