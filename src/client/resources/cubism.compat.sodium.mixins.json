@@ -12,7 +12,8 @@
 		"ShaderChunkRendererMixin",
 		"ShaderManagerMixin",
 		"SodiumWorldRendererMixin",
-		"ViewportAccessor"
+		"ViewportAccessor",
+		"VisibleChunkCollectorMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

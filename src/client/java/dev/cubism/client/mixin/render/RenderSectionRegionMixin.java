@@ -35,8 +35,7 @@ public abstract class RenderSectionRegionMixin implements BlockAndTintGetter {
 	private void cubism$readBlockAcrossSeam(BlockPos pos, CallbackInfoReturnable<BlockState> cir) {
 		BlockPos owner = cubism$ownerPos(pos);
 		if (owner != null) {
-			SeamLayout layout = SeamClient.layout;
-			cir.setReturnValue(SeamStates.turnForMesh(layout, this.level.getBlockState(owner), layout.faceIndexAt(owner.getX()), layout.faceIndexAt(pos.getX())));
+			cir.setReturnValue(SeamStates.meshStateAcross(SeamClient.layout, this.level, owner, pos.getX(), pos.getY(), pos.getZ()));
 		}
 	}
 
@@ -44,7 +43,7 @@ public abstract class RenderSectionRegionMixin implements BlockAndTintGetter {
 	private void cubism$readFluidAcrossSeam(BlockPos pos, CallbackInfoReturnable<FluidState> cir) {
 		BlockPos owner = cubism$ownerPos(pos);
 		if (owner != null) {
-			cir.setReturnValue(this.level.getFluidState(owner));
+			cir.setReturnValue(SeamStates.meshStateAcross(SeamClient.layout, this.level, owner, pos.getX(), pos.getY(), pos.getZ()).getFluidState());
 		}
 	}
 

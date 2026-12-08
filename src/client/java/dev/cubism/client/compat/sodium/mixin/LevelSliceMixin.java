@@ -53,8 +53,7 @@ public abstract class LevelSliceMixin implements ShadeSlice {
 	private void cubism$readBlockAcrossSeam(int x, int y, int z, CallbackInfoReturnable<BlockState> cir) {
 		BlockPos owner = cubism$ownerPos(x, y, z);
 		if (owner != null) {
-			SeamLayout layout = SeamClient.layout;
-			cir.setReturnValue(SeamStates.turnForMesh(layout, this.level.getBlockState(owner), layout.faceIndexAt(owner.getX()), layout.faceIndexAt(x)));
+			cir.setReturnValue(SeamStates.meshStateAcross(SeamClient.layout, this.level, owner, x, y, z));
 		}
 	}
 

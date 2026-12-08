@@ -16,9 +16,6 @@ import net.caffeinemc.mods.sodium.client.util.FogParameters;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.SectionPos;
 import net.minecraft.world.level.ChunkPos;
-import net.minecraft.world.level.levelgen.Heightmap;
-import me.cortex.voxy.common.world.WorldSection;
-import me.cortex.voxy.common.world.other.Mapper;
 import it.unimi.dsi.fastutil.longs.LongIterator;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import net.minecraft.world.level.chunk.LevelChunk;
@@ -62,21 +59,20 @@ public abstract class VoxyReadyColumnsMixin {
 		if (system == null || system.visbleSectionStream == null || chunk == null || ClientConfig.voxyHide < 2) {
 			return;
 		}
-		// Voxy stores 32 blocks a side at its finest level. A chunk whose top block Voxy has stored, from an earlier
-		// visit, already shows a fine level of detail, which stays until Sodium builds the chunk.
-		int top = chunk.getHeight(Heightmap.Types.WORLD_SURFACE, 8, 8);
-		WorldSection stored = system.getEngine().acquireIfExists(0, x >> 1, top >> 5, z >> 1);
-		if (stored != null) {
-			long block = stored._unsafeGetRawDataArray()[WorldSection.getIndex(((x & 1) << 4) + 8, top & 31, ((z & 1) << 4) + 8)];
-			stored.release();
-			if (!Mapper.isAir(block)) {
-				return;
-			}
+		// A chunk whose top section Voxy has stored, from an earlier visit, already shows a fine level of detail, which
+		// stays until Sodium builds the chunk. The column in the middle of a chunk at an edge can lie all past the
+		// diagonal, where storage holds only air, and such a chunk showed as nothing until Sodium built it.
+		int minY = this.level.getMinSectionY();
+		int top = this.level.getMaxSectionY();
+		while (top >= minY && chunk.getSection(top - minY).hasOnlyAir()) {
+			top--;
+		}
+		if (top < minY || VoxyFaces.storedBefore(x, top, z)) {
+			return;
 		}
 		this.cubism$fresh.add(ChunkPos.pack(x, z));
 		// Voxy shows the chunk once it stores it, and the set is filled again only when Sodium next builds its list.
 		StreamedBoundStore store = VoxyFaces.active() ? VoxyFaces.store(system, SeamFaces.faceOfChunk(x)) : system.visbleSectionStream;
-		int minY = this.level.getMinSectionY();
 		for (int y = minY; y <= this.level.getMaxSectionY(); y++) {
 			if (!chunk.getSection(y - minY).hasOnlyAir()) {
 				store.put(SectionPos.asLong(x, y, z));

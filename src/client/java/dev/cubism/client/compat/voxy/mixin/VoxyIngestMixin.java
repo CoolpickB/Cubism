@@ -5,6 +5,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import dev.cubism.client.compat.voxy.VoxyFaces;
 import me.cortex.voxy.common.voxelization.ILightingSupplier;
 import me.cortex.voxy.common.voxelization.VoxelizedSection;
+import me.cortex.voxy.common.world.WorldEngine;
 import me.cortex.voxy.common.world.other.Mapper;
 import me.cortex.voxy.common.world.service.VoxelIngestService;
 import net.minecraft.world.level.chunk.PalettedContainer;
@@ -26,5 +27,32 @@ public abstract class VoxyIngestMixin {
 	private VoxelizedSection cubism$fillPastWedge(VoxelizedSection section, Mapper mapper, PalettedContainer blocks,
 		PalettedContainerRO biomes, ILightingSupplier light, Operation<VoxelizedSection> original) {
 		return VoxyFaces.fillPastWedge(original.call(section, mapper, blocks, biomes, light), mapper);
+	}
+
+	/** A section that {@link VoxyFaces#fillPastWedge} could not fill keeps what Voxy stored before, see there. */
+	@WrapOperation(
+		method = "processJob",
+		at = @At(
+			value = "INVOKE",
+			target = "Lme/cortex/voxy/common/voxelization/WorldVoxilizedSectionMipper;mipSection(Lme/cortex/voxy/common/voxelization/VoxelizedSection;Lme/cortex/voxy/common/world/other/Mapper;)V"
+		)
+	)
+	private void cubism$skipMip(VoxelizedSection section, Mapper mapper, Operation<Void> original) {
+		if (!VoxyFaces.willSkipStore()) {
+			original.call(section, mapper);
+		}
+	}
+
+	@WrapOperation(
+		method = "processJob",
+		at = @At(
+			value = "INVOKE",
+			target = "Lme/cortex/voxy/common/world/WorldUpdater;insertUpdate(Lme/cortex/voxy/common/world/WorldEngine;Lme/cortex/voxy/common/voxelization/VoxelizedSection;)V"
+		)
+	)
+	private void cubism$skipStore(WorldEngine world, VoxelizedSection section, Operation<Void> original) {
+		if (!VoxyFaces.skipStore()) {
+			original.call(world, section);
+		}
 	}
 }

@@ -14,6 +14,7 @@ import org.lwjgl.opengl.GL11C;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
+import me.cortex.voxy.client.core.rendering.post.FullscreenBlit;
 
 /**
  * Each face marks where the terrain stands from the depth before any face of Voxy drew, see {@link VoxyFaces#terrainDepth}.
@@ -142,6 +143,16 @@ public abstract class VoxyPipelineMixin {
 		if (!(VoxyFaces.laterFace() && (Object) this instanceof IrisVoxyRenderPipeline)) {
 			original.call(framebuffer, buffer, drawBuffer, depth, stencil);
 		}
+	}
+
+	/** The terrain of the other faces hides the levels of detail only where it is in front, see {@link VoxyFaces#bindTerrainFace}. */
+	@WrapOperation(
+		method = "initDepthStencil",
+		at = @At(value = "INVOKE", target = "Lme/cortex/voxy/client/core/rendering/post/FullscreenBlit;blit()V")
+	)
+	private void cubism$otherFacesByDepth(FullscreenBlit blit, Operation<Void> original) {
+		VoxyFaces.bindTerrainFace();
+		original.call(blit);
 	}
 
 	@WrapOperation(

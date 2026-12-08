@@ -6,12 +6,15 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.EmptyBlockGetter;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.PipeBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.level.block.state.properties.Property;
+import net.minecraft.world.level.material.FluidState;
+import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.phys.shapes.BooleanOp;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
@@ -54,6 +57,46 @@ public final class SeamStates {
 	public static BlockState turnForMesh(SeamLayout layout, BlockState state, int fromFace, int toFace) {
 		BlockState turned = turn(layout, state, fromFace, toFace);
 		return turned.isAir() && !state.getFluidState().isEmpty() ? state : turned;
+	}
+
+	/**
+	 * The state that the mesher of a face reads at {@code x y z}, past its wedge, whose real block is {@code owner}. Across
+	 * the seam the direction toward the edge turns into down, so a fluid next to the wedge on this face has its side on
+	 * the surface of the fluid under the owner, which the owner face draws. Air over a fluid reads as that fluid, so the
+	 * two translucent surfaces do not lie on each other. Only where the position under {@code x y z} is past the wedge
+	 * too: there the top of a fluid on this face is no such side, and it would leave a hole.
+	 */
+	public static BlockState meshStateAcross(SeamLayout layout, BlockGetter level, BlockPos owner, int x, int y, int z) {
+		BlockState state = level.getBlockState(owner);
+		if (state.isAir() && !layout.insideWedge(x, y - 1, z)) {
+			FluidState below = layout.insideWedge(owner.getX(), owner.getY() - 1, owner.getZ())
+				? level.getFluidState(owner.below()) : fluidBeside(layout, level, x, y, z);
+			if (!below.isEmpty()) {
+				return below.createLegacyBlock();
+			}
+		}
+		return turnForMesh(layout, state, layout.faceIndexAt(owner.getX()), layout.faceIndexAt(x));
+	}
+
+	/**
+	 * The fluid of this face beside {@code x y z} in its wedge, or empty. Under the owner lies the block on the diagonal
+	 * when the owner face does not hold it: that block belongs to this face and is the one beside {@code x y z}. Read
+	 * under the owner, it was air, and the fluid under the surface showed its sides in steps along the diagonal on one
+	 * face of each edge. A fluid with no fluid over it is the top layer: its side there is the rim of the surface across
+	 * the edge, which must show. All four sides are checked, as near a corner of the face the wedge lies along the other axis.
+	 */
+	public static FluidState fluidBeside(SeamLayout layout, BlockGetter level, int x, int y, int z) {
+		BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+		for (int d = 0; d < 4; d++) {
+			pos.set(x + (d == 0 ? 1 : d == 1 ? -1 : 0), y, z + (d == 2 ? 1 : d == 3 ? -1 : 0));
+			if (layout.insideWedge(pos.getX(), y, pos.getZ())) {
+				FluidState fluid = level.getFluidState(pos);
+				if (!fluid.isEmpty() && !level.getFluidState(pos.above()).isEmpty()) {
+					return fluid;
+				}
+			}
+		}
+		return Fluids.EMPTY.defaultFluidState();
 	}
 
 	/** True when a state that is not air turns into the air stand-in. */

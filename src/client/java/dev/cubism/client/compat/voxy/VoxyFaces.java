@@ -7,11 +7,13 @@ import dev.cubism.cube.SeamLayout;
 import dev.cubism.client.compat.voxy.mixin.VoxyRenderDistanceTrackerAccessor;
 import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
 import java.util.function.LongConsumer;
+import me.cortex.voxy.client.core.IVoxyRenderSystemHolder;
 import me.cortex.voxy.client.core.VoxyRenderSystem;
 import me.cortex.voxy.client.core.rendering.RenderDistanceTracker;
 import me.cortex.voxy.client.core.rendering.Viewport;
 import me.cortex.voxy.client.core.rendering.bounding.StreamedBoundStore;
 import me.cortex.voxy.common.voxelization.VoxelizedSection;
+import me.cortex.voxy.common.world.WorldSection;
 import me.cortex.voxy.common.world.other.Mapper;
 import net.minecraft.client.Minecraft;
 import net.minecraft.util.Mth;
@@ -47,6 +49,10 @@ public final class VoxyFaces {
 	private static final StreamedBoundStore[] STORES = new StreamedBoundStore[REGIONS];
 	private static @Nullable VoxyRenderSystem storesOf;
 	private static int depthCopy, copyWidth, copyHeight, copyFormat;
+	/** The depth of the frame after the terrain of each face, in the order that the faces drew it, see {@link #bindTerrainFace}. */
+	private static final int[] SNAPSHOTS = new int[REGIONS];
+	/** The place of the face that Voxy draws in the draws of the terrain, or -1. */
+	private static int drawOrder = -1;
 	private static final java.util.List<Deferred> DEFERRED = new java.util.ArrayList<>();
 	private static final RenderDistanceTracker[] RINGS = new RenderDistanceTracker[REGIONS];
 	/** How many rings hold each top level node of Voxy. */
@@ -143,6 +149,36 @@ public final class VoxyFaces {
 			source = replaceOnce(path, source, "vec4 getQuadCornerPos(", "vec3 cubismCorner;\n\nvec4 getQuadCornerPos(");
 			return replaceOnce(path, source, pos, "    cubismCorner = point;\n" + pos);
 		}
+		if (path.endsWith("post/blit_texture_depth_cutout.frag")) {
+			// Near an edge the water of a face lies over the ground of the next face, which the face clips away, so the
+			// water blends over nothing and its colour comes out multiplied by its alpha. The copy into the frame blends
+			// with the alpha again, and the water over the other face showed darker. Ground under water gives alpha 1.
+			return replaceOnce(path, source, "    if (colour.a == 0.0) {\n        discard;\n    }", """
+				    if (colour.a == 0.0) {
+				        discard;
+				    }
+				    colour.rgb /= colour.a;""");
+		}
+		if (path.endsWith("post/setup_stencil_depth.frag")) {
+			source = replaceOnce(path, source, "in vec2 UV;", """
+				layout(binding = 1) uniform sampler2D cubismBefore;
+				layout(binding = 2) uniform sampler2D cubismAfter;
+				layout(location = 2) uniform int cubismFaces;
+
+				in vec2 UV;""");
+			return replaceOnce(path, source, "        discard;\n    }\n}", """
+				        discard;
+				    }
+				    if (cubismFaces != 0) {
+				        ivec2 cubismTexel = ivec2(UV*scaleFactor*vec2(textureSize(depthTex, 0)));
+				        float cubismAfterDepth = texelFetch(cubismAfter, cubismTexel, 0).r;
+				        if (texelFetch(depthTex, cubismTexel, 0).r != cubismAfterDepth
+				            || cubismFaces == 1 && texelFetch(cubismBefore, cubismTexel, 0).r == cubismAfterDepth) {
+				            discard;
+				        }
+				    }
+				}""");
+		}
 		if (path.endsWith("lod/gl46/quads3.vert")) {
 			source = replaceOnce(path, source, "void main() {", "layout(location = 6) out vec3 cubismPoint;\n\nvoid main() {");
 			return replaceOnce(path, source, "    #ifndef USE_NV_BARRY\n    uv = getCornerUV", "    cubismPoint = cubismCorner;\n\n    #ifndef USE_NV_BARRY\n    uv = getCornerUV");
@@ -208,7 +244,10 @@ public final class VoxyFaces {
 	/** Binds the lightmaps that the patched fragment shader blends, after Voxy bound the one of the face. */
 	public static void bindLightBlend(int sampler) {
 		var own = Minecraft.getInstance().gameRenderer.levelLightmap();
-		var views = dev.cubism.client.render.FaceLightmaps.neighbors(SeamFaces.currentFace(), own);
+		// The lightmaps of the faces are drawn only in orbit, and on the ground they keep the light of the last time there.
+		var views = dev.cubism.client.render.FaceLightmaps.ready()
+			? dev.cubism.client.render.FaceLightmaps.neighbors(SeamFaces.currentFace(), own)
+			: new com.mojang.renderpearl.api.textures.GpuTextureView[] {own, own, own, own};
 		bindUnit(LIGHT_UNIT, own, sampler);
 		for (int side = 0; side < 4; side++) {
 			bindUnit(LIGHT_UNIT + 1 + side, views[side], sampler);
@@ -242,20 +281,52 @@ public final class VoxyFaces {
 		}
 		if (!copied) {
 			copied = true;
-			int width = GL45C.glGetTextureLevelParameteri(sourceDepthTexture, 0, GL45C.GL_TEXTURE_WIDTH);
-			int height = GL45C.glGetTextureLevelParameteri(sourceDepthTexture, 0, GL45C.GL_TEXTURE_HEIGHT);
-			int format = GL45C.glGetTextureLevelParameteri(sourceDepthTexture, 0, GL45C.GL_TEXTURE_INTERNAL_FORMAT);
-			if (depthCopy == 0 || width != copyWidth || height != copyHeight || format != copyFormat) {
-				freeDepthCopy();
-				depthCopy = GL45C.glCreateTextures(GL45C.GL_TEXTURE_2D);
-				GL45C.glTextureStorage2D(depthCopy, 1, format, width, height);
-				copyWidth = width;
-				copyHeight = height;
-				copyFormat = format;
-			}
-			GL45C.glCopyImageSubData(sourceDepthTexture, GL45C.GL_TEXTURE_2D, 0, 0, 0, 0, depthCopy, GL45C.GL_TEXTURE_2D, 0, 0, 0, 0, width, height, 1);
+			depthCopy = copyDepth(sourceDepthTexture, depthCopy);
 		}
 		return depthCopy == 0 ? sourceDepthTexture : depthCopy;
+	}
+
+	/** Copies a depth texture into {@code target}, which is made again when the size or format of the depth changes. */
+	private static int copyDepth(int source, int target) {
+		int width = GL45C.glGetTextureLevelParameteri(source, 0, GL45C.GL_TEXTURE_WIDTH);
+		int height = GL45C.glGetTextureLevelParameteri(source, 0, GL45C.GL_TEXTURE_HEIGHT);
+		int format = GL45C.glGetTextureLevelParameteri(source, 0, GL45C.GL_TEXTURE_INTERNAL_FORMAT);
+		if (width != copyWidth || height != copyHeight || format != copyFormat) {
+			freeDepthCopy();
+			copyWidth = width;
+			copyHeight = height;
+			copyFormat = format;
+			target = 0;
+		}
+		if (target == 0) {
+			target = GL45C.glCreateTextures(GL45C.GL_TEXTURE_2D);
+			GL45C.glTextureStorage2D(target, 1, format, width, height);
+			GL45C.glTextureParameteri(target, GL45C.GL_TEXTURE_MIN_FILTER, GL45C.GL_NEAREST);
+			GL45C.glTextureParameteri(target, GL45C.GL_TEXTURE_MAG_FILTER, GL45C.GL_NEAREST);
+		}
+		GL45C.glCopyImageSubData(source, GL45C.GL_TEXTURE_2D, 0, 0, 0, 0, target, GL45C.GL_TEXTURE_2D, 0, 0, 0, 0, width, height, 1);
+		return target;
+	}
+
+	/**
+	 * Voxy draws no levels of detail where the frame has terrain, at any distance. Around the cube, the chunks of another
+	 * face can stand behind the levels of detail of the face that Voxy draws, and they showed through them. The setup
+	 * marks only the terrain of the face that Voxy draws: the pixels that the draw of its terrain changed, see
+	 * {@link #defer}, and that no later face changed. Over the terrain of the other faces the levels of detail draw, and
+	 * the depth test of the final copy into the frame keeps the nearer of the two. The patched setup shader reads the depth
+	 * from before and after the terrain of the face.
+	 */
+	public static void bindTerrainFace() {
+		int order = drawOrder;
+		boolean on = active() && order >= 0 && order < SNAPSHOTS.length && SNAPSHOTS[order] != 0;
+		if (on) {
+			GL45C.glBindTextureUnit(1, order > 0 ? SNAPSHOTS[order - 1] : SNAPSHOTS[order]);
+			GL45C.glBindTextureUnit(2, SNAPSHOTS[order]);
+			GL45C.glBindSampler(1, 0);
+			GL45C.glBindSampler(2, 0);
+		}
+		// The first face has no depth before it: everything it marks is its own, unless a later face changed it.
+		GL45C.glUniform1i(2, !on ? 0 : order == 0 ? 2 : 1);
 	}
 
 	/**
@@ -272,7 +343,11 @@ public final class VoxyFaces {
 			return true;
 		}
 		SeamFaces.afterOpaque = () -> drawDeferred(system);
-		DEFERRED.add(new Deferred(SeamFaces.currentFace(), viewport, depth, color));
+		int order = DEFERRED.size();
+		DEFERRED.add(new Deferred(SeamFaces.currentFace(), viewport, depth, color, order));
+		if (order < SNAPSHOTS.length) {
+			SNAPSHOTS[order] = copyDepth(depth, SNAPSHOTS[order]);
+		}
 		return true;
 	}
 
@@ -309,6 +384,7 @@ public final class VoxyFaces {
 			DEFERRED.removeIf(draw -> only >= 0 && draw.face != only);
 			for (Deferred draw : DEFERRED) {
 				SeamFaces.setWorking(draw.face);
+				drawOrder = draw.order;
 				system.renderOpaque(draw.viewport, draw.depth, draw.color);
 				laterFace = true;
 			}
@@ -317,12 +393,14 @@ public final class VoxyFaces {
 				firstWater = true;
 				for (Deferred draw : DEFERRED) {
 					SeamFaces.setWorking(draw.face);
+					drawOrder = draw.order;
 					system.renderOpaque(draw.viewport, draw.depth, draw.color);
 					firstWater = false;
 				}
 			}
 		} finally {
 			laterFace = false;
+			drawOrder = -1;
 			waterHeld = false;
 			waterPass = false;
 			SeamFaces.setWorking(-1);
@@ -367,12 +445,19 @@ public final class VoxyFaces {
 		return firstWater;
 	}
 
-	private record Deferred(int face, Viewport<?> viewport, int depth, int color) {}
+	/** {@code order} is the place of the face in the draws of the terrain, and of its depth in {@link #SNAPSHOTS}. */
+	private record Deferred(int face, Viewport<?> viewport, int depth, int color, int order) {}
 
 	private static void freeDepthCopy() {
 		if (depthCopy != 0) {
 			GL45C.glDeleteTextures(depthCopy);
 			depthCopy = 0;
+		}
+		for (int i = 0; i < SNAPSHOTS.length; i++) {
+			if (SNAPSHOTS[i] != 0) {
+				GL45C.glDeleteTextures(SNAPSHOTS[i]);
+				SNAPSHOTS[i] = 0;
+			}
 		}
 	}
 
@@ -414,9 +499,24 @@ public final class VoxyFaces {
 		return RINGS[face];
 	}
 
+	private static final ThreadLocal<Boolean> SKIP_STORE = ThreadLocal.withInitial(() -> false);
+
+	/** Whether the section that {@link #fillPastWedge} saw last on this thread is not to be stored. */
+	public static boolean willSkipStore() {
+		return SKIP_STORE.get();
+	}
+
+	/** Whether the section that {@link #fillPastWedge} saw last on this thread is left as Voxy stored it before, and clears that. */
+	public static boolean skipStore() {
+		boolean skip = SKIP_STORE.get();
+		SKIP_STORE.set(false);
+		return skip;
+	}
+
 	/**
-	 * Fills the voxels of a section that are past the wedge of its face with the blocks of the face mirrored across the
-	 * diagonal, or, where the mirror is not loaded, with the real blocks of the face that owns them. The region of a face
+	 * Fills the voxels of a section that are past the wedge of its face with the water of the face that owns them, else
+	 * with the blocks of the face mirrored across the diagonal, or, where the mirror is not loaded, with the real blocks
+	 * of the owner. Without the owner loaded, a section that Voxy stored before is not stored again, see {@link #skipStore}. The region of a face
 	 * holds only air past its wedge, so Voxy would draw the cut faces of the ground along the diagonal. The draw of the
 	 * face clips these voxels away.
 	 * This runs on a Voxy thread and reads the client level, as the meshers of Sodium do from their threads.
@@ -440,15 +540,70 @@ public final class VoxyFaces {
 		LayerLightEventListener block = level.getLightEngine().getLayerListener(LightLayer.BLOCK);
 		long[] data = section.section;
 		int[] owner = new int[3];
-		BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+		BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos(), beside = new BlockPos.MutableBlockPos();
 		int nonAir = 0;
 		int ox = layout.inRegion(bx + 8, bz + 8) ? layout.offsetX(layout.faceIndexAt(bx + 8)) : 0;
+		int stored = -1;
 		for (int i = 0; i < 4096; i++) {
 			int x = bx + (i & 15), y = by + (i >> 8 & 15), z = bz + (i >> 4 & 15);
 			if (layout.insideWedge(x, y, z)) {
 				if (!Mapper.isAir(data[i])) {
 					nonAir++;
 				}
+				continue;
+			}
+			// Voxy stores a chunk again as Sodium unloads it, when the next face is often gone already. A fill without it
+			// was a guess that differed from pass to pass and overwrote a good one: seams and steps came and went along the
+			// diagonal. The section is stored again by reingestAcrossSeam when the next face loads. A section that Voxy has
+			// no blocks for yet takes the guess: left out, it showed as a hole, and the voxel beside it as dark.
+			boolean known = layout.ownerStorage(x, y, z, owner) && loaded(level, owner[0] >> 4, owner[2] >> 4);
+			if (!known) {
+				if (stored < 0) {
+					stored = storedBefore(section.x, section.y, section.z) ? 1 : 0;
+				}
+				if (stored == 1) {
+					SKIP_STORE.set(true);
+					return section;
+				}
+			}
+			// Where the real block across the seam is water, the sides of the ground of this face next to it show, and Voxy
+			// draws a side only next to an open voxel. With the mirror, a side next to the sea of the next face was hidden
+			// and left a gap along the diagonal. Air is not taken: the sky of the next face starts at the top layer of the
+			// sea of this face, and the sides of that layer showed in steps along the diagonal.
+			// Without the owner, the light is the one of the voxel's own place, open past the wedge, as an unloaded owner has none.
+			BlockState state = known ? level.getBlockState(pos.set(owner[0], owner[1], owner[2])) : Blocks.AIR.defaultBlockState();
+			if (!known) {
+				pos.set(x, y, z);
+			}
+			if (!state.isSolidRender() && !state.getFluidState().isEmpty()) {
+				data[i] = voxel(mapper, sky, block, pos, state.getFluidState().createLegacyBlock(), data[i]);
+				nonAir++;
+				continue;
+			}
+			// The block under the owner can be the block on the diagonal, which belongs to this face, so the owner is air
+			// over the sea of this face. Voxy drew the sides of the water under the surface in steps along the diagonal. A
+			// voxel beside water of the wedge with water over it takes that water, as SeamStates.fluidBeside does for Sodium.
+			// The top layer keeps its side: that is the rim of the sea across the edge.
+			if (state.isAir()) {
+				long near = 0;
+				for (int d = 0; d < 4 && near == 0; d++) {
+					int nx = x + (d == 0 ? 1 : d == 1 ? -1 : 0), nz = z + (d == 2 ? 1 : d == 3 ? -1 : 0);
+					if (layout.insideWedge(nx, y, nz) && fluidAt(level, mapper, data, bx, by, bz, nx, y, nz) && fluidAt(level, mapper, data, bx, by, bz, nx, y + 1, nz)) {
+						near = nx - bx >= 0 && nx - bx < 16 && nz - bz >= 0 && nz - bz < 16 ? data[(y - by) << 8 | (nz - bz) << 4 | (nx - bx)]
+							: voxel(mapper, sky, block, beside.set(nx, y, nz), level.getFluidState(beside).createLegacyBlock(), data[i]);
+					}
+				}
+				if (near != 0) {
+					data[i] = near;
+					nonAir++;
+					continue;
+				}
+			}
+			// Where the real block across the seam is open, the side of the wedge beside it shows. The mirror of the ground
+			// of this face was solid wherever this face rises at the diagonal, and Voxy left out that side: a slit along the
+			// edge. A block that is not a full cube keeps the orientation of its own face, so it is air here.
+			if (known && !state.isSolidRender()) {
+				data[i] = voxel(mapper, sky, block, pos, Blocks.AIR.defaultBlockState(), data[i]);
 				continue;
 			}
 			// The mirror of the voxel across the diagonal, in the wedge of the same face. The coarse levels of Voxy merge
@@ -459,26 +614,17 @@ public final class VoxyFaces {
 			int mx = alongX ? ox + (lx >= 0 ? ly : -ly) : x;
 			int mz = alongX ? z : (z >= 0 ? ly : -ly);
 			int my = layout.centerY + (alongX ? Math.abs(lx) : Math.abs(z));
-			// Voxy stores a chunk again as it unloads, when the chunks around it may be gone. The mirror in this section
-			// is always there; with the voxel left as air, Voxy drew the cut faces of the ground along the diagonal.
 			if (mx - bx >= 0 && mx - bx < 16 && my - by >= 0 && my - by < 16 && mz - bz >= 0 && mz - bz < 16 && layout.insideWedge(mx, my, mz)) {
 				data[i] = data[(my - by) << 8 | (mz - bz) << 4 | (mx - bx)];
-				if (!Mapper.isAir(data[i])) {
-					nonAir++;
+			} else {
+				if (loaded(level, mx >> 4, mz >> 4) && layout.insideWedge(mx, my, mz)) {
+					state = level.getBlockState(pos.set(mx, my, mz));
 				}
-				continue;
-			}
-			boolean mirrored = level.hasChunk(mx >> 4, mz >> 4) && layout.insideWedge(mx, my, mz);
-			// Without the mirror, the real block across the seam. That face is loaded later or not at all; reingestAcrossSeam fills the voxel when it loads.
-			if (mirrored || layout.ownerStorage(x, y, z, owner) && level.hasChunk(owner[0] >> 4, owner[2] >> 4)) {
-				pos.set(mirrored ? mx : owner[0], mirrored ? my : owner[1], mirrored ? mz : owner[2]);
-				BlockState state = level.getBlockState(pos);
 				if (!state.isSolidRender() && state.getFluidState().isEmpty()) {
 					// A block that is not a full cube keeps the orientation of its own face, which is turned here.
 					state = Blocks.AIR.defaultBlockState();
 				}
-				int light = Math.min(15, sky.getLightValue(pos)) | Math.min(15, block.getLightValue(pos)) << 4;
-				data[i] = Mapper.composeMappingId((byte) light, mapper.getIdForBlockState(state), Mapper.getBiomeId(data[i]));
+				data[i] = voxel(mapper, sky, block, pos, state, data[i]);
 			}
 			if (!Mapper.isAir(data[i])) {
 				nonAir++;
@@ -486,6 +632,50 @@ public final class VoxyFaces {
 		}
 		section.lvl0NonAirCount = nonAir;
 		return section;
+	}
+
+	/**
+	 * Whether the client holds chunk {@code x z}. ClientLevel.hasChunk is true for every chunk, so a fill read the far
+	 * chunks that Voxygen stores as known, and the next face across them as air: the sea showed in steps along the diagonal.
+	 */
+	private static boolean loaded(ClientLevel level, int x, int z) {
+		return level.getChunkSource().getChunk(x, z, ChunkStatus.FULL, false) != null;
+	}
+
+	/** Whether {@code x y z} holds a fluid, read from the section where it lies in it, else from the client. */
+	private static boolean fluidAt(ClientLevel level, Mapper mapper, long[] data, int bx, int by, int bz, int x, int y, int z) {
+		if (x - bx >= 0 && x - bx < 16 && y - by >= 0 && y - by < 16 && z - bz >= 0 && z - bz < 16) {
+			long voxel = data[(y - by) << 8 | (z - bz) << 4 | (x - bx)];
+			return !Mapper.isAir(voxel) && !mapper.getBlockStateFromBlockId(Mapper.getBlockId(voxel)).getFluidState().isEmpty();
+		}
+		return loaded(level, x >> 4, z >> 4) && !level.getFluidState(new BlockPos(x, y, z)).isEmpty();
+	}
+
+	/** Whether Voxy holds blocks for chunk section {@code x y z} already, from an earlier visit or session. */
+	public static boolean storedBefore(int x, int y, int z) {
+		VoxyRenderSystem system = IVoxyRenderSystemHolder.getNullable();
+		WorldSection stored = system == null ? null : system.getEngine().acquireIfExists(0, x >> 1, y >> 1, z >> 1);
+		if (stored == null) {
+			return false;
+		}
+		try {
+			long[] data = stored._unsafeGetRawDataArray();
+			int sx = (x & 1) << 4, sy = (y & 1) << 4, sz = (z & 1) << 4;
+			for (int i = 0; i < 4096; i++) {
+				if (!Mapper.isAir(data[WorldSection.getIndex(sx + (i & 15), sy + (i >> 8), sz + (i >> 4 & 15))])) {
+					return true;
+				}
+			}
+			return false;
+		} finally {
+			stored.release();
+		}
+	}
+
+	/** The voxel of {@code state} at {@code pos}, with its light and the biome of {@code biomeOf}. */
+	private static long voxel(Mapper mapper, LayerLightEventListener sky, LayerLightEventListener block, BlockPos pos, BlockState state, long biomeOf) {
+		int light = Math.min(15, sky.getLightValue(pos)) | Math.min(15, block.getLightValue(pos)) << 4;
+		return Mapper.composeMappingId((byte) light, mapper.getIdForBlockState(state), Mapper.getBiomeId(biomeOf));
 	}
 
 	/**
