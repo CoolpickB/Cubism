@@ -16,6 +16,8 @@ public final class SeamClient {
 	public static final boolean ENTITY_CULLING = net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("entityculling");
 	/** The seam layout of the level the client plays in, or null when the level has no seams. */
 	public static volatile @Nullable SeamLayout layout;
+	/** The shape of the cube that the server last sent, or null for no cube. A Flashback snapshot writes it again. */
+	public static volatile dev.cubism.network.CubeNetworking.@Nullable SeamPayload seam;
 	/**
 	 * The turn from the frame of the face region of the camera to the up that the camera shows: the air frame in
 	 * flight, and the turn that eases out after a crossing. Set by the camera each frame. Render thread only.

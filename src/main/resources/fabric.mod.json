@@ -55,6 +55,10 @@
 		{
 			"config": "cubism.compat.xaeroworldmap.mixins.json",
 			"environment": "client"
+		},
+		{
+			"config": "cubism.compat.flashback.mixins.json",
+			"environment": "client"
 		}
 	],
 	"custom": {

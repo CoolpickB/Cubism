@@ -1,0 +1,12 @@
+{
+	"required": true,
+	"package": "dev.cubism.client.compat.flashback.mixin",
+	"plugin": "dev.cubism.compat.CompatMixinPlugin",
+	"compatibilityLevel": "JAVA_25",
+	"client": [
+		"RecorderMixin"
+	],
+	"injectors": {
+		"defaultRequire": 1
+	}
+}
