@@ -13,6 +13,7 @@ import dev.cubism.CubismMod;
 import dev.cubism.core.CoreCavern;
 import dev.cubism.worldgen.CubeSettings;
 import dev.cubism.worldgen.FlatLayers;
+import dev.cubism.worldgen.PlanetMap;
 import dev.cubism.worldgen.structure.SeamFold;
 import dev.cubism.cube.CubePlanetMath;
 import dev.cubism.cube.SeamLayout;
@@ -424,7 +425,7 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 		@Nullable Predicate<BlockState> tester, Operation<OptionalInt> original
 	) {
 		SeamLayout layout = SeamLayout.of((NoiseBasedChunkGenerator) (Object) this);
-		if (layout != null) {
+		if (layout != null && !PlanetMap.SAMPLING.get()) {
 			SeamFold.Fold fold = layout.foldOfColumn(x, z);
 			if (fold != null) {
 				return original.call(heights, randomState, fold.x(x, z), fold.z(x, z), column, tester);

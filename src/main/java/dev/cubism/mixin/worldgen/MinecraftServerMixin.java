@@ -105,7 +105,7 @@ public abstract class MinecraftServerMixin {
 		if (layout == null) {
 			return;
 		}
-		// The map of the planet for the view from space is made on its own thread while the chunks load. A new world
+		// The map of the planet for the view from space is made on its own threads while the chunks load. A new world
 		// waits for it, so the planet shows from the first join.
 		CompletableFuture<byte[]> planet = PlanetMap.of(level);
 		if (!this.cubism$newWorld) {
