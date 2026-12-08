@@ -58,6 +58,7 @@ import org.jspecify.annotations.Nullable;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.HashSet;
@@ -883,7 +884,13 @@ public class CustomizeCubismScreen extends Screen {
 				int diameter = this.diameter();
 				if (diameter != CustomizeCubismScreen.this.settings.diameterChunks()) {
 					CubeSettings settings = CustomizeCubismScreen.this.settings;
-					CustomizeCubismScreen.this.settings = settings.withDiameterChunks(diameter).withPregen(defaultPregen(diameter));
+					CubeSettings sized = settings.withDiameterChunks(diameter).withPregen(defaultPregen(diameter));
+					// Layers at the defaults of the old size move to the defaults of the new size.
+					if (Arrays.equals(settings.layerDepths(), CubeSettings.defaultLayerDepths(settings.diameterChunks()))) {
+						int[] depths = CubeSettings.defaultLayerDepths(diameter);
+						sized = sized.withLayerDepths(depths[0], depths[1]);
+					}
+					CustomizeCubismScreen.this.settings = sized;
 					CustomizeCubismScreen.this.refresh();
 				}
 			}
@@ -923,7 +930,7 @@ public class CustomizeCubismScreen extends Screen {
 		this.preview.setPlaceholder(Component.translatable("cubism.customize.preview.loading"));
 		this.preview.setLoading(!this.searching && (found == null || this.foundSeed != this.seed || !sameMap(this.settings, this.foundSettings)));
 		int[] depths = this.settings.layerDepths();
-		int[] defaultDepths = CubeSettings.DEFAULT.withDiameterChunks(this.settings.diameterChunks()).layerDepths();
+		int[] defaultDepths = CubeSettings.defaultLayerDepths(this.settings.diameterChunks());
 		this.preview.setLayers(CubePlanetMath.getRadiusBlocks(this.settings.diameterChunks()), defaultDepths[0], defaultDepths[1], depths[0], depths[1]);
 		this.biomeList.setPresent(
 			found == null ? null : this.editedFace != null ? found.map.presentOnFace.get(SeamLayout.indexOf(this.editedFace)) : found.biomes);

@@ -176,7 +176,8 @@ public record CubeSettings(
 	/**
 	 * The depths of the deepslate and of the bedrock core that fit this cube, as {deepslate, core}. The core keeps a radius
 	 * of at least 1, so it is at least 3 blocks across, and at least one block of stone and of deepslate lies over it.
-	 * The default layers do not fit a cube smaller than Tiny. There they take the same shares of the radius as on Tiny.
+	 * The default layers do not fit a cube smaller than Tiny. There they take the same shares of the radius as on Tiny,
+	 * as older worlds saved them. New worlds save {@link #defaultLayerDepths} instead.
 	 */
 	public int[] layerDepths() {
 		int r = CubePlanetMath.getRadiusBlocks(this.diameterChunks);
@@ -189,6 +190,16 @@ public record CubeSettings(
 		}
 		int core = Math.clamp(coreDepth, 2, r - 1);
 		return new int[] {Math.clamp(deepslateDepth, 1, core - 1), core};
+	}
+
+	/**
+	 * The layer depths that the Customize screen gives a new cube of this size. A cube smaller than Tiny keeps the
+	 * smallest core, 5 blocks across, and the deepslate starts halfway down to it. A world saves these as numbers, so
+	 * {@link #layerDepths} still reads the depths of the default layers of an older small world as before.
+	 */
+	public static int[] defaultLayerDepths(int diameterChunks) {
+		int core = Math.min(CubePlanetMath.DEFAULT_CORE_DEPTH, CubePlanetMath.getRadiusBlocks(diameterChunks) - 1);
+		return new int[] {Math.min(CubePlanetMath.DEFAULT_DEEPSLATE_DEPTH, core / 2), core};
 	}
 
 	/** The storage Y of the bottom of the overworld column, which reaches under the core of these layers. */

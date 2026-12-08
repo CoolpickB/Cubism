@@ -1156,11 +1156,6 @@ final class CubePreviewWidget extends AbstractWidget {
 		Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK.value(), 1.6F, 0.2F));
 		int deepslate = ring == 0 ? this.defaultDeepslateDepth : this.deepslateDepth;
 		int core = ring == 1 ? this.defaultCoreDepth : this.coreDepth;
-		// Only the stored default depths scale with the size of the cube, so a cube with both layers reset keeps them when its size changes.
-		if (deepslate == this.defaultDeepslateDepth && core == this.defaultCoreDepth) {
-			deepslate = CubePlanetMath.DEFAULT_DEEPSLATE_DEPTH;
-			core = CubePlanetMath.DEFAULT_CORE_DEPTH;
-		}
 		this.layerListener.layersChanged(deepslate, core);
 		return true;
 	}
