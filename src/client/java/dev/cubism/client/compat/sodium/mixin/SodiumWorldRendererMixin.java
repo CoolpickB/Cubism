@@ -3,6 +3,7 @@ package dev.cubism.client.compat.sodium.mixin;
 import com.mojang.renderpearl.api.commands.RenderPass;
 import com.mojang.renderpearl.api.textures.GpuSampler;
 import dev.cubism.client.SeamClient;
+import dev.cubism.client.render.SeamRenderer;
 import dev.cubism.client.compat.sodium.SeamFaces;
 import net.caffeinemc.mods.sodium.client.SodiumClientMod;
 import net.caffeinemc.mods.sodium.client.render.SodiumWorldRenderer;
@@ -156,8 +157,14 @@ public abstract class SodiumWorldRendererMixin {
 		}
 	}
 
+	/**
+	 * Sodium replaces the block change of vanilla with its own, which comes here and not through setSectionDirty. The
+	 * sections across the seam are marked here too, or a block broken at the diagonal left the blocks of the next face
+	 * without the sides that it uncovered, and the terrain behind them showed through.
+	 */
 	@Inject(method = "scheduleRebuildForChunk", at = @At("HEAD"), cancellable = true)
 	private void cubism$routeRebuild(int x, int y, int z, boolean playerChanged, CallbackInfo ci) {
+		SeamRenderer.markAcrossSeamDirty(x, y, z, playerChanged);
 		if (SeamFaces.active()) {
 			SeamFaces.manager(SeamFaces.faceOfChunk(x)).scheduleRebuild(x, y, z, playerChanged);
 			ci.cancel();

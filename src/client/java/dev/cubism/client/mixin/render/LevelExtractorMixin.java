@@ -59,7 +59,10 @@ public abstract class LevelExtractorMixin {
 		boolean urgent = playerChanged || this.cubism$blockChanging;
 		LoadTraceClient.count("dirty.sections");
 		SeamRenderer.markDirty(sectionX, sectionY, sectionZ, urgent);
-		SeamRenderer.markAcrossSeamDirty(sectionX, sectionY, sectionZ, urgent);
+		// With Sodium, its rebuild marks the sections across the seam (see SodiumWorldRendererMixin).
+		if (!SeamClient.SODIUM) {
+			SeamRenderer.markAcrossSeamDirty(sectionX, sectionY, sectionZ, urgent);
+		}
 	}
 
 	/**
