@@ -54,6 +54,12 @@ public final class SeamLayout {
 	private static volatile @Nullable SeamLayout clientNether;
 	/** The cube levels of the running server. Filled as each level is made, emptied when the server stops. */
 	private static final Map<ResourceKey<Level>, SeamLayout> SERVER_LEVELS = new ConcurrentHashMap<>();
+	/**
+	 * Layouts of levels that hold a recorded cube without its generator, such as the levels of a Flashback replay. Only
+	 * the tracking of chunks and entities across seams reads them, see {@link #forTracking}. Copied on write: the reads
+	 * are frequent and the writes rare.
+	 */
+	private static volatile Map<ServerLevel, SeamLayout> recorded = Map.of();
 	private static final ThreadLocal<Scope> SCOPE = new ThreadLocal<>();
 
 	/** The layout that {@link #withActive} set for this thread. A null layout says that the code works for a generator without a cube. */
@@ -253,6 +259,32 @@ public final class SeamLayout {
 
 	public static void clearServerLevels() {
 		SERVER_LEVELS.clear();
+		recorded = Map.of();
+	}
+
+	/**
+	 * The layout for the tracking of chunks and entities across seams: that of the level, or a recorded one. A replay
+	 * sends the recorded chunks of every face, and its levels have no cube generator. The rest of the server code also
+	 * reads the generator, so it keeps to {@link #of(ServerLevel)}.
+	 */
+	public static @Nullable SeamLayout forTracking(Level level) {
+		SeamLayout layout = of(level);
+		if (layout != null || !(level instanceof ServerLevel serverLevel)) {
+			return layout;
+		}
+		Map<ServerLevel, SeamLayout> recorded = SeamLayout.recorded;
+		return recorded.isEmpty() ? null : recorded.get(serverLevel);
+	}
+
+	/** Sets the layout of a level that holds a recorded cube, or removes it with null. See {@link #forTracking}. */
+	public static synchronized void setRecorded(ServerLevel level, @Nullable SeamLayout layout) {
+		Map<ServerLevel, SeamLayout> next = new java.util.HashMap<>(recorded);
+		if (layout == null) {
+			next.remove(level);
+		} else {
+			next.put(level, layout);
+		}
+		recorded = Map.copyOf(next);
 	}
 
 	/** The layouts that the server sent to this client, or null. The client sets them on join and clears them on leave. */

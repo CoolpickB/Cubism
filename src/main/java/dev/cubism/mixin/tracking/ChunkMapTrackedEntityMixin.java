@@ -21,7 +21,7 @@ public abstract class ChunkMapTrackedEntityMixin {
 
 	@ModifyExpressionValue(method = "updatePlayer", at = @At(value = "INVOKE", target = "Lnet/minecraft/server/level/ServerPlayer;position()Lnet/minecraft/world/phys/Vec3;"))
 	private Vec3 cubism$playerInEntityFrame(Vec3 player) {
-		SeamLayout layout = SeamLayout.of(this.entity.level());
+		SeamLayout layout = SeamLayout.forTracking(this.entity.level());
 		if (layout == null) {
 			return player;
 		}

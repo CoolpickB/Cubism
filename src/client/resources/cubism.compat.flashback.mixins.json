@@ -4,7 +4,9 @@
 	"plugin": "dev.cubism.compat.CompatMixinPlugin",
 	"compatibilityLevel": "JAVA_25",
 	"client": [
-		"RecorderMixin"
+		"ChunkMapInvoker",
+		"RecorderMixin",
+		"ReplayServerMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1
