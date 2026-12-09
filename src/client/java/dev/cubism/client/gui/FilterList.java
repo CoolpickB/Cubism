@@ -50,6 +50,7 @@ final class FilterList<T> extends ObjectSelectionList<FilterList<T>.Row> {
 	private Component title = Component.empty();
 	private @Nullable Set<T> present;
 	private @Nullable ToDoubleFunction<T> rates;
+	private Predicate<T> blocking = item -> false;
 	private @Nullable Consumer<T> markAction;
 	private @Nullable T highlighted;
 	private @Nullable Set<T> edited;
@@ -102,10 +103,11 @@ final class FilterList<T> extends ObjectSelectionList<FilterList<T>.Row> {
 
 	/**
 	 * How often a search saw each checked item, as a share from 0 to 1, or below 0 for too few seeds. Null shows nothing.
-	 * A rate of 0 shows in red, as the item that holds a search back.
+	 * A rate of 0, or an item that {@code blocking} names, shows in red, as an item that holds a search back.
 	 */
-	void setRates(@Nullable ToDoubleFunction<T> rates) {
+	void setRates(@Nullable ToDoubleFunction<T> rates, Predicate<T> blocking) {
 		this.rates = rates;
+		this.blocking = blocking;
 	}
 
 	/** A click on the green mark of an item that the seed has calls the action instead of checking the item. */
@@ -247,7 +249,7 @@ final class FilterList<T> extends ObjectSelectionList<FilterList<T>.Row> {
 			boolean locked = FilterList.this.disabled || FilterList.this.edited != null && !FilterList.this.editable.test(this.item);
 			graphics.text(font, shown, x, y - 4, !locked && (present == null || has) ? PRESENT_COLOR : ABSENT_COLOR);
 			if (rate != null) {
-				graphics.text(font, rate, right + 4, y - 4, share == 0.0 ? NO_HITS_COLOR : RATE_COLOR);
+				graphics.text(font, rate, right + 4, y - 4, share == 0.0 || FilterList.this.blocking.test(this.item) ? NO_HITS_COLOR : RATE_COLOR);
 				right += font.width(rate) + 4;
 			}
 			this.markX = has ? right + 2 : -1;

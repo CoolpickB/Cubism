@@ -103,6 +103,11 @@ public class CustomizeCubismScreen extends Screen {
 	private static final int SEARCH_THREADS = Math.max(1, Math.min(8, Runtime.getRuntime().availableProcessors() - 2));
 	/** A rate shows after this many seeds, before that it is noise. */
 	private static final int MIN_RATE_SAMPLES = 20;
+	/**
+	 * An item holds a search back after this many seeds had all the other items and none had this one. A wrong red only
+	 * lasts until a seed has everything, and then the search ends.
+	 */
+	private static final int MIN_BLOCK_SAMPLES = 10;
 	/** A typed seed loads after this many ticks without a key. */
 	private static final int TYPING_PAUSE_TICKS = 20;
 	/** How long a new map waits for its structures. A slower scan, as with the structures of many mods, shows the map first. */
@@ -566,8 +571,8 @@ public class CustomizeCubismScreen extends Screen {
 		CubeSettings settings = this.settings;
 		SearchStats stats = SearchStats.of(wantedBiomes, wantedStructures);
 		this.stats = stats;
-		this.biomeList.setRates(stats::biomeRate);
-		this.structureList.setRates(this.structuresOff() ? null : stats::structureRate);
+		this.biomeList.setRates(stats::biomeRate, stats::biomeBlocks);
+		this.structureList.setRates(this.structuresOff() ? null : stats::structureRate, stats::structureBlocks);
 		this.searching = true;
 		this.refreshSearchButton();
 		BooleanSupplier halt = () -> stop.getAsBoolean() || stats.finished().get();
@@ -590,13 +595,10 @@ public class CustomizeCubismScreen extends Screen {
 				return;
 			}
 			stats.tried().incrementAndGet();
-			int score = 0;
-			for (Holder<Biome> biome : wantedBiomes) {
-				if (quick.present.contains(biome)) {
-					score++;
-					stats.biomeHits().get(biome).incrementAndGet();
-				}
-			}
+			Set<Holder<Biome>> missingBiomes = new HashSet<>(wantedBiomes);
+			missingBiomes.removeAll(quick.present);
+			SearchStats.count(stats.biomeCounts(), wantedBiomes, missingBiomes);
+			int score = wantedBiomes.size() - missingBiomes.size();
 			// The structures cost much more than the biomes. A seed that cannot beat the best so far is not worth them.
 			// The generator decides if a structure generates, so the hits and the score count only what it makes.
 			StructureVerifier verifier = null;
@@ -604,7 +606,10 @@ public class CustomizeCubismScreen extends Screen {
 				verifier = this.verifier(settings, seed);
 				Set<ResourceKey<StructureSet>> structures = this.structures(sampler, settings, wantedStructures, verifier, quick, halt);
 				stats.structuresChecked().incrementAndGet();
-				structures.forEach(key -> stats.structureHits().get(key).incrementAndGet());
+				Set<ResourceKey<StructureSet>> missingStructures = new HashSet<>(wantedStructures);
+				missingStructures.removeAll(structures);
+				// A seed with all the biomes always gets this check, so only those seeds can tell if a structure holds the search back.
+				SearchStats.count(stats.structureCounts(), wantedStructures, missingBiomes.isEmpty() ? missingStructures : null);
 				score += structures.size();
 			}
 			if (score < stats.total()) {
@@ -658,8 +663,8 @@ public class CustomizeCubismScreen extends Screen {
 
 	private void clearRates() {
 		this.stats = null;
-		this.biomeList.setRates(null);
-		this.structureList.setRates(null);
+		this.biomeList.setRates(null, item -> false);
+		this.structureList.setRates(null, item -> false);
 	}
 
 	/** Samples the shown seed for the preview. The screen keeps showing the last map, its counts and its marks until the new ones come. */
@@ -1123,22 +1128,56 @@ public class CustomizeCubismScreen extends Screen {
 		this.minecraft.gui.setScreen(this.parent);
 	}
 
-	/** The counts of one search, which its threads update. Rates are the share of the tried seeds that had the item. */
+	/**
+	 * The counts of one search, which its threads update. Rates are the share of the tried seeds that had the item. An item
+	 * holds the search back when many seeds had all the other required items and none of them had this one. The rate
+	 * alone cannot show two items that rarely come together, such as a cold and a warm biome on a small cube.
+	 */
 	private record SearchStats(
-		int total, Map<Holder<Biome>, AtomicInteger> biomeHits, Map<ResourceKey<StructureSet>, AtomicInteger> structureHits,
+		int total, Map<Holder<Biome>, Count> biomeCounts, Map<ResourceKey<StructureSet>, Count> structureCounts,
 		AtomicInteger tried, AtomicInteger structuresChecked, AtomicReference<Best> best, AtomicBoolean finished
 	) {
 		/** The most required items that one seed had. Score -1 is no seed yet. */
 		record Best(int score, long seed) {
 		}
 
+		/** Seeds that had this item, seeds that had all the other required items, and of those, the seeds that had this one too. */
+		record Count(AtomicInteger seen, AtomicInteger others, AtomicInteger hits) {
+			Count() {
+				this(new AtomicInteger(), new AtomicInteger(), new AtomicInteger());
+			}
+		}
+
 		static SearchStats of(Set<Holder<Biome>> biomes, Set<ResourceKey<StructureSet>> structures) {
-			Map<Holder<Biome>, AtomicInteger> biomeHits = new ConcurrentHashMap<>();
-			biomes.forEach(biome -> biomeHits.put(biome, new AtomicInteger()));
-			Map<ResourceKey<StructureSet>, AtomicInteger> structureHits = new ConcurrentHashMap<>();
-			structures.forEach(key -> structureHits.put(key, new AtomicInteger()));
-			return new SearchStats(biomes.size() + structures.size(), biomeHits, structureHits, new AtomicInteger(), new AtomicInteger(),
+			Map<Holder<Biome>, Count> biomeCounts = new ConcurrentHashMap<>();
+			biomes.forEach(biome -> biomeCounts.put(biome, new Count()));
+			Map<ResourceKey<StructureSet>, Count> structureCounts = new ConcurrentHashMap<>();
+			structures.forEach(key -> structureCounts.put(key, new Count()));
+			return new SearchStats(biomes.size() + structures.size(), biomeCounts, structureCounts, new AtomicInteger(), new AtomicInteger(),
 				new AtomicReference<>(new Best(-1, 0L)), new AtomicBoolean());
+		}
+
+		/**
+		 * Counts one seed. With none missing, every item had all the others. With one missing, only that one had all the
+		 * others. Null for {@code missing} counts only the items the seed had.
+		 */
+		static <T> void count(Map<T, Count> counts, Set<T> wanted, @Nullable Set<T> missing) {
+			wanted.forEach(item -> {
+				if (missing == null || !missing.contains(item)) {
+					counts.get(item).seen().incrementAndGet();
+				}
+			});
+			if (missing == null) {
+				return;
+			}
+			if (missing.isEmpty()) {
+				counts.values().forEach(count -> {
+					count.others().incrementAndGet();
+					count.hits().incrementAndGet();
+				});
+			} else if (missing.size() == 1) {
+				counts.get(missing.iterator().next()).others().incrementAndGet();
+			}
 		}
 
 		void offer(int score, long seed) {
@@ -1146,15 +1185,27 @@ public class CustomizeCubismScreen extends Screen {
 		}
 
 		double biomeRate(Holder<Biome> biome) {
-			return rate(this.biomeHits.get(biome), this.tried.get());
+			return rate(this.biomeCounts.get(biome), this.tried.get());
 		}
 
 		double structureRate(ResourceKey<StructureSet> key) {
-			return rate(this.structureHits.get(key), this.structuresChecked.get());
+			return rate(this.structureCounts.get(key), this.structuresChecked.get());
 		}
 
-		private static double rate(@Nullable AtomicInteger hits, int seeds) {
-			return hits == null || seeds < MIN_RATE_SAMPLES ? -1.0 : (double) hits.get() / seeds;
+		boolean biomeBlocks(Holder<Biome> biome) {
+			return blocks(this.biomeCounts.get(biome));
+		}
+
+		boolean structureBlocks(ResourceKey<StructureSet> key) {
+			return blocks(this.structureCounts.get(key));
+		}
+
+		private static double rate(@Nullable Count count, int seeds) {
+			return count == null || seeds < MIN_RATE_SAMPLES ? -1.0 : (double) count.seen().get() / seeds;
+		}
+
+		private static boolean blocks(@Nullable Count count) {
+			return count != null && count.others().get() >= MIN_BLOCK_SAMPLES && count.hits().get() == 0;
 		}
 	}
 
