@@ -119,7 +119,7 @@ public abstract class LevelExtractorMixin {
 	@Inject(method = "extractVisibleEntities", at = @At("TAIL"))
 	private void cubism$extractSeamEntities(Camera camera, Frustum frustum, DeltaTracker deltaTracker, LevelRenderState output, CallbackInfo ci) {
 		SeamRenderer.extractEntities(
-			this.level, this.levelRenderer.entityRenderDispatcher(), camera.position(), deltaTracker.getGameTimeDeltaPartialTick(true), output.entityRenderStates
+			this.level, this.levelRenderer.entityRenderDispatcher(), camera.position(), deltaTracker, output.entityRenderStates
 		);
 		output.lastEntityRenderStateCount = output.entityRenderStates.size();
 	}

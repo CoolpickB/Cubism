@@ -10,6 +10,7 @@ import it.unimi.dsi.fastutil.longs.LongIterator;
 import it.unimi.dsi.fastutil.longs.LongLinkedOpenHashSet;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
+import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -648,7 +649,7 @@ public final class SeamRenderer {
 	 * Vanilla culls them, because the frustum and the distance check use the stored position. Here the distance
 	 * check uses the camera moved into the frame of the entity, and the frustum is skipped.
 	 */
-	public static void extractEntities(ClientLevel level, EntityRenderDispatcher dispatcher, Vec3 cameraPos, float partialTicks, List<EntityRenderState> out) {
+	public static void extractEntities(ClientLevel level, EntityRenderDispatcher dispatcher, Vec3 cameraPos, DeltaTracker deltaTracker, List<EntityRenderState> out) {
 		entityMotions.clear();
 		SeamLayout layout = SeamClient.layout;
 		int cameraFace = layout == null ? -1 : SeamInteraction.regionFace(layout, cameraPos.x, cameraPos.z);
@@ -669,7 +670,9 @@ public final class SeamRenderer {
 			}
 			Vec3 camera = SeamInteraction.move(layout.motion(cameraFace, face), cameraPos);
 			if (entity.shouldRender(camera.x, camera.y, camera.z)) {
-				EntityRenderState state = dispatcher.extractEntity(entity, partialTicks);
+				// As in vanilla, a frozen entity stays at its position. The running partial tick moved it back and forth
+				// between its last two positions while a replay was paused.
+				EntityRenderState state = dispatcher.extractEntity(entity, deltaTracker.getGameTimeDeltaPartialTick(!level.tickRateManager().isEntityFrozen(entity)));
 				out.add(state);
 				if (SeamClient.ENTITY_CULLING) {
 					dev.cubism.client.compat.entityculling.EntityCullingLink.shown(entity);
