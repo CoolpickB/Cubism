@@ -1,6 +1,7 @@
 package dev.cubism.worldgen;
 
 import com.mojang.datafixers.util.Pair;
+import dev.cubism.cube.CubePlanetMath;
 import dev.cubism.cube.SeamLayout;
 import net.minecraft.core.Holder;
 import net.minecraft.core.QuartPos;
@@ -103,7 +104,7 @@ public final class CubeClimate {
 	/** The biome at a cube position, with Y counted as in the level, where vanilla would pick it for {@code target}. */
 	public Holder<Biome> atCube(int x, int y, int z, Climate.TargetPoint target) {
 		if (this.poles) {
-			target = poles(x, y - this.layout.centerY, z, target);
+			target = this.poles(x, y - this.layout.centerY, z, target);
 		}
 		Holder<Biome> vanilla = this.all.findValue(target);
 		FaceRule rule = this.faces[this.layout.ownerFace(x, y, z)];
@@ -121,13 +122,17 @@ public final class CubeClimate {
 		return rule.landList == null || rule.land.contains(vanilla) ? vanilla : rule.landList.findValue(target);
 	}
 
-	private static Climate.TargetPoint poles(int x, int y, int z, Climate.TargetPoint target) {
-		double length = Math.sqrt((double) x * x + (double) y * y + (double) z * z);
+	private Climate.TargetPoint poles(int x, int y, int z, Climate.TargetPoint target) {
+		// The latitude of the surface point over the position, as the climate noise reads it. The direction of the
+		// position itself moves toward a corner with depth, so a temperate river froze far under its own surface.
+		double[] surface = new double[3];
+		CubePlanetMath.roundedCubeSurfacePoint(x, y, z, this.layout.radius, this.layout.edgeRounding(), surface);
+		double length = Math.sqrt(surface[0] * surface[0] + surface[1] * surface[1] + surface[2] * surface[2]);
 		if (length == 0.0) {
 			return target;
 		}
 		// The sine of the latitude: 0 on the equator, 1 at a pole.
-		float pole = (float) (Math.abs(x + y + z) * INV_SQRT_3 / length);
+		float pole = (float) (Math.abs(surface[0] + surface[1] + surface[2]) * INV_SQRT_3 / length);
 		float shift = EQUATOR_SHIFT + (POLE_SHIFT - EQUATOR_SHIFT) * pole;
 		return new Climate.TargetPoint(
 			target.temperature() + Climate.quantizeCoord(shift), target.humidity(), target.continentalness(), target.erosion(), target.depth(),
