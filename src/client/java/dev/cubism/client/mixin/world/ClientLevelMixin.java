@@ -12,7 +12,9 @@ import dev.cubism.cube.SeamLayout;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.entity.vehicle.minecart.AbstractMinecart;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.phys.Vec3;
@@ -47,6 +49,28 @@ public abstract class ClientLevelMixin {
 	@ModifyReturnValue(method = "getSkyFlashTime", at = @At("RETURN"))
 	private int cubism$flashUnderAir(int time) {
 		return time <= 0 || !CubeSky.active() ? time : Math.round(time * (1.0F - CubeSky.fogClear()));
+	}
+
+	/**
+	 * The client ticks the entities of every chunk it has, and the server ticks the chunks of other faces only within
+	 * the smaller of the view and the simulation distance across the seam, see ChunkMapMixin. A projectile out there
+	 * stands still on the server, and the client flew it on: a loyal trident came back as a copy that could not cross
+	 * the seam or be picked up.
+	 */
+	@Inject(method = "tickNonPassenger", at = @At("HEAD"), cancellable = true)
+	private void cubism$holdUnsimulatedProjectile(Entity entity, CallbackInfo ci) {
+		SeamLayout layout = SeamClient.layout;
+		Entity player = Minecraft.getInstance().player;
+		if (layout == null || player == null || !(entity instanceof Projectile)) {
+			return;
+		}
+		// Unchanged on the face of the player, where vanilla decides.
+		Vec3 at = entity.position();
+		Vec3 shown = SeamInteraction.intoRegionOf(layout, at, player.getX(), player.getZ());
+		if (shown != at && new ChunkPos(Mth.floor(shown.x) >> 4, Mth.floor(shown.z) >> 4).getChessboardDistance(player.chunkPosition())
+			> Math.min(Minecraft.getInstance().options.getEffectiveRenderDistance(), ((ClientLevel) (Object) this).getServerSimulationDistance())) {
+			ci.cancel();
+		}
 	}
 
 	/** After the interpolation of the tick, see {@link CrossingCarts#coast} and {@link CrossingCarts#crossWhenThere}. */

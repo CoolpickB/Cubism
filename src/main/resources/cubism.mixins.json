@@ -36,6 +36,7 @@
 		"entity.NewMinecartBehaviorMixin",
 		"entity.OldMinecartBehaviorMixin",
 		"entity.PlayerMixin",
+		"entity.ThrownTridentMixin",
 		"item.BlockItemMixin",
 		"item.BlockPlaceContextMixin",
 		"item.BucketItemMixin",
