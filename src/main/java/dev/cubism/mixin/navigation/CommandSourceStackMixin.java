@@ -1,5 +1,6 @@
 package dev.cubism.mixin.navigation;
 
+import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import dev.cubism.cube.SeamLayout;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.network.chat.Component;
@@ -31,6 +32,28 @@ public abstract class CommandSourceStackMixin {
 
 	@Shadow
 	public abstract net.minecraft.server.level.ServerLevel getLevel();
+
+	@Shadow
+	public abstract Vec3 getPosition();
+
+	/**
+	 * {@code execute in} keeps the position, scaled as a vanilla portal scales it: 8 to 1. Storage positions of two cubes do
+	 * not line up that way, so the position landed on another face or off the cube. It maps as a portal of the cube maps.
+	 */
+	@ModifyReturnValue(method = "withLevel", at = @At("RETURN"))
+	private CommandSourceStack cubism$positionInCube(CommandSourceStack moved) {
+		net.minecraft.server.level.ServerLevel from = this.getLevel();
+		if (moved == (Object) this || from == null) {
+			return moved;
+		}
+		SeamLayout fromLayout = SeamLayout.of(from);
+		SeamLayout toLayout = SeamLayout.of(moved.getLevel());
+		if (fromLayout == null || toLayout == null) {
+			return moved;
+		}
+		Vec3 position = this.getPosition();
+		return moved.withPosition(toLayout.portalPosition(fromLayout, position.x, position.y, position.z));
+	}
 
 	@ModifyVariable(method = "sendSuccess", at = @At("HEAD"), argsOnly = true)
 	private Supplier<Component> cubism$cubeCoordinates(Supplier<Component> supplier) {

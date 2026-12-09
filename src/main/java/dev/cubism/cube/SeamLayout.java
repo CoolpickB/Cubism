@@ -181,13 +181,18 @@ public final class SeamLayout {
 	 * the overworld face. The exit is then moved in to the edge, as vanilla moves an exit in to the world border.
 	 */
 	public BlockPos portalExit(SeamLayout from, double x, double y, double z) {
-		int face = from.faceIndexAt(Mth.floor(x));
+		return BlockPos.containing(this.portalPosition(from, x - 0.5, y, z - 0.5).add(0.5, 0.0, 0.5));
+	}
+
+	/** The exact position that {@link #portalExit} maps to, for a position of {@code from} that is not a block. */
+	public Vec3 portalPosition(SeamLayout from, double x, double y, double z) {
+		int face = from.faceIndexAt(Mth.floor(x + 0.5));
 		double scale = this.nether ? 1.0 / NETHER_SCALE : NETHER_SCALE;
 		// The face width at the lava sea, which is also where most portals in the Nether stand.
 		double limit = (this.nether ? this.radius + NETHER_LAVA_LEVEL : this.radius) - PORTAL_EDGE_MARGIN;
-		double u = Math.clamp((x - from.offsetX(face) - 0.5) * scale, -limit, limit);
-		double v = Math.clamp((z - 0.5) * scale, -limit, limit);
-		return BlockPos.containing(this.offsetX(face) + 0.5 + u, y, 0.5 + v);
+		double u = Math.clamp((x - from.offsetX(face)) * scale, -limit, limit);
+		double v = Math.clamp(z * scale, -limit, limit);
+		return new Vec3(this.offsetX(face) + u, y, v);
 	}
 
 	/**
