@@ -3,12 +3,19 @@ package dev.cubism.core;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.BuddingAmethystBlock;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.HeavyCoreBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.material.Fluids;
 
-/** Bedrock that grows heavy cores into the air next to it, as budding amethyst grows buds. */
+/**
+ * Bedrock that grows heavy cores into the air, still water or stone next to it, as budding amethyst grows buds. The core of
+ * a small cube lies in water-filled caves, where only air left it without heavy cores.
+ */
 public class BuddingBedrockBlock extends Block {
 	/** A random tick tries to grow with this chance, in one of the six directions. */
 	public static final int GROWTH_CHANCE = 40;
@@ -23,8 +30,19 @@ public class BuddingBedrockBlock extends Block {
 			return;
 		}
 		BlockPos target = pos.relative(Direction.values()[random.nextInt(6)]);
-		if (level.getBlockState(target).isAir()) {
-			level.setBlockAndUpdate(target, Blocks.HEAVY_CORE.defaultBlockState());
+		BlockState there = level.getBlockState(target);
+		if (canGrowInto(there)) {
+			level.setBlockAndUpdate(target, grown(there));
 		}
+	}
+
+	/** Stone too, so that a budding block sealed in the rock around a small core does not wait for a player to open it. */
+	public static boolean canGrowInto(BlockState state) {
+		return BuddingAmethystBlock.canClusterGrowAtState(state) || state.is(BlockTags.BASE_STONE_OVERWORLD);
+	}
+
+	/** A heavy core in place of air, still water or stone, waterlogged in water. */
+	public static BlockState grown(BlockState replaced) {
+		return Blocks.HEAVY_CORE.defaultBlockState().setValue(HeavyCoreBlock.WATERLOGGED, replaced.getFluidState().is(Fluids.WATER));
 	}
 }
