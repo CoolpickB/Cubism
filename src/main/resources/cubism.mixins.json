@@ -17,6 +17,7 @@
 		"block.LightEngineSeamMixin",
 		"block.PistonStructureResolverMixin",
 		"block.PoweredRailMixin",
+		"block.RandomSpreadMixin",
 		"block.RailStateMixin",
 		"block.RedstoneWireEvaluatorMixin",
 		"block.RedstoneWireMixin",
