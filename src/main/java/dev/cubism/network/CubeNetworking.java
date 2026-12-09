@@ -19,6 +19,7 @@ import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.Level;
@@ -122,6 +123,20 @@ public final class CubeNetworking {
 		)));
 	}
 
+	/**
+	 * Sends the shape of the cube with the level info of a join, a respawn or a change of dimension. ServerReplay builds
+	 * each snapshot of a recording as a join of its own that the join event does not see, and it records only what goes
+	 * through the connection of the player. A replay without this payload shows six wedges in a row.
+	 */
+	public static void sendSeam(ServerPlayer player, MinecraftServer server) {
+		if (SeamLayout.of(server.overworld()) == null) {
+			return;
+		}
+		CubeSettings settings = CubeSettings.of(server.overworld().getChunkSource().getGenerator());
+		ServerLevel nether = server.getLevel(Level.NETHER);
+		ServerPlayNetworking.send(player, new SeamPayload(settings.diameterChunks(), settings.edgeRounding(), settings.layerDepths()[0], settings.layerDepths()[1], nether != null && SeamLayout.of(nether) != null));
+	}
+
 	public static void register() {
 		PayloadTypeRegistry.serverboundPlay().register(ItemEyePayload.TYPE, ItemEyePayload.CODEC);
 		ServerPlayNetworking.registerGlobalReceiver(ItemEyePayload.TYPE, (payload, context) -> ItemAim.receive(context.player(), payload.sequence(), payload.offset()));
@@ -147,9 +162,6 @@ public final class CubeNetworking {
 
 		ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
 			if (SeamLayout.of(server.overworld()) != null) {
-				CubeSettings settings = CubeSettings.of(server.overworld().getChunkSource().getGenerator());
-				ServerLevel nether = server.getLevel(Level.NETHER);
-				sender.sendPacket(new SeamPayload(settings.diameterChunks(), settings.edgeRounding(), settings.layerDepths()[0], settings.layerDepths()[1], nether != null && SeamLayout.of(nether) != null));
 				// The map is made in the background and goes out when it is ready.
 				PlanetMap.of(server.overworld()).thenAccept(data -> server.execute(() -> {
 					if (handler.getPlayer().connection == handler) {
