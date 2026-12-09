@@ -339,7 +339,9 @@ public abstract class CameraMixin {
 
 	@Inject(method = "alignWithEntity", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Camera;setPosition(DDD)V", shift = At.Shift.AFTER))
 	private void cubism$placeEyeInFrame(float partialTicks, CallbackInfo ci) {
-		this.cubism$placeEye(partialTicks, this.entity.getPosition(partialTicks));
+		Vec3 feet = this.entity.getPosition(partialTicks);
+		Vec3 seat = this.entity instanceof LocalPlayer player ? CubeFlight.seatShift(player, partialTicks) : null;
+		this.cubism$placeEye(partialTicks, seat == null ? feet : feet.add(seat));
 	}
 
 	/**

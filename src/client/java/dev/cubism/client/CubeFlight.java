@@ -625,7 +625,7 @@ public final class CubeFlight {
 		return ended;
 	}
 
-	private static boolean isIdentity(Quaternionf q) {
+	public static boolean isIdentity(Quaternionf q) {
 		return Math.abs(q.x) < 1.0E-6F && Math.abs(q.y) < 1.0E-6F && Math.abs(q.z) < 1.0E-6F;
 	}
 
@@ -649,6 +649,23 @@ public final class CubeFlight {
 
 	private static float pitch(Vector3f look) {
 		return (float) Math.toDegrees(Math.asin(Mth.clamp(-look.y, -1.0F, 1.0F)));
+	}
+
+	/**
+	 * A living mount turns into the view frame of its rider about its own feet, as a player on the ground does, and the
+	 * saddle moves with it. Vanilla draws the rider at the saddle of the upright mount. Null when nothing turns.
+	 */
+	public static @Nullable Vec3 seatShift(LocalPlayer player, float partialTicks) {
+		if (!(player.getVehicle() instanceof LivingEntity mount)) {
+			return null;
+		}
+		Quaternionf frame = viewFrame(player, partialTicks);
+		if (isIdentity(frame)) {
+			return null;
+		}
+		Vec3 seat = player.getPosition(partialTicks).subtract(mount.getPosition(partialTicks));
+		Vector3f turned = frame.transform(new Vector3f((float) seat.x, (float) seat.y, (float) seat.z));
+		return new Vec3(turned.x - seat.x, turned.y - seat.y, turned.z - seat.z);
 	}
 
 	/** Yaw and pitch in a frame for a look of yaw and pitch in the face frame. */

@@ -53,6 +53,10 @@ public abstract class AvatarRendererMixin {
 		SeamLayout layout = SeamLayout.of(player.level());
 		boolean floating = layout != null && SeamInteraction.regionFace(layout, player.getX(), player.getZ()) == SeamLayout.SPACE;
 		AIR.put(state, new Pose(air, floating ? 1.0F : CubeFlight.flightWeight(partialTicks)));
+		Vec3 seat = CubeFlight.seatShift(player, partialTicks);
+		if (seat != null) {
+			state.passengerOffset = state.passengerOffset == null ? seat : state.passengerOffset.add(seat);
+		}
 		float headRot = Mth.rotLerp(partialTicks, entity.yHeadRotO, entity.yHeadRot);
 		// The look of this frame. The head yaw follows it a tick late, and close to straight down in a tilted frame the
 		// yaw turns far for a small turn of the look, so the late yaw with the pitch of this frame jerked the model.
