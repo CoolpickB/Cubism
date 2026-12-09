@@ -5,6 +5,7 @@ import dev.cubism.cube.SeamPaths;
 import it.unimi.dsi.fastutil.longs.LongArrayList;
 import java.util.Arrays;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.LongPredicate;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
@@ -59,7 +60,7 @@ public final class CubeWalk {
 			this.pendingZ = centerZ;
 			this.pending = CompletableFuture.supplyAsync(() -> build(layout, centerX, centerZ, radius));
 		}
-		return this.order != null;
+		return this.ready();
 	}
 
 	/** The next chunk to visit, or {@link Long#MIN_VALUE} at the end, as Voxygen's own walk returns. */
@@ -69,6 +70,21 @@ public final class CubeWalk {
 
 	public boolean done() {
 		return this.order != null && this.next >= this.order.length;
+	}
+
+	public boolean ready() {
+		return this.order != null;
+	}
+
+	/** The chunks of the order that are not done yet. */
+	public int missing(LongPredicate done) {
+		int missing = 0;
+		for (long chunk : this.order) {
+			if (!done.test(chunk)) {
+				missing++;
+			}
+		}
+		return missing;
 	}
 
 	/** The chunks of every face within {@code radius} chunks of the center over the surface, nearest first. */
