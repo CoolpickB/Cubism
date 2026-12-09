@@ -4,6 +4,7 @@ import dev.cubism.client.compat.sodium.SeamFaces;
 
 import dev.cubism.client.SeamClient;
 import dev.cubism.cube.SeamLayout;
+import dev.cubism.time.CubeTime;
 import dev.cubism.client.compat.voxy.mixin.VoxyRenderDistanceTrackerAccessor;
 import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
 import java.util.function.LongConsumer;
@@ -13,18 +14,26 @@ import me.cortex.voxy.client.core.rendering.RenderDistanceTracker;
 import me.cortex.voxy.client.core.rendering.Viewport;
 import me.cortex.voxy.client.core.rendering.bounding.StreamedBoundStore;
 import me.cortex.voxy.common.voxelization.VoxelizedSection;
+import me.cortex.voxy.common.world.WorldEngine;
 import me.cortex.voxy.common.world.WorldSection;
+import me.cortex.voxy.common.world.WorldUpdater;
+import me.cortex.voxy.common.voxelization.WorldVoxilizedSectionMipper;
+import it.unimi.dsi.fastutil.longs.Long2ByteOpenHashMap;
 import me.cortex.voxy.common.world.other.Mapper;
 import net.minecraft.client.Minecraft;
 import net.minecraft.util.Mth;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.SectionPos;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.lighting.LayerLightEventListener;
+import it.unimi.dsi.fastutil.longs.LongCollection;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import me.cortex.voxy.common.world.service.VoxelIngestService;
+import net.caffeinemc.mods.sodium.client.render.chunk.map.ChunkTrackerHolder;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
@@ -107,9 +116,10 @@ public final class VoxyFaces {
 	 * The wedge of the current face for the shaders of Voxy, relative to the corner of the 32 block section of the camera
 	 * that the quads of Voxy are placed from: the center block of the cube in x, y and z, half the width of the face
 	 * region, and then the least height above the distance from the center in x and in z that a block needs to belong to
-	 * the face. Each face is stored upright, so its wedge is where the height above the center is at least the distance
-	 * from the center in x and in z. A block on the diagonal belongs to one of the two faces, as {@link SeamLayout#ownerFace}
-	 * decides, so the shader keeps whole blocks as the meshers of Sodium do.
+	 * the face, and the radius that the shade turns over at an edge. Each face is stored upright, so its wedge is where
+	 * the height above the center is at least the distance from the center in x and in z. A block on the diagonal belongs
+	 * to one of the two faces, as {@link SeamLayout#ownerFace} decides, so the shader keeps whole blocks as the meshers of
+	 * Sodium do.
 	 */
 	public static float[] region(Viewport<?> viewport) {
 		SeamLayout layout = SeamClient.layout;
@@ -122,7 +132,8 @@ public final class VoxyFaces {
 		int normal = cubeAxisRank(layout, face, 0, 1, 0);
 		return new float[] {
 			layout.offsetX(face) - baseX, layout.centerY - baseY, -baseZ, layout.spacing / 2.0F,
-			normal > cubeAxisRank(layout, face, 1, 0, 0) ? 0.0F : 1.0F, normal > cubeAxisRank(layout, face, 0, 0, 1) ? 0.0F : 1.0F, 0.0F, 0.0F
+			normal > cubeAxisRank(layout, face, 1, 0, 0) ? 0.0F : 1.0F, normal > cubeAxisRank(layout, face, 0, 0, 1) ? 0.0F : 1.0F,
+			Math.max(layout.edgeRounding(), CubeTime.EDGE_BLEND), 0.0F
 		};
 	}
 
@@ -145,7 +156,8 @@ public final class VoxyFaces {
 			String pos = "    vec4 pos = MVP * vec4(point, 1.0f);";
 			// The fragment shader reads the light, blended toward the faces across the edges, from the id in the top bits.
 			source = replaceOnce(path, source, "    vec4 tinting = getLighting(lighting);", "    vec4 tinting = vec4(1.0, 1.0, 1.0, getLighting(lighting).w);");
-			source = replaceOnce(path, source, "    attributes.z = addin|(face<<8);", "    attributes.z = addin|(face<<8)|(lighting<<16);");
+			// Bit 12 tells the fragment shader that the quad has the shade of its direction, which it turns over an edge.
+			source = replaceOnce(path, source, "    attributes.z = addin|(face<<8);", "    attributes.z = addin|(face<<8)|(uint(isShaded)<<12)|(lighting<<16);");
 			source = replaceOnce(path, source, "vec4 getQuadCornerPos(", "vec3 cubismCorner;\n\nvec4 getQuadCornerPos(");
 			return replaceOnce(path, source, pos, "    cubismCorner = point;\n" + pos);
 		}
@@ -185,7 +197,7 @@ public final class VoxyFaces {
 		}
 		if (path.endsWith("lod/gl46/quads.frag")) {
 			source = replaceOnce(path, source, "#import <voxy:lod/lighting.glsl>", "#import <voxy:lod/lighting.glsl>\n" + LIGHT_BLEND);
-			source = replaceOnce(path, source, "    return (colour * uint2vec4RGBA(interData.y)) +", "    vec4 cubismTint = uint2vec4RGBA(interData.y);\n    cubismTint.rgb *= cubismLight(interData.w >> 16).rgb;\n    return (colour * cubismTint) +");
+			source = replaceOnce(path, source, "    return (colour * uint2vec4RGBA(interData.y)) +", "    vec4 cubismTint = uint2vec4RGBA(interData.y);\n    cubismTint.rgb *= cubismLight(interData.w >> 16).rgb;\n    if (((interData.w >> 12) & 1u) == 1u) {\n        cubismTint.rgb *= cubismShade(getFace());\n    }\n    return (colour * cubismTint) +");
 			// The block of a fragment lies just behind its face, against the direction that the face points to.
 			return replaceOnce(path, source, "    if (any(notEqual(clamp(tile,", """
 				    {
@@ -213,7 +225,8 @@ public final class VoxyFaces {
 	/**
 	 * The light of a fragment: the lightmap of the face blended toward the faces across its edges, half at the diagonal and
 	 * none 32 blocks from it, as in the terrain shader of Sodium. The position in the frame of the face is the position of
-	 * the fragment minus the region.
+	 * the fragment minus the region. Voxy shades each face of a level of detail with the vanilla shade of its direction,
+	 * so the shade over an edge is turned here as {@link dev.cubism.client.render.CubeShade} turns it for the terrain.
 	 */
 	private static final String LIGHT_BLEND = """
 		layout(location = 6) in vec3 cubismPoint;
@@ -234,7 +247,90 @@ public final class VoxyFaces {
 		    }
 		    vec4 other = textureLod(cubismLight1, uv, 0) * weights.x + textureLod(cubismLight2, uv, 0) * weights.y
 		        + textureLod(cubismLight3, uv, 0) * weights.z + textureLod(cubismLight4, uv, 0) * weights.w;
-		    return mix(own, other / total, min(total, 1.0));
+		    // The face keeps the weight that the nearest edge leaves it, a third at a corner, as in the terrain shader of Sodium.
+		    float ownWeight = 1.0 - max(max(weights.x, weights.y), max(weights.z, weights.w));
+		    return (own * ownWeight + other) / (ownWeight + total);
+		}
+
+		float cubismPower(float value) {
+		    return value * value * sqrt(value);
+		}
+
+		// The half size of the box that the level through a point is rounded about, as CubeGravity.levelCore gives it.
+		float cubismLevelCore(vec3 a, float radius) {
+		    float top = max(a.x, max(a.y, a.z));
+		    if (radius <= 0.0) {
+		        return top - 1.0e-6;
+		    }
+		    float mid = max(min(a.x, a.y), min(max(a.x, a.y), a.z));
+		    if (mid <= top - radius) {
+		        return top - radius;
+		    }
+		    float limit = cubismPower(radius);
+		    if (cubismPower(a.x) + cubismPower(a.y) + cubismPower(a.z) <= limit) {
+		        return 0.0;
+		    }
+		    float low = max(0.0, top - radius);
+		    float high = top;
+		    for (int i = 0; i < 20; i++) {
+		        float middle = (low + high) * 0.5;
+		        vec3 d = max(a - middle, 0.0);
+		        if (cubismPower(d.x) + cubismPower(d.y) + cubismPower(d.z) > limit) {
+		            low = middle;
+		        } else {
+		            high = middle;
+		        }
+		    }
+		    return (low + high) * 0.5;
+		}
+
+		// The shade of a direction in the frame turned by the rotation (axis k, cosine c, sine s) from the face to the surface.
+		float cubismTurned(vec3 v, vec3 k, float c, float s, float sideX, float sideZ) {
+		    vec3 n = v * c + cross(k, v) * s + k * dot(k, v) * (1.0 - c);
+		    float above = max(n.y, 0.0);
+		    float below = max(-n.y, 0.0);
+		    return above * above * UP_FACE_TINT + below * below * DOWN_FACE_TINT + n.x * n.x * sideX + n.z * n.z * sideZ;
+		}
+
+		// The up of the rounded surface at the fragment, in the frame of the face, as CubeShade turns it.
+		vec3 cubismUp() {
+		    vec3 local = cubismPoint - cubismRegion.xyz - 0.5;
+		    float core = cubismLevelCore(abs(local), cubismTies.z);
+		    vec3 d = local - clamp(local, -core, core);
+		    vec3 w = d * sqrt(abs(d));
+		    return dot(w, w) < 1.0e-12 ? vec3(0.0, 1.0, 0.0) : normalize(w);
+		}
+
+		// The shade of a face over an edge, as CubeShade gives it, over the shade of vanilla that Voxy gave the face.
+		float cubismShade(uint face) {
+		    vec3 up = cubismUp();
+		    float s = length(up.xz);
+		    if (s < 1.0e-4) {
+		        return 1.0;
+		    }
+		    vec3 k = vec3(-up.z, 0.0, up.x) / s;
+		    float c = up.y;
+		    float tilt = clamp(acos(clamp(up.y, -1.0, 1.0)) / 1.5707964 * 2.0, 0.0, 1.0);
+		    float side = (X_AXIS_FACE_TINT + Z_AXIS_FACE_TINT) * 0.5;
+		    float sideX = mix(X_AXIS_FACE_TINT, side, tilt);
+		    float sideZ = mix(Z_AXIS_FACE_TINT, side, tilt);
+		    float top = max(max(max(cubismTurned(vec3(1, 0, 0), k, c, s, sideX, sideZ), cubismTurned(vec3(-1, 0, 0), k, c, s, sideX, sideZ)),
+		        max(cubismTurned(vec3(0, 1, 0), k, c, s, sideX, sideZ), cubismTurned(vec3(0, -1, 0), k, c, s, sideX, sideZ))),
+		        max(cubismTurned(vec3(0, 0, 1), k, c, s, sideX, sideZ), cubismTurned(vec3(0, 0, -1), k, c, s, sideX, sideZ)));
+		    vec3 normal = vec3(0);
+		    float facing = (face & 1u) == 1u ? 1.0 : -1.0;
+		    float vanilla;
+		    if ((face >> 1) == 0u) {
+		        normal.y = facing;
+		        vanilla = facing > 0.0 ? UP_FACE_TINT : DOWN_FACE_TINT;
+		    } else if ((face >> 1) == 1u) {
+		        normal.z = facing;
+		        vanilla = Z_AXIS_FACE_TINT;
+		    } else {
+		        normal.x = facing;
+		        vanilla = X_AXIS_FACE_TINT;
+		    }
+		    return cubismTurned(normal, k, c, s, sideX, sideZ) * UP_FACE_TINT / top / vanilla;
 		}
 		""";
 
@@ -244,7 +340,7 @@ public final class VoxyFaces {
 	/** Binds the lightmaps that the patched fragment shader blends, after Voxy bound the one of the face. */
 	public static void bindLightBlend(int sampler) {
 		var own = Minecraft.getInstance().gameRenderer.levelLightmap();
-		// The lightmaps of the faces are drawn only in orbit, and on the ground they keep the light of the last time there.
+		// Under a shader pack on the ground the lightmaps of the faces are not drawn, and they keep the light of the last time there.
 		var views = dev.cubism.client.render.FaceLightmaps.ready()
 			? dev.cubism.client.render.FaceLightmaps.neighbors(SeamFaces.currentFace(), own)
 			: new com.mojang.renderpearl.api.textures.GpuTextureView[] {own, own, own, own};
@@ -528,12 +624,7 @@ public final class VoxyFaces {
 			return section;
 		}
 		int bx = section.x << 4, by = section.y << 4, bz = section.z << 4;
-		// The wedge is convex, so a section with all its corners inside is all inside.
-		boolean inside = true;
-		for (int c = 0; c < 8 && inside; c++) {
-			inside = layout.insideWedge(bx + (c & 1) * 15, by + (c >> 1 & 1) * 15, bz + (c >> 2) * 15);
-		}
-		if (inside) {
+		if (insideWedge(layout, section.x, section.y, section.z)) {
 			return section;
 		}
 		LayerLightEventListener sky = level.getLightEngine().getLayerListener(LightLayer.SKY);
@@ -544,94 +635,262 @@ public final class VoxyFaces {
 		int nonAir = 0;
 		int ox = layout.inRegion(bx + 8, bz + 8) ? layout.offsetX(layout.faceIndexAt(bx + 8)) : 0;
 		int stored = -1;
-		for (int i = 0; i < 4096; i++) {
-			int x = bx + (i & 15), y = by + (i >> 8 & 15), z = bz + (i >> 4 & 15);
-			if (layout.insideWedge(x, y, z)) {
-				if (!Mapper.isAir(data[i])) {
-					nonAir++;
+		try (Stored voxy = new Stored()) {
+			for (int i = 0; i < 4096; i++) {
+				int x = bx + (i & 15), y = by + (i >> 8 & 15), z = bz + (i >> 4 & 15);
+				if (layout.insideWedge(x, y, z)) {
+					if (!Mapper.isAir(data[i])) {
+						nonAir++;
+					}
+					continue;
 				}
-				continue;
-			}
-			// Voxy stores a chunk again as Sodium unloads it, when the next face is often gone already. A fill without it
-			// was a guess that differed from pass to pass and overwrote a good one: seams and steps came and went along the
-			// diagonal. The section is stored again by reingestAcrossSeam when the next face loads. A section that Voxy has
-			// no blocks for yet takes the guess: left out, it showed as a hole, and the voxel beside it as dark.
-			boolean known = layout.ownerStorage(x, y, z, owner) && loaded(level, owner[0] >> 4, owner[2] >> 4);
-			if (!known) {
-				if (stored < 0) {
-					stored = storedBefore(section.x, section.y, section.z) ? 1 : 0;
-				}
-				if (stored == 1) {
-					SKIP_STORE.set(true);
-					return section;
-				}
-			}
-			// Where the real block across the seam is water, the sides of the ground of this face next to it show, and Voxy
-			// draws a side only next to an open voxel. With the mirror, a side next to the sea of the next face was hidden
-			// and left a gap along the diagonal. Air is not taken: the sky of the next face starts at the top layer of the
-			// sea of this face, and the sides of that layer showed in steps along the diagonal.
-			// Without the owner, the light is the one of the voxel's own place, open past the wedge, as an unloaded owner has none.
-			BlockState state = known ? level.getBlockState(pos.set(owner[0], owner[1], owner[2])) : Blocks.AIR.defaultBlockState();
-			if (!known) {
-				pos.set(x, y, z);
-			}
-			if (!state.isSolidRender() && !state.getFluidState().isEmpty()) {
-				data[i] = voxel(mapper, sky, block, pos, state.getFluidState().createLegacyBlock(), data[i]);
-				nonAir++;
-				continue;
-			}
-			// The block under the owner can be the block on the diagonal, which belongs to this face, so the owner is air
-			// over the sea of this face. Voxy drew the sides of the water under the surface in steps along the diagonal. A
-			// voxel beside water of the wedge with water over it takes that water, as SeamStates.fluidBeside does for Sodium.
-			// The top layer keeps its side: that is the rim of the sea across the edge.
-			if (state.isAir()) {
-				long near = 0;
-				for (int d = 0; d < 4 && near == 0; d++) {
-					int nx = x + (d == 0 ? 1 : d == 1 ? -1 : 0), nz = z + (d == 2 ? 1 : d == 3 ? -1 : 0);
-					if (layout.insideWedge(nx, y, nz) && fluidAt(level, mapper, data, bx, by, bz, nx, y, nz) && fluidAt(level, mapper, data, bx, by, bz, nx, y + 1, nz)) {
-						near = nx - bx >= 0 && nx - bx < 16 && nz - bz >= 0 && nz - bz < 16 ? data[(y - by) << 8 | (nz - bz) << 4 | (nx - bx)]
-							: voxel(mapper, sky, block, beside.set(nx, y, nz), level.getFluidState(beside).createLegacyBlock(), data[i]);
+				// Voxy stores a chunk again as Sodium unloads it, when the next face is often gone already. A fill without it
+				// was a guess that differed from pass to pass and overwrote a good one: seams and steps came and went along the
+				// diagonal. The section is stored again by reingestAcrossSeam when the next face loads. A section that Voxy has
+				// no blocks for yet takes the guess: left out, it showed as a hole, and the voxel beside it as dark.
+				// The owner also needs its light: a voxel filled before it arrived took light 0, and the faces of this face that
+				// look into it were black until the chunk was stored again.
+				boolean owned = layout.ownerStorage(x, y, z, owner);
+				boolean known = owned && loaded(level, owner[0] >> 4, owner[2] >> 4)
+					&& level.getLightEngine().lightOnInColumn(SectionPos.getZeroNode(owner[0] >> 4, owner[2] >> 4));
+				// Without the owner on the client, Voxy often holds it already: Voxygen stores chunks that the client never
+				// loads. The mirror guessed solid where the next face is lower at the diagonal, that face left out its side
+				// beside it, and the sky showed through a hole along the seam.
+				boolean fromVoxy = !known && owned && voxy.read(owner[0], owner[1], owner[2]);
+				int lit = fromVoxy ? Mapper.getLightId(voxy.voxel) : -1;
+				if (!known && !fromVoxy) {
+					if (stored < 0) {
+						stored = storedBefore(section.x, section.y, section.z) ? 1 : 0;
+					}
+					if (stored == 1) {
+						SKIP_STORE.set(true);
+						return section;
 					}
 				}
-				if (near != 0) {
-					data[i] = near;
+				// Where the real block across the seam is water, the sides of the ground of this face next to it show, and Voxy
+				// draws a side only next to an open voxel. With the mirror, a side next to the sea of the next face was hidden
+				// and left a gap along the diagonal. Air is not taken: the sky of the next face starts at the top layer of the
+				// sea of this face, and the sides of that layer showed in steps along the diagonal.
+				BlockState state = known ? level.getBlockState(pos.set(owner[0], owner[1], owner[2]))
+					: fromVoxy && !Mapper.isAir(voxy.voxel) ? mapper.getBlockStateFromBlockId(Mapper.getBlockId(voxy.voxel)) : Blocks.AIR.defaultBlockState();
+				if (!known) {
+					pos.set(x, y, z);
+				}
+				if (!state.isSolidRender() && !state.getFluidState().isEmpty()) {
+					data[i] = voxel(mapper, lit, sky, block, pos, state.getFluidState().createLegacyBlock(), data[i]);
 					nonAir++;
 					continue;
 				}
-			}
-			// Where the real block across the seam is open, the side of the wedge beside it shows. The mirror of the ground
-			// of this face was solid wherever this face rises at the diagonal, and Voxy left out that side: a slit along the
-			// edge. A block that is not a full cube keeps the orientation of its own face, so it is air here.
-			if (known && !state.isSolidRender()) {
-				data[i] = voxel(mapper, sky, block, pos, Blocks.AIR.defaultBlockState(), data[i]);
-				continue;
-			}
-			// The mirror of the voxel across the diagonal, in the wedge of the same face. The coarse levels of Voxy merge
-			// voxels on both sides of the diagonal, and the clip keeps a merged voxel on the face side. With the real blocks
-			// across the seam, the sea floor of the next face showed over the water of this face along the seam.
-			int lx = x - ox, ly = y - layout.centerY;
-			boolean alongX = Math.abs(lx) >= Math.abs(z);
-			int mx = alongX ? ox + (lx >= 0 ? ly : -ly) : x;
-			int mz = alongX ? z : (z >= 0 ? ly : -ly);
-			int my = layout.centerY + (alongX ? Math.abs(lx) : Math.abs(z));
-			if (mx - bx >= 0 && mx - bx < 16 && my - by >= 0 && my - by < 16 && mz - bz >= 0 && mz - bz < 16 && layout.insideWedge(mx, my, mz)) {
-				data[i] = data[(my - by) << 8 | (mz - bz) << 4 | (mx - bx)];
-			} else {
-				if (loaded(level, mx >> 4, mz >> 4) && layout.insideWedge(mx, my, mz)) {
-					state = level.getBlockState(pos.set(mx, my, mz));
+				// The block under the owner can be the block on the diagonal, which belongs to this face, so the owner is air
+				// over the sea of this face. Voxy drew the sides of the water under the surface in steps along the diagonal. A
+				// voxel beside water of the wedge with water over it takes that water, as SeamStates.fluidBeside does for Sodium.
+				// The top layer keeps its side: that is the rim of the sea across the edge.
+				if (state.isAir()) {
+					long near = 0;
+					for (int d = 0; d < 4 && near == 0; d++) {
+						int nx = x + (d == 0 ? 1 : d == 1 ? -1 : 0), nz = z + (d == 2 ? 1 : d == 3 ? -1 : 0);
+						if (layout.insideWedge(nx, y, nz) && fluidAt(level, mapper, data, bx, by, bz, nx, y, nz) && fluidAt(level, mapper, data, bx, by, bz, nx, y + 1, nz)) {
+							near = nx - bx >= 0 && nx - bx < 16 && nz - bz >= 0 && nz - bz < 16 ? data[(y - by) << 8 | (nz - bz) << 4 | (nx - bx)]
+								: voxel(mapper, sky, block, beside.set(nx, y, nz), level.getFluidState(beside).createLegacyBlock(), data[i]);
+						}
+					}
+					if (near != 0) {
+						data[i] = near;
+						nonAir++;
+						continue;
+					}
 				}
-				if (!state.isSolidRender() && state.getFluidState().isEmpty()) {
-					// A block that is not a full cube keeps the orientation of its own face, which is turned here.
-					state = Blocks.AIR.defaultBlockState();
+				// Where the real block across the seam is open, the side of the wedge beside it shows. The mirror of the ground
+				// of this face was solid wherever this face rises at the diagonal, and Voxy left out that side: a slit along the
+				// edge. A block that is not a full cube keeps the orientation of its own face, so it is air here.
+				if ((known || fromVoxy) && !state.isSolidRender()) {
+					data[i] = voxel(mapper, lit, sky, block, pos, Blocks.AIR.defaultBlockState(), data[i]);
+					continue;
 				}
-				data[i] = voxel(mapper, sky, block, pos, state, data[i]);
-			}
-			if (!Mapper.isAir(data[i])) {
-				nonAir++;
+				// The mirror of the voxel across the diagonal, in the wedge of the same face. The coarse levels of Voxy merge
+				// voxels on both sides of the diagonal, and the clip keeps a merged voxel on the face side. With the real blocks
+				// across the seam, the sea floor of the next face showed over the water of this face along the seam.
+				int lx = x - ox, ly = y - layout.centerY;
+				boolean alongX = Math.abs(lx) >= Math.abs(z);
+				int mx = alongX ? ox + (lx >= 0 ? ly : -ly) : x;
+				int mz = alongX ? z : (z >= 0 ? ly : -ly);
+				int my = layout.centerY + (alongX ? Math.abs(lx) : Math.abs(z));
+				if (mx - bx >= 0 && mx - bx < 16 && my - by >= 0 && my - by < 16 && mz - bz >= 0 && mz - bz < 16 && layout.insideWedge(mx, my, mz)) {
+					data[i] = data[(my - by) << 8 | (mz - bz) << 4 | (mx - bx)];
+				} else {
+					boolean mirrored = loaded(level, mx >> 4, mz >> 4) && layout.insideWedge(mx, my, mz);
+					if (mirrored) {
+						state = level.getBlockState(pos.set(mx, my, mz));
+					}
+					if (!state.isSolidRender() && state.getFluidState().isEmpty()) {
+						// A block that is not a full cube keeps the orientation of its own face, which is turned here.
+						state = Blocks.AIR.defaultBlockState();
+					}
+					data[i] = voxel(mapper, sky, block, pos, state, data[i]);
+					// Without the owner and the mirror, pos is the voxel's own place, where the client has no sky light past the
+					// wedge. That air took light 0, and the ground beside it showed a black face until the section was stored
+					// again. The open voxels along the diagonal are mostly under the sky.
+					if (!known && !fromVoxy && !mirrored) {
+						data[i] = Mapper.withLight(data[i], 15);
+					}
+				}
+				if (!Mapper.isAir(data[i])) {
+					nonAir++;
+				}
 			}
 		}
 		section.lvl0NonAirCount = nonAir;
 		return section;
+	}
+
+	/** Whether chunk section {@code sx sy sz} lies all inside the wedge of its face. The wedge is convex, so its corners tell. */
+	private static boolean insideWedge(SeamLayout layout, int sx, int sy, int sz) {
+		for (int c = 0; c < 8; c++) {
+			if (!layout.insideWedge((sx << 4) + (c & 1) * 15, (sy << 4) + (c >> 1 & 1) * 15, (sz << 4) + (c >> 2) * 15)) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/** Reads the level 0 voxels that Voxy holds, for a fill whose owner the client does not have. Holds one section at a time. */
+	private static final class Stored implements AutoCloseable {
+		private final @Nullable WorldEngine engine;
+		private @Nullable WorldSection held;
+		private long heldKey = Long.MIN_VALUE;
+		private final Long2ByteOpenHashMap filled = new Long2ByteOpenHashMap();
+		/** The voxel that the last {@link #read} found. */
+		long voxel;
+
+		Stored() {
+			VoxyRenderSystem system = IVoxyRenderSystemHolder.getNullable();
+			this.engine = system == null ? null : system.getEngine();
+			this.filled.defaultReturnValue((byte) -1);
+		}
+
+		/** Whether Voxy holds the chunk section of {@code x y z}, and so {@link #voxel} for {@code x y z}. */
+		boolean read(int x, int y, int z) {
+			if (this.engine == null) {
+				return false;
+			}
+			long key = SectionPos.asLong(x >> 5, y >> 5, z >> 5);
+			if (key != this.heldKey) {
+				this.close();
+				this.held = this.engine.acquireIfExists(0, x >> 5, y >> 5, z >> 5);
+				this.heldKey = key;
+			}
+			if (this.held == null) {
+				return false;
+			}
+			long[] data = this.held._unsafeGetRawDataArray();
+			long sub = SectionPos.asLong(x >> 4, y >> 4, z >> 4);
+			byte has = this.filled.get(sub);
+			if (has < 0) {
+				has = 0;
+				for (int i = 0; i < 4096 && has == 0; i++) {
+					// Voxy stores open air with its light, so only a section it never stored, or one without light, is all 0.
+					if (data[WorldSection.getIndex((x & 16) + (i & 15), (y & 16) + (i >> 8), (z & 16) + (i >> 4 & 15))] != 0) {
+						has = 1;
+					}
+				}
+				this.filled.put(sub, has);
+			}
+			if (has == 0) {
+				return false;
+			}
+			this.voxel = data[WorldSection.getIndex(x & 31, y & 31, z & 31)];
+			return true;
+		}
+
+		@Override
+		public void close() {
+			if (this.held != null) {
+				this.held.release();
+				this.held = null;
+			}
+			this.heldKey = Long.MIN_VALUE;
+		}
+	}
+
+	/**
+	 * Fills past the wedge a section that Voxy stored as 0 because it held only air and no light. Without a light layer
+	 * the sky is full there, but Voxy stored light 0, and the fill never ran: the ground beside it showed black faces.
+	 */
+	public static VoxelizedSection fillZero(VoxelizedSection section) {
+		SeamLayout layout = SeamClient.layout;
+		VoxyRenderSystem system = IVoxyRenderSystemHolder.getNullable();
+		if (layout == null || system == null || insideWedge(layout, section.x, section.y, section.z)) {
+			return section;
+		}
+		Mapper mapper = system.getEngine().getMapper();
+		java.util.Arrays.fill(section.section, 0, 4096, Mapper.airWithLight(15));
+		fillPastWedge(section, mapper);
+		if (!willSkipStore()) {
+			WorldVoxilizedSectionMipper.mipSection(section, mapper);
+		}
+		return section;
+	}
+
+	private static final ThreadLocal<VoxelizedSection> REFILL = ThreadLocal.withInitial(VoxelizedSection::createEmpty);
+
+	/**
+	 * Fills again the voxels past the wedge of the sections of other faces whose owners lie in {@code section}, which Voxy
+	 * just stored. Filled before it, they took a guess, and nothing stored them again while the client never loaded them.
+	 */
+	public static void refillAcrossSeam(WorldEngine world, VoxelizedSection section) {
+		SeamLayout layout = SeamClient.layout;
+		int x0 = section.x << 4, y0 = section.y << 4, z0 = section.z << 4;
+		if (layout == null || !layout.inRegion(x0 + 8, z0 + 8)) {
+			return;
+		}
+		int face = layout.faceIndexAt(x0 + 8);
+		LongOpenHashSet sections = new LongOpenHashSet();
+		int[] cube = new int[3], other = new int[3];
+		for (int c = 0; c < 8; c++) {
+			layout.toCube(face, x0 + (c & 1) * 15, y0 + (c >> 1 & 1) * 15, z0 + (c >> 2) * 15, cube);
+			for (int g = 0; g < FACES; g++) {
+				if (g == face) {
+					continue;
+				}
+				layout.toStorage(g, cube[0], cube[1], cube[2], other);
+				int dx = Math.abs(other[0] - layout.offsetX(g)), dy = other[1] - layout.centerY, dz = Math.abs(other[2]);
+				if (layout.inRegion(other[0], other[2]) && layout.faceIndexAt(other[0]) == g && dy >= Math.max(dx, dz) - 32) {
+					sections.add(SectionPos.asLong(other[0] >> 4, other[1] >> 4, other[2] >> 4));
+				}
+			}
+		}
+		Mapper mapper = world.getMapper();
+		for (long key : sections) {
+			int sx = SectionPos.x(key), sy = SectionPos.y(key), sz = SectionPos.z(key);
+			if (insideWedge(layout, sx, sy, sz)) {
+				continue;
+			}
+			WorldSection stored = world.acquireIfExists(0, sx >> 1, sy >> 1, sz >> 1);
+			if (stored == null) {
+				continue;
+			}
+			VoxelizedSection refill = REFILL.get().setPosition(sx, sy, sz);
+			boolean any = false;
+			try {
+				long[] data = stored._unsafeGetRawDataArray();
+				int ax = (sx & 1) << 4, ay = (sy & 1) << 4, az = (sz & 1) << 4;
+				for (int i = 0; i < 4096; i++) {
+					refill.section[i] = data[WorldSection.getIndex(ax + (i & 15), ay + (i >> 8), az + (i >> 4 & 15))];
+					any |= !Mapper.isAir(refill.section[i]);
+				}
+			} finally {
+				stored.release();
+			}
+			// A section that Voxy never stored has nothing to fill again.
+			if (!any) {
+				continue;
+			}
+			fillPastWedge(refill, mapper);
+			if (!skipStore()) {
+				WorldVoxilizedSectionMipper.mipSection(refill, mapper);
+				WorldUpdater.insertUpdate(world, refill);
+			}
+		}
 	}
 
 	/**
@@ -672,6 +931,70 @@ public final class VoxyFaces {
 		}
 	}
 
+	/**
+	 * Debug, for {@code /cubevoxy voxel}: the voxel that Voxy holds at {@code x y z} and at the six beside it, with what
+	 * the client has there and, past the wedge, the owner that {@link #fillPastWedge} reads.
+	 */
+	public static java.util.List<String> describe(int x, int y, int z) {
+		java.util.List<String> lines = new java.util.ArrayList<>();
+		VoxyRenderSystem system = IVoxyRenderSystemHolder.getNullable();
+		SeamLayout layout = SeamClient.layout;
+		ClientLevel level = Minecraft.getInstance().level;
+		if (system == null || layout == null || level == null) {
+			lines.add("No Voxy, cube or level");
+			return lines;
+		}
+		Mapper mapper = system.getEngine().getMapper();
+		int[] owner = new int[3];
+		for (int d = -1; d < 6; d++) {
+			Direction direction = d < 0 ? null : Direction.from3DDataValue(d);
+			int px = x + (direction == null ? 0 : direction.getStepX()), py = y + (direction == null ? 0 : direction.getStepY());
+			int pz = z + (direction == null ? 0 : direction.getStepZ());
+			StringBuilder line = new StringBuilder((direction == null ? "here" : direction.getSerializedName()) + " " + px + " " + py + " " + pz + ": ");
+			WorldSection section = system.getEngine().acquireIfExists(0, px >> 5, py >> 5, pz >> 5);
+			if (section == null) {
+				line.append("voxy none");
+			} else {
+				try {
+					long voxel = section._unsafeGetRawDataArray()[WorldSection.getIndex(px & 31, py & 31, pz & 31)];
+					int light = Mapper.getLightId(voxel);
+					String block = Mapper.isAir(voxel) ? "air" : mapper.getBlockStateFromBlockId(Mapper.getBlockId(voxel)).getBlock().getDescriptionId();
+					line.append("voxy ").append(block).append(" sky ").append(light & 15).append(" block ").append(light >> 4 & 15);
+				} finally {
+					section.release();
+				}
+			}
+			BlockPos pos = new BlockPos(px, py, pz);
+			if (loaded(level, px >> 4, pz >> 4)) {
+				line.append(" | client ").append(level.getBlockState(pos).getBlock().getDescriptionId())
+					.append(" sky ").append(level.getBrightness(LightLayer.SKY, pos)).append(" block ").append(level.getBrightness(LightLayer.BLOCK, pos));
+			} else {
+				line.append(" | client not loaded");
+			}
+			if (!layout.insideWedge(px, py, pz)) {
+				line.append(" | past wedge");
+				if (layout.ownerStorage(px, py, pz, owner)) {
+					BlockPos at = new BlockPos(owner[0], owner[1], owner[2]);
+					line.append(", owner ").append(owner[0]).append(' ').append(owner[1]).append(' ').append(owner[2]);
+					if (loaded(level, owner[0] >> 4, owner[2] >> 4)) {
+						line.append(' ').append(level.getBlockState(at).getBlock().getDescriptionId())
+							.append(" sky ").append(level.getBrightness(LightLayer.SKY, at))
+							.append(" light on ").append(level.getLightEngine().lightOnInColumn(SectionPos.getZeroNode(owner[0] >> 4, owner[2] >> 4)));
+					} else {
+						line.append(" not loaded");
+					}
+				}
+			}
+			lines.add(line.toString());
+		}
+		return lines;
+	}
+
+	/** The voxel of {@code state}, with light {@code lit} if it is not negative, else the light at {@code pos}. */
+	private static long voxel(Mapper mapper, int lit, LayerLightEventListener sky, LayerLightEventListener block, BlockPos pos, BlockState state, long biomeOf) {
+		return lit < 0 ? voxel(mapper, sky, block, pos, state, biomeOf) : Mapper.composeMappingId((byte) lit, mapper.getIdForBlockState(state), Mapper.getBiomeId(biomeOf));
+	}
+
 	/** The voxel of {@code state} at {@code pos}, with its light and the biome of {@code biomeOf}. */
 	private static long voxel(Mapper mapper, LayerLightEventListener sky, LayerLightEventListener block, BlockPos pos, BlockState state, long biomeOf) {
 		int light = Math.min(15, sky.getLightValue(pos)) | Math.min(15, block.getLightValue(pos)) << 4;
@@ -706,8 +1029,12 @@ public final class VoxyFaces {
 				}
 			}
 		}
+		// A chunk counts as ready in Sodium once it and its neighbors have their blocks and their light. Stored before its
+		// light arrived, a chunk across the seam was dark and stayed dark until a block in it changed. Voxy stores it
+		// itself when it is ready.
+		LongCollection ready = ChunkTrackerHolder.get(level).getReadyChunks();
 		for (long key : chunks) {
-			LevelChunk chunk = level.getChunkSource().getChunk(ChunkPos.getX(key), ChunkPos.getZ(key), ChunkStatus.FULL, false);
+			LevelChunk chunk = ready.contains(key) ? level.getChunkSource().getChunk(ChunkPos.getX(key), ChunkPos.getZ(key), ChunkStatus.FULL, false) : null;
 			if (chunk != null) {
 				VoxelIngestService.tryAutoIngestChunk(chunk);
 			}

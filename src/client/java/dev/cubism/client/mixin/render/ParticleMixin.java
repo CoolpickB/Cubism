@@ -1,8 +1,10 @@
 package dev.cubism.client.mixin.render;
 
+import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import dev.cubism.client.SeamParticle;
+import dev.cubism.client.render.FaceLightmaps;
 import dev.cubism.seam.SeamInteraction;
 import net.minecraft.client.particle.CampfireSmokeParticle;
 import net.minecraft.client.particle.Particle;
@@ -46,6 +48,11 @@ public abstract class ParticleMixin implements SeamParticle {
 		} finally {
 			SeamInteraction.SMOKE_COLLISION.set(Boolean.FALSE);
 		}
+	}
+
+	@ModifyReturnValue(method = "getLightCoords", at = @At("RETURN"))
+	private int cubism$faceLight(int lightCoords) {
+		return FaceLightmaps.tag(lightCoords, this.x, this.y, this.z);
 	}
 
 	@Override

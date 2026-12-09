@@ -3,6 +3,7 @@ package dev.cubism.client.mixin.render;
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import dev.cubism.client.CrossingCarts;
 import dev.cubism.client.SeamClient;
+import dev.cubism.client.render.FaceLightmaps;
 import dev.cubism.cube.SeamLayout;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
@@ -51,5 +52,11 @@ public abstract class EntityRendererMixin<T extends Entity> {
 		if (offset != null) {
 			state.passengerOffset = state.passengerOffset == null ? offset : state.passengerOffset.add(offset);
 		}
+	}
+
+	/** An entity takes the lightmap of its face, see {@link FaceLightmaps#tag}. */
+	@Inject(method = "extractRenderState", at = @At("TAIL"))
+	private void cubism$faceLight(T entity, EntityRenderState state, float partialTicks, CallbackInfo ci) {
+		state.lightCoords = FaceLightmaps.tag(state.lightCoords, entity.getX(), entity.getY() + entity.getBbHeight() / 2.0, entity.getZ());
 	}
 }

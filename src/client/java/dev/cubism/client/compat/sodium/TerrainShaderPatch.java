@@ -54,7 +54,10 @@ public final class TerrainShaderPatch {
 			"                + texture(u_LightTex2, _vert_tex_light_coord) * cubismWeights.y",
 			"                + texture(u_LightTex3, _vert_tex_light_coord) * cubismWeights.z",
 			"                + texture(u_LightTex4, _vert_tex_light_coord) * cubismWeights.w;",
-			"            cubismLight = mix(cubismLight, cubismOther / cubismTotal, min(cubismTotal, 1.0));",
+			// The face keeps the weight that the nearest edge leaves it. At a corner two edges each give half, and the
+			// face then has a third, as do the two others, where with the weights alone it had none.
+			"            float cubismOwn = 1.0 - max(max(cubismWeights.x, cubismWeights.y), max(cubismWeights.z, cubismWeights.w));",
+			"            cubismLight = (cubismLight * cubismOwn + cubismOther) / (cubismOwn + cubismTotal);",
 			"        }",
 			"    }",
 			"    v_Color = _vert_color * cubismLight;"));

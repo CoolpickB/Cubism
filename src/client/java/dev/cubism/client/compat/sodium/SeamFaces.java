@@ -101,6 +101,11 @@ public final class SeamFaces {
 		return working >= 0 ? working : primary;
 	}
 
+	/** The folded face that draws now, or -1 outside {@link #drive} and {@link #draw}. */
+	public static int working() {
+		return working;
+	}
+
 	public static void setPrimary(int face) {
 		primary = face;
 	}

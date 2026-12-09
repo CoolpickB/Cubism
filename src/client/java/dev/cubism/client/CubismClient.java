@@ -52,7 +52,17 @@ public class CubismClient implements ClientModInitializer {
 					ClientCommands.argument("face", IntegerArgumentType.integer(-1, 6)).executes(context -> {
 						ClientConfig.voxyOnly = IntegerArgumentType.getInteger(context, "face");
 						return 1;
-					})))));
+					}))).then(ClientCommands.literal("voxel").then(ClientCommands.argument("x", IntegerArgumentType.integer())
+					.then(ClientCommands.argument("y", IntegerArgumentType.integer()).then(ClientCommands.argument("z", IntegerArgumentType.integer())
+					.executes(context -> {
+						// Logged too, so that the lines can be read back from the log.
+						for (String line : dev.cubism.client.compat.voxy.VoxyFaces.describe(IntegerArgumentType.getInteger(context, "x"),
+							IntegerArgumentType.getInteger(context, "y"), IntegerArgumentType.getInteger(context, "z"))) {
+							context.getSource().sendFeedback(net.minecraft.network.chat.Component.literal(line));
+							org.slf4j.LoggerFactory.getLogger("cubism").info("cubevoxy voxel {}", line);
+						}
+						return 1;
+					})))))));
 		}
 
 		ClientPlayNetworking.registerGlobalReceiver(CubeNetworking.SeamPayload.TYPE, (payload, context) -> {

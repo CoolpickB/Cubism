@@ -17,7 +17,7 @@ import org.joml.Vector4f;
  * the one the local time uses at an edge (see CubeTime.EDGE_BLEND).
  */
 public final class FaceLightBlend {
-	private static final float WIDTH = 32.0F;
+	public static final float WIDTH = 32.0F;
 
 	private FaceLightBlend() {}
 

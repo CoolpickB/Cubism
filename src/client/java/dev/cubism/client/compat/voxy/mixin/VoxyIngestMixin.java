@@ -29,6 +29,11 @@ public abstract class VoxyIngestMixin {
 		return VoxyFaces.fillPastWedge(original.call(section, mapper, blocks, biomes, light), mapper);
 	}
 
+	@WrapOperation(method = "processJob", at = @At(value = "INVOKE", target = "Lme/cortex/voxy/common/voxelization/VoxelizedSection;zero()Lme/cortex/voxy/common/voxelization/VoxelizedSection;"))
+	private VoxelizedSection cubism$fillZero(VoxelizedSection section, Operation<VoxelizedSection> original) {
+		return VoxyFaces.fillZero(original.call(section));
+	}
+
 	/** A section that {@link VoxyFaces#fillPastWedge} could not fill keeps what Voxy stored before, see there. */
 	@WrapOperation(
 		method = "processJob",
@@ -53,6 +58,7 @@ public abstract class VoxyIngestMixin {
 	private void cubism$skipStore(WorldEngine world, VoxelizedSection section, Operation<Void> original) {
 		if (!VoxyFaces.skipStore()) {
 			original.call(world, section);
+			VoxyFaces.refillAcrossSeam(world, section);
 		}
 	}
 }

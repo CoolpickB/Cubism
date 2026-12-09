@@ -2,6 +2,7 @@ package dev.cubism.client.render;
 
 import dev.cubism.client.SeamClient;
 import dev.cubism.cube.SeamLayout;
+import dev.cubism.time.CubeTime;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.util.Mth;
@@ -11,9 +12,9 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
- * Shades block faces over a rounded edge by their direction to the surface there, not to the face. Vanilla shades each
- * face by its direction in its own face frame, so near the diagonal a top face of one face sits in the same plane as a
- * side face of the next, and the two get different shades. Here the frame of the shade turns with the surface, and the
+ * Shades block faces near an edge by their direction to a rounded surface over the edge, not to the face. Vanilla shades
+ * each face by its direction in its own face frame, so near the diagonal a top face of one face sits in the same plane as
+ * a side face of the next, and the two get different shades. Here the frame of the shade turns over the edge, and the
  * two side shades meet at their mean on the diagonal, where the two faces then agree. On the flat part of a face the
  * shade is the one of vanilla.
  *
@@ -26,8 +27,13 @@ public final class CubeShade {
 	/** The shade table for the faces of the block at a position. */
 	public static CardinalLighting at(CardinalLighting lighting, BlockPos pos) {
 		SeamLayout layout = SeamClient.layout;
-		// The blocks turn with the rounding of the terrain, which is tighter than the turn of the pull.
-		Vec3 gravity = layout == null ? null : layout.gravity.airGravity(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, layout.edgeRounding());
+		if (layout == null) {
+			return lighting;
+		}
+		// The shades of the top and the side of a block swap over the diagonal. Over the rounding of the terrain, as small
+		// as 2 blocks, the swap was a line along the edge, so it spreads over the width where the light of the faces blends.
+		double radius = Math.max(layout.edgeRounding(), CubeTime.EDGE_BLEND);
+		Vec3 gravity = layout.gravity.airGravity(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, radius);
 		if (gravity == null) {
 			return lighting;
 		}
@@ -39,14 +45,16 @@ public final class CubeShade {
 		float side = (lighting.east() + lighting.north()) / 2.0F;
 		float sideX = Mth.lerp(tilt, lighting.east(), side);
 		float sideZ = Mth.lerp(tilt, lighting.north(), side);
-		return new CardinalLighting(
-			shade(lighting, toSurface, Direction.DOWN, sideX, sideZ),
-			shade(lighting, toSurface, Direction.UP, sideX, sideZ),
-			shade(lighting, toSurface, Direction.NORTH, sideX, sideZ),
-			shade(lighting, toSurface, Direction.SOUTH, sideX, sideZ),
-			shade(lighting, toSurface, Direction.WEST, sideX, sideZ),
-			shade(lighting, toSurface, Direction.EAST, sideX, sideZ)
-		);
+		float down = shade(lighting, toSurface, Direction.DOWN, sideX, sideZ);
+		float upShade = shade(lighting, toSurface, Direction.UP, sideX, sideZ);
+		float north = shade(lighting, toSurface, Direction.NORTH, sideX, sideZ);
+		float south = shade(lighting, toSurface, Direction.SOUTH, sideX, sideZ);
+		float west = shade(lighting, toSurface, Direction.WEST, sideX, sideZ);
+		float east = shade(lighting, toSurface, Direction.EAST, sideX, sideZ);
+		// Over the diagonal the ground is a staircase whose faces all lean 45 degrees from the surface, which made it
+		// darker than flat ground (0.85 for 1.0). The face that leans least takes the shade of up, as flat ground does.
+		float scale = lighting.up() / Math.max(Math.max(Math.max(down, upShade), Math.max(north, south)), Math.max(west, east));
+		return new CardinalLighting(down * scale, upShade * scale, north * scale, south * scale, west * scale, east * scale);
 	}
 
 	private static float shade(CardinalLighting lighting, Quaternionf toSurface, Direction direction, float sideX, float sideZ) {

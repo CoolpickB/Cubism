@@ -9,6 +9,8 @@ import com.mojang.renderpearl.api.textures.GpuTextureView;
 import dev.cubism.client.SeamClient;
 import dev.cubism.client.compat.iris.CubeShaderPatch;
 import dev.cubism.client.compat.sodium.FaceLightBlend;
+import dev.cubism.client.compat.sodium.SeamFaces;
+import dev.cubism.client.render.FaceLightmaps;
 import net.caffeinemc.mods.sodium.client.render.chunk.DefaultChunkRenderer;
 import net.caffeinemc.mods.sodium.client.render.viewport.CameraTransform;
 import org.spongepowered.asm.mixin.Mixin;
@@ -16,7 +18,7 @@ import org.spongepowered.asm.mixin.injection.At;
 
 @Mixin(value = DefaultChunkRenderer.class, remap = false)
 public abstract class DefaultChunkRendererMixin {
-	/** Right after the lightmap of the face, binds what the patched terrain shader blends it with. */
+	/** Binds the lightmap of the face in place of the one of the camera, then what the patched terrain shader blends it with. */
 	@WrapOperation(
 		method = "render",
 		at = @At(value = "INVOKE", target = "Lcom/mojang/renderpearl/api/commands/RenderPass;setUniform(Ljava/lang/String;Lcom/mojang/renderpearl/api/textures/GpuTextureView;Lcom/mojang/renderpearl/api/textures/GpuSampler;)V")
@@ -24,11 +26,13 @@ public abstract class DefaultChunkRendererMixin {
 	private void cubism$blendLight(
 		RenderPass pass, String name, GpuTextureView view, GpuSampler sampler, Operation<Void> original, @Local(argsOnly = true) CameraTransform camera
 	) {
-		original.call(pass, name, view, sampler);
+		boolean light = "u_LightTex".equals(name);
+		GpuTextureView own = light ? FaceLightmaps.of(SeamFaces.currentFace(), view) : view;
+		original.call(pass, name, own, sampler);
 		// The light group always holds the extra slots, so they must be bound even when a shader pack draws, which does
 		// its own light. Then they hold neutral values.
-		if ("u_LightTex".equals(name)) {
-			FaceLightBlend.bind(pass, view, sampler, camera.x, camera.y, camera.z, !(SeamClient.IRIS && CubeShaderPatch.packInUse()));
+		if (light) {
+			FaceLightBlend.bind(pass, own, sampler, camera.x, camera.y, camera.z, !(SeamClient.IRIS && CubeShaderPatch.packInUse()));
 		}
 	}
 }

@@ -87,6 +87,15 @@ const vec4[] faceColors = vec4[](
     vec4(0.9, 0.9, 0.9, 1.0)
 );
 
+// Cube world: the light of the sun at a point of the face frame, over the rounded cube whose core has half size ColorModulator.w.
+vec3 cubeDay(vec3 local) {
+    vec3 cube = mat3(TextureMat) * local;
+    vec3 beyond = cube - clamp(cube, -ColorModulator.w, ColorModulator.w);
+    // Deep under the surface a point is inside the core, and takes the direction from the center.
+    vec3 normal = normalize(dot(beyond, beyond) > 1.0e-6 ? beyond : cube);
+    return mix(vec3(0.08, 0.09, 0.13), vec3(1.0), smoothstep(-0.15, 0.35, dot(normal, TextureMat[3].xyz)));
+}
+
 void main() {
     int quadVertex = gl_VertexIndex % 4;
     int index = (gl_VertexIndex / 4) * 3;
@@ -106,12 +115,13 @@ void main() {
     cubeClip = vec4(ModelOffset + pos, ColorModulator.x < 0.0 ? ColorModulator.y : 0.0);
     vertexDistance = fog_spherical_distance(pos);
     vertexColor = (useTopColor ? faceColors[1] : faceColors[direction]) * CloudColor;
-    // Cube world, from orbit: the day and night of the cloud follow the sun at its place on the rounded cube.
-    if (ColorModulator.x < 0.0 && ColorModulator.z > 0.0) {
-        vec3 cube = mat3(TextureMat) * cubeClip.xyz;
-        vec3 normal = normalize(cube - clamp(cube, -ColorModulator.w, ColorModulator.w));
-        float day = smoothstep(-0.15, 0.35, dot(normal, TextureMat[3].xyz));
-        vec3 lit = (useTopColor ? faceColors[1] : faceColors[direction]).rgb * mix(vec3(0.08, 0.09, 0.13), vec3(1.0), day);
-        vertexColor.rgb = mix(vertexColor.rgb, lit, ColorModulator.z);
+    // Cube world: the day and night of the cloud follow the sun at its place on the rounded cube. On the ground the
+    // color of the camera keeps its tint and weather, and turns by the sun at the cloud against the sun at the camera,
+    // so a cloud over another face is as bright as its local time. From orbit the sun alone lights it.
+    if (ColorModulator.x < 0.0) {
+        vec3 day = cubeDay(cubeClip.xyz);
+        vec3 ground = min(vertexColor.rgb * day / cubeDay(ModelOffset), vec3(1.0));
+        vec3 lit = (useTopColor ? faceColors[1] : faceColors[direction]).rgb * day;
+        vertexColor.rgb = mix(ground, lit, ColorModulator.z);
     }
 }
