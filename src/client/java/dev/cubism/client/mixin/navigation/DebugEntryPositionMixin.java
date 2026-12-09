@@ -100,7 +100,10 @@ public abstract class DebugEntryPositionMixin {
 		}
 	}
 
-	/** The chunks within 10 of the camera that the client lacks, and with Sodium those it has but does not draw. */
+	/**
+	 * The chunks inside the view distance of the camera that the client lacks, and with Sodium those it has but does not
+	 * draw, nearest first. The outer ring is left out: its own outer neighbors are never sent, so Sodium never draws it.
+	 */
 	@org.spongepowered.asm.mixin.Unique
 	private static String cubism$holes(SeamLayout layout, net.minecraft.client.multiplayer.ClientLevel level, Entity camera) {
 		int cx = camera.getBlockX() >> 4;
@@ -109,23 +112,42 @@ public abstract class DebugEntryPositionMixin {
 		StringBuilder waiting = new StringBuilder();
 		int missingCount = 0;
 		int waitingCount = 0;
-		for (int x = cx - 10; x <= cx + 10; x++) {
-			for (int z = cz - 10; z <= cz + 10; z++) {
-				if (!layout.inRegion(x * 16 + 8, z * 16 + 8)) {
-					continue;
-				}
-				if (level.getChunkSource().getChunk(x, z, net.minecraft.world.level.chunk.status.ChunkStatus.FULL, false) == null) {
-					if (missingCount++ < 4) {
-						missing.append(' ').append(x).append(',').append(z);
+		for (int ring = 0; ring < SeamClient.serverViewRadius; ring++) {
+			for (int x = cx - ring; x <= cx + ring; x++) {
+				for (int z = cz - ring; z <= cz + ring; z++) {
+					if (Math.max(Math.abs(x - cx), Math.abs(z - cz)) != ring || !layout.inRegion(x * 16 + 8, z * 16 + 8)) {
+						continue;
 					}
-				} else if (SeamClient.SODIUM && !dev.cubism.client.compat.sodium.SodiumLink.isReady(level, x, z)) {
-					if (waitingCount++ < 4) {
-						waiting.append(' ').append(x).append(',').append(z);
+					if (level.getChunkSource().getChunk(x, z, net.minecraft.world.level.chunk.status.ChunkStatus.FULL, false) == null) {
+						if (missingCount++ < 4) {
+							missing.append(' ').append(x).append(',').append(z);
+						}
+					} else if (SeamClient.SODIUM && !dev.cubism.client.compat.sodium.SodiumLink.isReady(level, x, z)) {
+						if (waitingCount++ < 4) {
+							waiting.append(' ').append(x).append(',').append(z).append(cubism$neighborsLoaded(layout, level, x, z) ? "*" : "");
+						}
 					}
 				}
 			}
 		}
 		return "Chunks missing: " + missingCount + missing + " | not drawn: " + waitingCount + waiting;
+	}
+
+	/**
+	 * True when the client has a chunk and all its neighbors in their regions, so Sodium lacks only a flag for one of
+	 * them. Shown as * after a chunk that is not drawn: then the data arrived, and Sodium lost track of it.
+	 */
+	@org.spongepowered.asm.mixin.Unique
+	private static boolean cubism$neighborsLoaded(SeamLayout layout, net.minecraft.client.multiplayer.ClientLevel level, int chunkX, int chunkZ) {
+		for (int x = chunkX - 1; x <= chunkX + 1; x++) {
+			for (int z = chunkZ - 1; z <= chunkZ + 1; z++) {
+				if (layout.inRegion(x * 16 + 8, z * 16 + 8)
+					&& level.getChunkSource().getChunk(x, z, net.minecraft.world.level.chunk.status.ChunkStatus.FULL, false) == null) {
+					return false;
+				}
+			}
+		}
+		return true;
 	}
 
 	/**
@@ -141,6 +163,9 @@ public abstract class DebugEntryPositionMixin {
 		int[] missing = new int[SeamLayout.SPACE + 1];
 		int[] waiting = new int[SeamLayout.SPACE + 1];
 		int[] far = new int[SeamLayout.SPACE + 1];
+		int[] nearDistance = new int[SeamLayout.SPACE + 1];
+		java.util.Arrays.fill(nearDistance, Integer.MAX_VALUE);
+		String[] near = new String[SeamLayout.SPACE + 1];
 		int[] cube = new int[3];
 		int[] seen = new int[3];
 		layout.toCube(cameraFace, camera.getBlockX(), camera.getBlockY(), camera.getBlockZ(), cube);
@@ -154,17 +179,26 @@ public abstract class DebugEntryPositionMixin {
 			boolean absent = level.getChunkSource().getChunk(x, z, net.minecraft.world.level.chunk.status.ChunkStatus.FULL, false) == null;
 			boolean notReady = !absent && SeamClient.SODIUM && !dev.cubism.client.compat.sodium.SodiumLink.isReady(level, x, z);
 			if (absent || notReady) {
-				(absent ? missing : waiting)[face]++;
 				layout.toStorage(face, cube[0], cube[1], cube[2], seen);
 				int distance = (int) Math.sqrt(Math.pow((x * 16 + 8 - seen[0]) / 16.0, 2) + Math.pow((z * 16 + 8 - seen[2]) / 16.0, 2));
+				// The outer ring is never drawn, see cubism$holes.
+				if (distance >= SeamClient.serverViewRadius) {
+					continue;
+				}
+				(absent ? missing : waiting)[face]++;
 				far[face] = Math.max(far[face], distance);
+				if (distance < nearDistance[face]) {
+					nearDistance[face] = distance;
+					near[face] = x + "," + z + (absent ? "" : cubism$neighborsLoaded(layout, level, x, z) ? "*" : "");
+				}
 			}
 		}
 		StringBuilder line = new StringBuilder("Seam chunks ").append(chunks.size()).append(':');
 		for (int face = 0; face <= SeamLayout.SPACE; face++) {
 			if (missing[face] + waiting[face] > 0) {
 				line.append(' ').append(face == SeamLayout.SPACE ? "SPACE" : SeamLayout.FACES[face].name()).append(" missing ").append(missing[face])
-					.append(" not drawn ").append(waiting[face]).append(" (to ").append(far[face]).append(')');
+					.append(" not drawn ").append(waiting[face]).append(" (").append(nearDistance[face]).append(" to ").append(far[face])
+					.append(", nearest ").append(near[face]).append(')');
 			}
 		}
 		return line.toString();
