@@ -410,6 +410,16 @@ public final class SeamLayout {
 		return index >= 0 && index < FACES.length && Math.abs(storageZ) < this.spacing / 2;
 	}
 
+	/**
+	 * Writes the point of the rounded cube surface over a storage column into {@code out}, centered on the cube. Noise
+	 * that vanilla reads at the x and z of a column reads here instead, so that it goes on across an edge.
+	 */
+	public void surfacePoint(int storageX, int storageZ, double[] out) {
+		int[] cube = new int[3];
+		this.toCube(this.faceIndexAt(storageX), storageX, this.surfaceY, storageZ, cube);
+		CubePlanetMath.roundedCubeSurfacePoint(cube[0], cube[1] - this.centerY, cube[2], this.radius, this.edgeRounding(), out);
+	}
+
 	/** Writes the cube position of a storage position of the given face into {@code out}. */
 	public void toCube(int faceIndex, int sx, int sy, int sz, int[] out) {
 		int[] m = this.rotations[faceIndex];
