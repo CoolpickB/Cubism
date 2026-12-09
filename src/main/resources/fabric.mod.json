@@ -60,6 +60,10 @@
 		{
 			"config": "cubism.compat.flashback.mixins.json",
 			"environment": "client"
+		},
+		{
+			"config": "cubism.compat.lambdabettergrass.mixins.json",
+			"environment": "client"
 		}
 	],
 	"custom": {
