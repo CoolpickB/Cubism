@@ -57,6 +57,7 @@ public class CubismClient implements ClientModInitializer {
 
 		ClientPlayNetworking.registerGlobalReceiver(CubeNetworking.SeamPayload.TYPE, (payload, context) -> {
 			CubePlanetMath.setEdgeRounding(payload.edgeRounding());
+			SeamClient.seam = payload;
 			SeamLayout overworld = new SeamLayout(payload.diameterChunks(), payload.deepslateDepth(), payload.coreDepth());
 			SeamLayout.setClient(overworld, payload.cubeNether() ? SeamLayout.nether(overworld) : null);
 			ClientLevel level = context.client().level;
@@ -103,6 +104,7 @@ public class CubismClient implements ClientModInitializer {
 		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
 			LoadTrace.end("disconnected");
 			SeamClient.layout = null;
+			SeamClient.seam = null;
 			SeamLayout.setClient(null, null);
 			SeamRenderer.clear();
 		});
@@ -110,6 +112,7 @@ public class CubismClient implements ClientModInitializer {
 		// comes before the server can send the layout of a cube world.
 		ClientPlayConnectionEvents.INIT.register((handler, client) -> {
 			SeamClient.layout = null;
+			SeamClient.seam = null;
 			SeamLayout.setClient(null, null);
 			SeamRenderer.clear();
 			dev.cubism.client.render.PlanetView.clear();

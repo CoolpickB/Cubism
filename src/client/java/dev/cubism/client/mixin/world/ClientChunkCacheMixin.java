@@ -1,6 +1,7 @@
 package dev.cubism.client.mixin.world;
 
 import dev.cubism.client.debug.LoadTraceClient;
+import dev.cubism.client.SeamChunkCacheAccess;
 import dev.cubism.client.SeamChunkStorageAccess;
 import dev.cubism.client.SeamClient;
 import dev.cubism.client.render.SeamRenderer;
@@ -28,7 +29,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * player that vanilla stores, so vanilla would ignore them.
  */
 @Mixin(ClientChunkCache.class)
-public abstract class ClientChunkCacheMixin {
+public abstract class ClientChunkCacheMixin implements SeamChunkCacheAccess {
 	@Shadow @Final ClientLevel level;
 
 	// Section compile workers read chunks while the client thread adds and drops them. Keyed by cubism$key.
@@ -45,6 +46,11 @@ public abstract class ClientChunkCacheMixin {
 	@Unique
 	private static Long cubism$key(long pos) {
 		return it.unimi.dsi.fastutil.HashCommon.mix(pos);
+	}
+
+	@Override
+	public java.util.Collection<LevelChunk> cubism$seamChunks() {
+		return this.seamChunks.values();
 	}
 
 	@Inject(method = "<init>", at = @At("TAIL"))

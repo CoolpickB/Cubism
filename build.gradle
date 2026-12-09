@@ -41,6 +41,7 @@ dependencies {
 	compileOnly "maven.modrinth:chunky:${project.chunky_version}"
 	clientCompileOnly "maven.modrinth:entityculling:${project.entityculling_version}"
 	clientCompileOnly "maven.modrinth:xaeros-minimap:${project.xaerominimap_version}"
+	clientCompileOnly "maven.modrinth:flashback:${project.flashback_version}"
 }
 
 processResources {
