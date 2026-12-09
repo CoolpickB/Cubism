@@ -55,13 +55,26 @@ public abstract class ClientChunkCacheMixin implements SeamChunkCacheAccess {
 
 	@Inject(method = "<init>", at = @At("TAIL"))
 	private void cubism$initRange(ClientLevel level, int serverChunkRadius, CallbackInfo ci) {
-		this.cubism$updateRadius(serverChunkRadius, ci);
+		this.storageRadius = Math.max(2, serverChunkRadius) + 3;
+		SeamClient.serverViewRadius = serverChunkRadius;
 	}
 
-	@Inject(method = "updateViewRadius", at = @At("TAIL"))
-	private void cubism$updateRadius(int viewRange, CallbackInfo ci) {
+	/**
+	 * Vanilla makes a new storage for the new radius and copies only the chunks inside it. The rest were lost without
+	 * an unload, so Sodium kept them as drawn, and the server, which sends each chunk once, did not send them again: a
+	 * strip of terrain stayed empty until the player went far away. They move to the seam store first.
+	 */
+	@Inject(method = "updateViewRadius", at = @At("HEAD"))
+	private void cubism$keepChunksOnResize(int viewRange, CallbackInfo ci) {
 		this.storageRadius = Math.max(2, viewRange) + 3;
 		SeamClient.serverViewRadius = viewRange;
+		this.cubism$moveToSeamStore();
+	}
+
+	/** A larger square takes in seam chunks, which lookups now seek in the vanilla store. */
+	@Inject(method = "updateViewRadius", at = @At("TAIL"))
+	private void cubism$takeSeamChunksOnResize(int viewRange, CallbackInfo ci) {
+		this.cubism$moveToVanillaStore();
 	}
 
 	/**
@@ -74,12 +87,18 @@ public abstract class ClientChunkCacheMixin implements SeamChunkCacheAccess {
 		this.centerZ = z;
 		SeamClient.viewCenterX = x;
 		SeamClient.viewCenterZ = z;
+		this.cubism$moveToSeamStore();
+		this.cubism$moveToVanillaStore();
+	}
+
+	@Unique
+	private void cubism$moveToSeamStore() {
 		if (SeamClient.layout == null) {
 			return;
 		}
 		SeamChunkStorageAccess access = this.cubism$storage();
 		for (int index = 0; index < access.cubism$slotCount(); index++) {
-			LevelChunk chunk = access.cubism$detachIfSeam(index, x, z, this.storageRadius);
+			LevelChunk chunk = access.cubism$detachIfSeam(index, this.centerX, this.centerZ, this.storageRadius);
 			if (chunk != null) {
 				LoadTraceClient.count("chunk.toSeam");
 				this.seamChunks.put(cubism$key(chunk.getPos().pack()), chunk);
@@ -87,6 +106,14 @@ public abstract class ClientChunkCacheMixin implements SeamChunkCacheAccess {
 				SeamRenderer.onChunkLoaded(chunk.getPos());
 			}
 		}
+	}
+
+	@Unique
+	private void cubism$moveToVanillaStore() {
+		if (SeamClient.layout == null) {
+			return;
+		}
+		SeamChunkStorageAccess access = this.cubism$storage();
 		var iterator = this.seamChunks.values().iterator();
 		while (iterator.hasNext()) {
 			LevelChunk chunk = iterator.next();
