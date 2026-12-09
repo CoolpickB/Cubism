@@ -9,6 +9,9 @@ import dev.cubism.gravity.GravityLock;
 import dev.cubism.seam.SeamCrossing;
 import dev.cubism.seam.SeamInteraction;
 import dev.cubism.cube.SeamLayout;
+import net.minecraft.core.BlockPos;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
@@ -17,6 +20,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.vehicle.boat.AbstractBoat;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
@@ -130,13 +134,46 @@ public abstract class EntityMixin implements GravityEntityAccess {
 	@Unique
 	private boolean cubism$onCurve() {
 		SeamLayout layout = SeamLayout.of(this.level);
-		return layout != null && layout.inRoundedEdgeBand(Mth.floor(this.position.x), Mth.floor(this.position.z));
+		return layout != null && layout.nearDiagonal(Mth.floor(this.position.x), Mth.floor(this.position.y), Mth.floor(this.position.z), layout.edgeRounding());
 	}
 
-	/** Boats do not step in vanilla. The ice of a frozen sea over a rounded edge stands in steps of a full block. */
+	/**
+	 * Boats do not step in vanilla. The ice of a frozen sea over a rounded edge stands in steps of a full block, so a
+	 * boat on the sea climbs the next step of the sea and nothing else: a step of a highway or a wall stops it.
+	 */
 	@ModifyReturnValue(method = "maxUpStep", at = @At("RETURN"))
-	private float cubism$boatStepOnCurve(float step) {
-		return (Object) this instanceof AbstractBoat && this.cubism$onCurve() ? Math.max(step, 1.0F) : step;
+	private float cubism$boatStepOnSea(float step) {
+		return (Object) this instanceof AbstractBoat && this.cubism$seaStepBeside() ? Math.max(step, 1.0F) : step;
+	}
+
+	/**
+	 * Every column at the side of the box counts, not only the one ahead in the motion: a boat pushed against a step
+	 * has no motion left, and it stuck there until it backed off and came on again.
+	 */
+	@Unique
+	private boolean cubism$seaStepBeside() {
+		SeamLayout layout = SeamLayout.of(this.level);
+		if (layout == null || layout.nether) {
+			return false;
+		}
+		int seaLevel = this.level.getSeaLevel();
+		int here = layout.seaLevelAt(Mth.floor(this.position.x), Mth.floor(this.position.z), seaLevel);
+		if (Math.abs(this.position.y - here) > 0.5) {
+			return false;
+		}
+		AABB box = this.getBoundingBox().inflate(0.5, 0.0, 0.5);
+		BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+		for (int x = Mth.floor(box.minX); x <= Mth.floor(box.maxX); x++) {
+			for (int z = Mth.floor(box.minZ); z <= Mth.floor(box.maxZ); z++) {
+				if (layout.seaLevelAt(x, z, seaLevel) == here + 1) {
+					BlockState top = this.level.getBlockState(pos.set(x, here, z));
+					if (top.is(BlockTags.ICE) || top.getFluidState().is(FluidTags.WATER)) {
+						return true;
+					}
+				}
+			}
+		}
+		return false;
 	}
 
 	@Inject(method = "move", at = @At("HEAD"))

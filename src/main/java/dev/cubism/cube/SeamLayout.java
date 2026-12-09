@@ -867,6 +867,25 @@ public final class SeamLayout {
 		return this.nearEdge(sx, sz, this.edgeRounding());
 	}
 
+	/**
+	 * True when a storage position lies within {@code reach} blocks of the diagonal of its face, measured along the face
+	 * at its own height. At the surface this is the column band of {@link #nearEdge}. That band widens by a block for
+	 * each block of height, to 34 blocks at the lava sea of the Nether, and this one does not.
+	 */
+	public boolean nearDiagonal(int sx, int sy, int sz, int reach) {
+		if (!this.inRegion(sx, sz)) {
+			return false;
+		}
+		int[] cube = new int[3];
+		this.toCube(this.faceIndexAt(sx), sx, sy, sz, cube);
+		int a = Math.abs(cube[0]);
+		int b = Math.abs(cube[1] - this.centerY);
+		int c = Math.abs(cube[2]);
+		int high = Math.max(a, Math.max(b, c));
+		int middle = a + b + c - high - Math.min(a, Math.min(b, c));
+		return high - middle <= reach;
+	}
+
 	/** True when a storage column lies within {@code reach} blocks of an edge of its face, measured along the face. */
 	public boolean nearEdge(int sx, int sz, int reach) {
 		double core = this.radius - reach;
