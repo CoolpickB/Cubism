@@ -10,6 +10,7 @@ import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
 /**
  * Applies the mixins of one integration only when its mod is loaded, as their targets do not exist otherwise. The mixin
  * config of each integration has the package {@code dev.cubism.[client.]compat.<mod id>.mixin}, and the id comes from it.
+ * A package name cannot hold a hyphen, so an underscore in it stands for one in the id.
  */
 public final class CompatMixinPlugin implements IMixinConfigPlugin {
 	private boolean modLoaded;
@@ -17,7 +18,7 @@ public final class CompatMixinPlugin implements IMixinConfigPlugin {
 	@Override
 	public void onLoad(String mixinPackage) {
 		String mod = mixinPackage.substring(0, mixinPackage.lastIndexOf('.'));
-		this.modLoaded = FabricLoader.getInstance().isModLoaded(mod.substring(mod.lastIndexOf('.') + 1));
+		this.modLoaded = FabricLoader.getInstance().isModLoaded(mod.substring(mod.lastIndexOf('.') + 1).replace('_', '-'));
 	}
 
 	@Override
