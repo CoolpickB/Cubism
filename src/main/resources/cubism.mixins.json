@@ -80,6 +80,7 @@
 		"structure.RandomSpreadStructurePlacementMixin",
 		"structure.SpreadingPlacementAccessor",
 		"structure.StructureMixin",
+		"structure.StructurePieceMixin",
 		"structure.StructureStartMixin",
 		"time.AttributeTrackSamplerAccessor",
 		"time.EnvironmentAttributeSystemMixin",

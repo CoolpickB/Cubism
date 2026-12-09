@@ -10,6 +10,7 @@ import dev.cubism.seam.SeamCrossing;
 import dev.cubism.seam.SeamLight;
 import dev.cubism.seam.SeamTrackingView;
 import dev.cubism.worldgen.CubePregen;
+import dev.cubism.worldgen.structure.LegLanding;
 import net.fabricmc.fabric.api.biome.v1.BiomeModifications;
 import net.fabricmc.fabric.api.biome.v1.BiomeSelectors;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerChunkEvents;
@@ -104,7 +105,10 @@ public class CubismMod implements ModInitializer {
 						return 1;
 					}))));
 		}
-		ServerChunkEvents.CHUNK_LOAD.register((level, chunk, generated) -> SeamLight.onChunkLoad(level, chunk));
+		ServerChunkEvents.CHUNK_LOAD.register((level, chunk, generated) -> {
+			SeamLight.onChunkLoad(level, chunk);
+			LegLanding.onChunkLoad(level, chunk.getPos());
+		});
 		ServerTickEvents.END_LEVEL_TICK.register(level -> {
 			SeamCrossing.tick(level);
 			if (level.getGameTime() % SeamTrackingView.REFRESH_TICKS == 0) {

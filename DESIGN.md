@@ -43,7 +43,7 @@ Every system in the mod obeys these rules:
 - A portal leads to the same face, at half the distance from the face center.
 - Each face has vanilla Nether terrain and biomes. Caves continue across the edges.
 - On sizes smaller than Dwarf Planet, the Nether keeps the size of the Dwarf Planet Nether.
-- Each world has 1 to 3 fortresses and the same number of bastions, by size. Each fortress has a blaze spawner room. Worlds larger than 2048 blocks across also get the vanilla spread of them. Fortress corridors continue across an edge.
+- Each world has 1 to 3 fortresses and the same number of bastions, by size. Each fortress has a blaze spawner room. Worlds larger than 2048 blocks across also get the vanilla spread of them. Fortress corridors continue across an edge. Pillars under a bridge that hangs past an edge bend onto the next face and stand on its ground.
 
 ### Loot of a finite world
 
