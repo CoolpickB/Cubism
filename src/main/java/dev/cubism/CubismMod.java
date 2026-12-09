@@ -79,7 +79,7 @@ public class CubismMod implements ModInitializer {
 		3L * SeamTrackingView.REFRESH_TICKS, TicketType.FLAG_LOADING | TicketType.FLAG_SIMULATION
 	);
 
-	/** Added to every biome. The feature acts only in the overworld cube. */
+	/** Added to every biome. The feature acts only in the overworld and Nether of a cube world. */
 	public static final ResourceKey<PlacedFeature> CORE_CAVERN = ResourceKey.create(
 		Registries.PLACED_FEATURE,
 		Identifier.fromNamespaceAndPath(MOD_ID, "core_cavern")

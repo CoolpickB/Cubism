@@ -13,7 +13,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.Fluids;
 
 /**
- * Bedrock that grows heavy cores into the air, still water or stone next to it, as budding amethyst grows buds. The core of
+ * Bedrock that grows heavy cores into the air, still water, stone or netherrack next to it, as budding amethyst grows buds. The core of
  * a small cube lies in water-filled caves, where only air left it without heavy cores.
  */
 public class BuddingBedrockBlock extends Block {
@@ -36,9 +36,12 @@ public class BuddingBedrockBlock extends Block {
 		}
 	}
 
-	/** Stone too, so that a budding block sealed in the rock around a small core does not wait for a player to open it. */
+	/**
+	 * Stone too, so that a budding block sealed in the rock around a small core does not wait for a player to open it. In
+	 * the Nether that rock is netherrack, and the open space near the floor is mostly lava.
+	 */
 	public static boolean canGrowInto(BlockState state) {
-		return BuddingAmethystBlock.canClusterGrowAtState(state) || state.is(BlockTags.BASE_STONE_OVERWORLD);
+		return BuddingAmethystBlock.canClusterGrowAtState(state) || state.is(BlockTags.BASE_STONE_OVERWORLD) || state.is(BlockTags.BASE_STONE_NETHER);
 	}
 
 	/** A heavy core in place of air, still water or stone, waterlogged in water. */

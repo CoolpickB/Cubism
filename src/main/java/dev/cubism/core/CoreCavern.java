@@ -21,6 +21,10 @@ import net.minecraft.world.level.levelgen.feature.Feature;
  * face, are budding bedrock, moved along the edge to a block that touches air or still water when one is near. Some of
  * the blocks next to it start with heavy cores grown. Each cube position is written by the face that owns it, and the
  * air is read in the frame of that face, so air across a diagonal is not seen by the owner of an edge block.
+ *
+ * <p>In the Nether, the core is the netherrack cube under the floor, and its face is the bedrock floor at storage Y 0.
+ * That core is not stored, so only the loose bedrock over the floor is cleared and the budding bedrock spots on its
+ * edges and corners are placed.
  */
 public record CoreCavern() implements Feature {
 	public static final MapCodec<CoreCavern> CODEC = MapCodec.unit(CoreCavern::new);
@@ -81,19 +85,19 @@ public record CoreCavern() implements Feature {
 	@Override
 	public boolean place(WorldGenLevel level, ChunkGenerator generator, RandomSource random, BlockPos origin) {
 		SeamLayout layout = SeamLayout.of(level.getLevel());
-		if (layout == null || layout.nether || !layout.inRegion(origin.getX(), origin.getZ())) {
+		if (layout == null || !layout.inRegion(origin.getX(), origin.getZ())) {
 			return false;
 		}
 		int x0 = origin.getX() & ~15;
 		int z0 = origin.getZ() & ~15;
 		int face = layout.faceIndexAt(x0);
-		int baseA = layout.innerBedrockRadius + BEDROCK_TOP;
+		int baseA = layout.nether ? layout.radius : layout.innerBedrockRadius + BEDROCK_TOP;
 		int y0 = layout.centerY + baseA - 1;
 		long seed = level.getSeed();
-		// The loose bedrock over the shell turns to deepslate, so that the dig to the budding bedrock is not a maze. It
-		// lies outside the shell and is never seen from a cavern.
+		// The loose bedrock over the shell turns to deepslate, or netherrack in the Nether, so that the dig to the budding
+		// bedrock is not a maze. It lies outside the shell and is never seen from a cavern.
 		int top = y0 + 1 + LOOSE_BEDROCK;
-		BlockState deepslate = Blocks.DEEPSLATE.defaultBlockState();
+		BlockState loose = layout.nether ? Blocks.NETHERRACK.defaultBlockState() : Blocks.DEEPSLATE.defaultBlockState();
 
 		BlockState bedrock = Blocks.BEDROCK.defaultBlockState();
 		BlockState air = Blocks.AIR.defaultBlockState();
@@ -118,7 +122,7 @@ public record CoreCavern() implements Feature {
 					pos.set(sx, sy, sz);
 					if (a > baseA) {
 						if (a <= baseA + LOOSE_BEDROCK && level.getBlockState(pos).is(Blocks.BEDROCK)) {
-							level.setBlock(pos, deepslate, 2);
+							level.setBlock(pos, loose, 2);
 							placed = true;
 						}
 						continue;
@@ -127,6 +131,9 @@ public record CoreCavern() implements Feature {
 					int kind = a == baseA ? spotKind(seed, baseA, cube[0], cy, cube[2]) : NO_SPOT;
 					if (kind != NO_SPOT) {
 						spots.add(new int[] {cube[0], cy, cube[2], kind});
+					}
+					if (layout.nether) {
+						continue;
 					}
 					BlockState current = level.getBlockState(pos);
 					// A spot of the chunk next to this one may have moved here already.
