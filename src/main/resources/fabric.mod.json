@@ -29,6 +29,7 @@
 		"cubism.compat.lithostitched.mixins.json",
 		"cubism.compat.chunky.mixins.json",
 		"cubism.compat.server_replay.mixins.json",
+		"cubism.compat.voicechat.mixins.json",
 		{
 			"config": "cubism.client.mixins.json",
 			"environment": "client"
@@ -63,6 +64,10 @@
 		},
 		{
 			"config": "cubism.compat.flashback.mixins.json",
+			"environment": "client"
+		},
+		{
+			"config": "cubism.client.compat.voicechat.mixins.json",
 			"environment": "client"
 		},
 		{
