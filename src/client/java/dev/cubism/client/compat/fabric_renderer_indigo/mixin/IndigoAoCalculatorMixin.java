@@ -1,4 +1,4 @@
-package dev.cubism.client.mixin.render;
+package dev.cubism.client.compat.fabric_renderer_indigo.mixin;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
@@ -10,12 +10,15 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 
-/** The flat shade of block faces over a rounded edge in the Indigo renderer of Fabric, which meshes the terrain. See {@link CubeShade}. */
-@Mixin(targets = "net.fabricmc.fabric.impl.client.indigo.renderer.render.AltModelBlockRendererImpl", remap = false)
-public abstract class IndigoRendererMixin {
+/** The smooth shade of block faces over a rounded edge in the Indigo renderer of Fabric. See {@link CubeShade}. */
+@Mixin(targets = "net.fabricmc.fabric.impl.client.indigo.renderer.aocalc.AoCalculator", remap = false)
+public abstract class IndigoAoCalculatorMixin {
 	@Shadow private BlockPos pos;
 
-	@WrapOperation(method = "shadeQuad", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/block/BlockAndTintGetter;cardinalLighting()Lnet/minecraft/world/level/CardinalLighting;"))
+	@WrapOperation(
+		method = "computeFace(Lnet/fabricmc/fabric/impl/client/indigo/renderer/aocalc/AoFaceData;Lnet/minecraft/core/Direction;ZLnet/minecraft/core/Direction;)V",
+		at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/block/BlockAndTintGetter;cardinalLighting()Lnet/minecraft/world/level/CardinalLighting;")
+	)
 	private CardinalLighting cubism$shadeOverEdge(BlockAndTintGetter level, Operation<CardinalLighting> original) {
 		return CubeShade.at(original.call(level), this.pos);
 	}

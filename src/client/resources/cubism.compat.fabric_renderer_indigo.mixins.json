@@ -1,0 +1,13 @@
+{
+	"required": false,
+	"package": "dev.cubism.client.compat.fabric_renderer_indigo.mixin",
+	"plugin": "dev.cubism.compat.CompatMixinPlugin",
+	"compatibilityLevel": "JAVA_25",
+	"client": [
+		"IndigoAoCalculatorMixin",
+		"IndigoRendererMixin"
+	],
+	"injectors": {
+		"defaultRequire": 1
+	}
+}

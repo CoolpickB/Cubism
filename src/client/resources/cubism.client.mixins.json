@@ -34,8 +34,6 @@
 		"render.EntityRendererMixin",
 		"render.FeatureRenderDispatcherMixin",
 		"render.GlCommandEncoderMixin",
-		"render.IndigoAoCalculatorMixin",
-		"render.IndigoRendererMixin",
 		"render.LevelExtractorAccessor",
 		"render.LevelExtractorMixin",
 		"render.LevelRendererMixin",

@@ -34,6 +34,10 @@
 			"environment": "client"
 		},
 		{
+			"config": "cubism.compat.fabric_renderer_indigo.mixins.json",
+			"environment": "client"
+		},
+		{
 			"config": "cubism.compat.sodium.mixins.json",
 			"environment": "client"
 		},
@@ -81,6 +85,9 @@
 		"fabricloader": ">=0.20.1",
 		"minecraft": "~26.3",
 		"java": ">=25",
-		"fabric-api": "*"
+		"fabric-api": ">=0.165.0"
+	},
+	"breaks": {
+		"iris": ">=1.12.0"
 	}
 }

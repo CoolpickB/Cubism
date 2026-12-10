@@ -1,5 +1,5 @@
 {
-	"required": true,
+	"required": false,
 	"package": "dev.cubism.compat.lithostitched.mixin",
 	"plugin": "dev.cubism.compat.CompatMixinPlugin",
 	"compatibilityLevel": "JAVA_25",
