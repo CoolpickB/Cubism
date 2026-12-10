@@ -71,6 +71,10 @@
 			"environment": "client"
 		},
 		{
+			"config": "cubism.compat.sound_physics_remastered.mixins.json",
+			"environment": "client"
+		},
+		{
 			"config": "cubism.compat.lambdabettergrass.mixins.json",
 			"environment": "client"
 		}
