@@ -119,13 +119,16 @@ public abstract class LevelExtractorMixin {
 
 	/**
 	 * Vanilla hides an entity until the section it stands in is compiled. After a crossing, the section of the player
-	 * waits for a compile in the new region, and the player would vanish for those frames.
+	 * waits for a compile in the new region, and the player would vanish for those frames. Vanilla extracts before it
+	 * moves its view area to the camera, so in the first frame after a crossing it has no section of the new camera
+	 * face, and the entities there blinked out. The seam renderer still holds a mesh for those sections then.
 	 */
 	@WrapOperation(method = "isEntityVisible", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/LevelRenderer;isSectionCompiledAndVisible(Lnet/minecraft/core/BlockPos;J)Z"))
 	private boolean cubism$showPlayerWhileCompiling(
 		LevelRenderer renderer, BlockPos pos, long chunkFadeDuration, Operation<Boolean> original, @Local(argsOnly = true) Entity entity
 	) {
-		return original.call(renderer, pos, chunkFadeDuration) || SeamClient.layout != null && entity == Minecraft.getInstance().player;
+		return original.call(renderer, pos, chunkFadeDuration)
+			|| SeamClient.layout != null && (entity == Minecraft.getInstance().player || SeamRenderer.hasSeamMesh(pos));
 	}
 
 	@Inject(method = "extractVisibleEntities", at = @At("TAIL"))

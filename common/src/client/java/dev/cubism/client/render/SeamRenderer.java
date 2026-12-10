@@ -688,7 +688,9 @@ public final class SeamRenderer {
 	 * Adds the block entities of seam sections, such as chests and signs, which vanilla draws apart from the
 	 * terrain. Vanilla culls a block entity by its distance to the dispatcher camera, so the dispatcher gets the
 	 * camera in the frame of each face for its block entities. The kept and bridged meshes of a crossing bring their
-	 * block entities too, or banners and signs vanish while the terrain around them shows.
+	 * block entities too, or banners and signs vanish while the terrain around them shows. So do the seam and handover
+	 * sections of the camera face: vanilla extracts before it moves its view area to the camera, so in the first frame
+	 * after a crossing it has no sections of the new face, and its chests and signs blinked out.
 	 */
 	public static void extractBlockEntities(BlockEntityRenderDispatcher dispatcher, Vec3 cameraPos, float partialTicks, List<BlockEntityRenderState> out) {
 		if (SeamClient.SODIUM) {
@@ -710,12 +712,9 @@ public final class SeamRenderer {
 		}
 		try {
 			for (int face = 0; face < SeamLayout.FACES.length; face++) {
-				if (face == cameraFace) {
-					continue;
-				}
-				int[] toCamera = layout.motion(face, cameraFace);
-				dispatcher.prepare(SeamInteraction.move(layout.motion(cameraFace, face), cameraPos));
-				for (Long2ObjectMap<SeamSection> store : List.of(sections, adopted)) {
+				int[] toCamera = face == cameraFace ? null : layout.motion(face, cameraFace);
+				dispatcher.prepare(toCamera == null ? cameraPos : SeamInteraction.move(layout.motion(cameraFace, face), cameraPos));
+				for (Long2ObjectMap<SeamSection> store : toCamera == null ? List.of(sections, adopted, handover) : List.of(sections, adopted)) {
 					for (SeamSection section : store.values()) {
 						if (layout.regionOfX(section.storageOrigin.getX()) != face) {
 							continue;
@@ -724,7 +723,9 @@ public final class SeamRenderer {
 							BlockEntityRenderState state = dispatcher.tryExtractRenderState(blockEntity, partialTicks, null, false);
 							if (state != null) {
 								out.add(state);
-								blockEntityMotions.put(state, toCamera);
+								if (toCamera != null) {
+									blockEntityMotions.put(state, toCamera);
+								}
 							}
 						}
 					}
@@ -778,6 +779,18 @@ public final class SeamRenderer {
 	 * follow, such as two crossings at a corner. The frame between the two would draw it somewhere on the line between
 	 * two faces, which is out in the sky. Vanilla snaps moves this long, so such an entity only waits for its next tick.
 	 */
+	/** True when a seam, adopted or handover section holds a mesh for the section of a position. */
+	public static boolean hasSeamMesh(BlockPos pos) {
+		long node = SectionPos.asLong(pos);
+		for (Long2ObjectMap<SeamSection> store : List.of(sections, adopted, handover)) {
+			SeamSection section = store.get(node);
+			if (section != null && section.getSectionMesh() != CompiledSectionMesh.UNCOMPILED) {
+				return true;
+			}
+		}
+		return false;
+	}
+
 	public static boolean torn(Entity entity) {
 		// The renderer lerps from xOld. Vanilla sets it for a new entity only after this check.
 		double dx = entity.getX() - entity.xOld;
