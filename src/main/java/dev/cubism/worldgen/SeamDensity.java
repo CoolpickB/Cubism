@@ -40,7 +40,10 @@ public final class SeamDensity {
 				return cached;
 			}
 			DensityFunction result;
-			if ((SeamDensity.this.layout.nether && fn instanceof BlendedNoise) || stretchedNoise(fn)) {
+			// The terrain noise snaps to steps 8 blocks apart along its Y axis, which vanilla hides between the layers
+			// of its cells. Read in cube coordinates, that axis runs along the ground of the four side faces, and each step
+			// showed as a band across the terrain. The top face reads the same values in its frame as in the cube frame.
+			if (fn instanceof BlendedNoise || stretchedNoise(fn)) {
 				result = new FaceBlend(fn, SeamDensity.this.layout);
 			} else {
 				result = readsCoordinates(fn) ? new ToCube(fn, SeamDensity.this.layout) : fn.rewriteChildren(this);
@@ -124,7 +127,7 @@ public final class SeamDensity {
 	}
 
 	/**
-	 * A stretched 3D noise, read in the storage frame of each face,
+	 * A stretched 3D noise or the terrain noise, read in the storage frame of each face,
 	 * where its vertical axis is the up of the face. In cube coordinates, the noise is stretched along the cube Y axis, which is horizontal on four faces. Within
 	 * {@link #BLEND} of a diagonal, the noise of the faces on both sides is mixed, so terrain goes on across the edge.
 	 */
