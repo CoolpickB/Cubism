@@ -60,7 +60,7 @@ Each integration has its own package and its own mixin config:
 | Helper classes | `src/client/java/dev/cubism/client/compat/<mod id>/` |
 | Mixin config | `src/client/resources/cubism.compat.<mod id>.mixins.json` |
 
-`CompatMixinPlugin` applies a config only when the mod with that id is loaded. It takes the id from the package name, so the package name must be the exact Fabric mod id.
+`CompatMixinPlugin` applies a config only when the mod with that id is loaded. It takes the id from the package name, so the package name must be the Fabric mod id. A package name cannot hold a hyphen, so write an underscore in its place.
 
 To add an integration:
 

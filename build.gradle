@@ -42,6 +42,7 @@ dependencies {
 	clientCompileOnly "maven.modrinth:entityculling:${project.entityculling_version}"
 	clientCompileOnly "maven.modrinth:xaeros-minimap:${project.xaerominimap_version}"
 	clientCompileOnly "maven.modrinth:flashback:${project.flashback_version}"
+	clientCompileOnly "maven.modrinth:sound-physics-remastered:${project.soundphysics_version}"
 }
 
 processResources {
