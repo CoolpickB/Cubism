@@ -72,15 +72,21 @@ public abstract class LevelRendererMixin {
 		ChunkSectionsToRender draws, ChunkSectionLayerGroup group, RenderPass pass, GpuSampler sampler, GpuTextureView atlas, boolean wireframe,
 		Operation<Void> original
 	) {
-		original.call(draws, group, pass, sampler, atlas, wireframe);
-		if (SeamRenderer.frameDraws.isEmpty()) {
-			return;
+		// The other faces draw their water before the camera face, which is nearest, so that its water does not hide theirs.
+		boolean translucent = group == ChunkSectionLayerGroup.TRANSLUCENT;
+		if (!translucent) {
+			original.call(draws, group, pass, sampler, atlas, wireframe);
 		}
-		for (SeamRenderer.SeamDraw seam : SeamRenderer.frameDraws) {
-			pass.setUniform("Globals", seam.globals());
-			original.call(seam.sections(), group, pass, sampler, atlas, wireframe);
+		if (!SeamRenderer.frameDraws.isEmpty()) {
+			for (SeamRenderer.SeamDraw seam : SeamRenderer.frameDraws) {
+				pass.setUniform("Globals", seam.globals());
+				original.call(seam.sections(), group, pass, sampler, atlas, wireframe);
+			}
+			pass.setUniform("Globals", RenderSystem.getGlobalSettingsUniform());
 		}
-		pass.setUniform("Globals", RenderSystem.getGlobalSettingsUniform());
+		if (translucent) {
+			original.call(draws, group, pass, sampler, atlas, wireframe);
+		}
 	}
 
 	@WrapOperation(

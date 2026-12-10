@@ -5,10 +5,13 @@ import dev.cubism.client.render.SeamRenderer;
 import net.minecraft.client.renderer.chunk.CompiledSectionMesh;
 import net.minecraft.client.renderer.chunk.SectionMesh;
 import net.minecraft.client.renderer.chunk.SectionRenderDispatcher;
+import net.minecraft.core.SectionPos;
+import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /** A section of the vanilla view area that moves to another position gives its mesh to the seam renderer, and back. */
@@ -30,6 +33,11 @@ public abstract class RenderSectionMixin {
 	@Inject(method = "setSectionNode", at = @At("TAIL"))
 	private void cubism$takeMeshFromSeam(long sectionNode, CallbackInfo ci) {
 		SeamRenderer.onVanillaSectionMoved((SectionRenderDispatcher.RenderSection) (Object) this);
+	}
+
+	@ModifyVariable(method = "createVertexSorting", at = @At("HEAD"), argsOnly = true)
+	private Vec3 cubism$sortInFace(Vec3 cameraPos, SectionPos sectionPos, Vec3 unused) {
+		return SeamRenderer.sortCamera(cameraPos, sectionPos.asLong());
 	}
 
 	/**

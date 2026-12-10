@@ -30,6 +30,7 @@ import net.minecraft.client.renderer.chunk.ChunkSectionsToRender;
 import net.minecraft.client.renderer.chunk.CompiledSectionMesh;
 import net.minecraft.client.renderer.chunk.RenderRegionCache;
 import net.minecraft.client.renderer.chunk.SectionRenderDispatcher;
+import net.minecraft.client.renderer.chunk.TranslucencyPointOfView;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.SectionPos;
@@ -52,6 +53,7 @@ import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
@@ -96,13 +98,21 @@ public final class SeamRenderer {
 	 * face, fraction included. With the camera of the camera face, the fog of a folded face moved by up to a block
 	 * whenever the camera crossed one.
 	 */
-	public record SeamDraw(ChunkSectionsToRender sections, GpuBuffer globals) {}
+	public record SeamDraw(ChunkSectionsToRender sections, GpuBuffer globals, double distance) {}
 
 	/** What the frame gave the global uniforms, for the uniforms of each face. See {@link #keepGlobals}. */
 	private record FrameGlobals(int width, int height, double glintAlpha, long gameTime, float partialTicks, int menuBlurRadius, boolean useRgss) {}
 	private static @Nullable FrameGlobals frameGlobals;
 	private static final GlobalSettingsUniform[] faceGlobals = new GlobalSettingsUniform[SeamLayout.FACES.length];
 	private static boolean writingFaceGlobals;
+
+	/**
+	 * The camera in the frame of each region this frame, null for a region not drawn. Translucent quads sort by the
+	 * distance to the camera, and a section of another face sorted from the camera in storage drew its ice and water
+	 * in the wrong order. Read by the compile threads. See {@link #sortCamera}.
+	 */
+	private static volatile Vec3[] sortCameras = new Vec3[SeamLayout.SPACE + 1];
+	private static @Nullable BlockPos lastSortBlock;
 
 	/** The motion into the camera frame of each seam block entity state of the current frame. */
 	private static final Map<BlockEntityRenderState, int[]> blockEntityMotions = new IdentityHashMap<>();
@@ -510,6 +520,7 @@ public final class SeamRenderer {
 			adoptOtherFaceSections(levelRenderer.viewArea(), layout, cameraFace);
 		}
 		if (sections.isEmpty() && adopted.isEmpty() && bridging.isEmpty()) {
+			sortCameras = new Vec3[SeamLayout.SPACE + 1];
 			return;
 		}
 
@@ -523,6 +534,11 @@ public final class SeamRenderer {
 			bridging.entrySet().removeIf(entry -> frame - entry.getValue() > KEEP_FRAMES
 				|| layout.regionOfX(SectionPos.sectionToBlockCoord(SectionPos.x(entry.getKey().getSectionNode()))) != cameraFace);
 		}
+		Vec3[] cameras = new Vec3[SeamLayout.SPACE + 1];
+		boolean sorted = !Minecraft.getInstance().gameRenderer.useImprovedTransparency();
+		boolean resort = sorted && !cameraBlock.equals(lastSortBlock);
+		lastSortBlock = cameraBlock;
+		TranslucencyPointOfView pointOfView = new TranslucencyPointOfView();
 		try {
 			// Sections of the camera face show here only for the few frames after a crossing, before the chunks of the
 			// new face reach the vanilla view area. Kept meshes of the old face show until their chunks arrive.
@@ -536,6 +552,7 @@ public final class SeamRenderer {
 				}
 				visible.clear();
 				FaceTransform transform = FaceTransform.of(layout, cameraFace, face, cameraBlock, cameraPos);
+				cameras[face] = transform.camera;
 				if (face == cameraFace) {
 					visible.addAll(bridging.keySet());
 				}
@@ -547,17 +564,60 @@ public final class SeamRenderer {
 						AABB box = shownBox(shown, section.storageOrigin);
 						if (frustum.isVisible(box) && (store == adopted || face == cameraFace || !groundMissing(level, layout, cameraFace, box))) {
 							visible.add(section);
+							if (resort) {
+								resortIfTurned(section, pointOfView.set(transform.camera, section.getSectionNode()), transform.camera);
+							}
 						}
 					}
 				}
+				if (sorted && visible.size() > 1) {
+					// Vanilla lists its sections nearest first and draws the translucent layer from the end, back to front.
+					Vec3 camera = transform.camera;
+					visible.sort(Comparator.comparingDouble(section -> {
+						long node = section.getSectionNode();
+						return Mth.lengthSquared(
+							SectionPos.sectionToBlockCoord(SectionPos.x(node), 8) - camera.x,
+							SectionPos.sectionToBlockCoord(SectionPos.y(node), 8) - camera.y,
+							SectionPos.sectionToBlockCoord(SectionPos.z(node), 8) - camera.z
+						);
+					}));
+				}
 				if (!visible.isEmpty()) {
-					frameDraws.add(new SeamDraw(prepare.prepare(new Matrix4f(modelView).mul(transform.rotation)), globalsFor(face, transform.camera)));
+					Vec3 camera = transform.camera;
+					double distance = Math.sqrt(Mth.lengthSquared(camera.x - layout.offsetX(face), camera.y - layout.centerY - layout.radius, camera.z));
+					frameDraws.add(new SeamDraw(prepare.prepare(new Matrix4f(modelView).mul(transform.rotation)), globalsFor(face, camera), distance));
 				}
 			}
+			// Water writes depth, so the water of a nearer face drawn first hides the water of a farther face.
+			frameDraws.sort(Comparator.comparingDouble(SeamDraw::distance).reversed());
 		} finally {
+			sortCameras = cameras;
 			visible.clear();
 			visible.addAll(vanillaVisible);
 		}
+	}
+
+	/**
+	 * Vanilla resorts only the sections in its own view area, so the seam sections follow its rule here, after the
+	 * camera moved to another block: resort when the camera is level with the section on an axis, when it is near, or
+	 * when it went to another side of it.
+	 */
+	private static void resortIfTurned(SeamSection section, TranslucencyPointOfView pointOfView, Vec3 camera) {
+		boolean near = section.storageOrigin.offset(8, 8, 8).closerToCenterThan(camera, 32);
+		if ((pointOfView.isAxisAligned() || near || section.getSectionMesh().isDifferentPointOfView(pointOfView))
+			&& !section.transparencyResortingScheduled() && section.hasTranslucentGeometry()) {
+			section.resortTransparency();
+		}
+	}
+
+	/** The camera that the translucent quads of a section sort by: the camera in the frame of its face. */
+	public static Vec3 sortCamera(Vec3 camera, long sectionNode) {
+		SeamLayout layout = SeamClient.layout;
+		if (layout == null) {
+			return camera;
+		}
+		Vec3 inFace = sortCameras[layout.regionOfX(SectionPos.sectionToBlockCoord(SectionPos.x(sectionNode)))];
+		return inFace != null ? inFace : camera;
 	}
 
 	/**

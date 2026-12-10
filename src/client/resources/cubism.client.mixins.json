@@ -48,6 +48,7 @@
 		"render.RenderSectionMixin",
 		"render.RenderSectionRegionMixin",
 		"render.SectionCompilerMixin",
+		"render.TranslucencyPointOfViewMixin",
 		"sky.AtmosphericFogEnvironmentMixin",
 		"sky.CloudRendererAccessor",
 		"sky.CloudRendererMixin",
