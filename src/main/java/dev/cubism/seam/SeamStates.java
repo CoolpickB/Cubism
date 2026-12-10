@@ -84,14 +84,18 @@ public final class SeamStates {
 	 * under the owner, it was air, and the fluid under the surface showed its sides in steps along the diagonal on one
 	 * face of each edge. A fluid with no fluid over it is the top layer: its side there is the rim of the surface across
 	 * the edge, which must show. All four sides are checked, as near a corner of the face the wedge lies along the other axis.
+	 * The fluid past it must be fluid too: a step of a body of water has more water behind it, and a waterfall one block
+	 * thick down the edge has not. Read as water, the air beside such a waterfall hid every side of it.
 	 */
 	public static FluidState fluidBeside(SeamLayout layout, BlockGetter level, int x, int y, int z) {
 		BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
 		for (int d = 0; d < 4; d++) {
-			pos.set(x + (d == 0 ? 1 : d == 1 ? -1 : 0), y, z + (d == 2 ? 1 : d == 3 ? -1 : 0));
+			int dx = d == 0 ? 1 : d == 1 ? -1 : 0;
+			int dz = d == 2 ? 1 : d == 3 ? -1 : 0;
+			pos.set(x + dx, y, z + dz);
 			if (layout.insideWedge(pos.getX(), y, pos.getZ())) {
 				FluidState fluid = level.getFluidState(pos);
-				if (!fluid.isEmpty() && !level.getFluidState(pos.above()).isEmpty()) {
+				if (!fluid.isEmpty() && !level.getFluidState(pos.above()).isEmpty() && !level.getFluidState(pos.offset(dx, 0, dz)).isEmpty()) {
 					return fluid;
 				}
 			}
