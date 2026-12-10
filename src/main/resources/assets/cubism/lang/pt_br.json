@@ -71,6 +71,10 @@
   "cubism.customize.structures.scanning": "Estruturas (escaneando...)",
   "cubism.customize.structures.count": "Estruturas (%s/%s)",
   "cubism.customize.presets": "Predefinidos",
+  "cubism.customize.server": "Copiar configurações do servidor",
+  "cubism.customize.server.tooltip": "Linhas para o server.properties",
+  "cubism.customize.server.copied": "Configurações do servidor copiadas",
+  "cubism.customize.server.copied.detail": "Cole-as no server.properties antes que o servidor crie o mundo.",
   "cubism.customize.presets.title": "Predefinições do Cubism",
   "cubism.customize.presets.use": "Usar Predefinição",
   "cubism.customize.presets.name": "Nome da predefinição",
@@ -136,5 +140,6 @@
   "effect.cubism.steadfast.south": "Estável (South)",
   "effect.cubism.steadfast.west": "Estável (West)",
   "effect.cubism.steadfast.east": "Estável (East)",
-  "block.cubism.budding_bedrock": "Drusa de Rocha Matriz"
+  "block.cubism.budding_bedrock": "Drusa de Rocha Matriz",
+  "cubism.disconnect.protocol": "Este servidor usa o Cubism %s, e você tem o Cubism %s. Instale a versão do Cubism do servidor para entrar."
 }
