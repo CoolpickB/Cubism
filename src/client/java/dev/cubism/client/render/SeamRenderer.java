@@ -57,6 +57,7 @@ import java.util.Comparator;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.WeakHashMap;
 
 /**
@@ -88,6 +89,12 @@ public final class SeamRenderer {
 	 * visible list a few frames after its chunk arrives, so the seam pass draws it until then.
 	 */
 	private static final Map<SectionRenderDispatcher.RenderSection, Integer> bridging = new IdentityHashMap<>();
+	/**
+	 * Vanilla sections that got a finished seam mesh for their own position. When the server moves the chunk center
+	 * after a crossing, vanilla rebuilt every section of the new face at once, these too, and the frames around it
+	 * stuttered. Their first rebuild is skipped. See {@link #keepsSeamMesh}.
+	 */
+	private static final Set<SectionRenderDispatcher.RenderSection> meshFromSeam = Collections.newSetFromMap(new IdentityHashMap<>());
 	private static @Nullable SectionRenderDispatcher dispatcher;
 	/** The seam draws of the current frame, one per neighbor face that has sections. */
 	public static final List<SeamDraw> frameDraws = new ArrayList<>();
@@ -313,6 +320,7 @@ public final class SeamRenderer {
 				LoadTraceClient.count("toVanilla.meshMoved");
 				moveMesh(section, target);
 				bridging.put(target, frame);
+				meshFromSeam.add(target);
 				section.reset();
 			} else {
 				LoadTraceClient.count("toVanilla.meshKept");
@@ -374,6 +382,7 @@ public final class SeamRenderer {
 	 * to SOUTH, the WEST sections at the shared edge wrap to new z positions in the WEST region.
 	 */
 	public static void onVanillaSectionMoving(SectionRenderDispatcher.RenderSection section, long newNode) {
+		meshFromSeam.remove(section);
 		SeamLayout layout = SeamClient.layout;
 		if (layout == null || section instanceof SeamSection || !(section.getSectionMesh() instanceof CompiledSectionMesh)) {
 			return;
@@ -407,9 +416,15 @@ public final class SeamRenderer {
 				LoadTraceClient.count("vanillaMoved.handoverUsed");
 				moveMesh(kept, section);
 				bridging.put(section, frame);
+				meshFromSeam.add(section);
 			}
 			kept.reset();
 		}
+	}
+
+	/** True once for a section with a mesh from the seam renderer, which then needs no rebuild for its new position. */
+	public static boolean keepsSeamMesh(SectionRenderDispatcher.RenderSection section) {
+		return !meshFromSeam.isEmpty() && meshFromSeam.remove(section);
 	}
 
 	/** Moves the mesh with its GPU buffers, which the dispatcher keys by mesh. The target shows it at once, with no fade-in. */
@@ -477,6 +492,7 @@ public final class SeamRenderer {
 		dirtySections.clear();
 		releaseKept(true);
 		bridging.clear();
+		meshFromSeam.clear();
 		pendingChunks.clear();
 		pendingChunks.addAll(chunks);
 		frameDraws.clear();
