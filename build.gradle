@@ -19,11 +19,24 @@ repositories {
 
 loom {
 	splitEnvironmentSourceSets()
+}
 
+sourceSets {
+	iris1117 {
+		compileClasspath +=
+				sourceSets.client.output +
+						sourceSets.client.compileClasspath.filter {
+							file -> !file.name.contains("iris")
+						}
+	}
+}
+
+loom {
 	mods {
 		"cubism" {
 			sourceSet sourceSets.main
 			sourceSet sourceSets.client
+			sourceSet sourceSets.iris1117
 		}
 	}
 }
@@ -34,7 +47,6 @@ dependencies {
 	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
 	// Compiled against only. The mod works without them, and their mixins apply only when they are loaded.
 	clientCompileOnly "maven.modrinth:sodium:${project.sodium_version}"
-	clientCompileOnly "maven.modrinth:iris:${project.iris_version}"
 	clientCompileOnly "maven.modrinth:voxy:${project.voxy_version}"
 	compileOnly "maven.modrinth:voxy-worldgen:${project.voxygen_version}"
 	compileOnly "maven.modrinth:lithostitched:${project.lithostitched_version}"
@@ -42,6 +54,10 @@ dependencies {
 	clientCompileOnly "maven.modrinth:entityculling:${project.entityculling_version}"
 	clientCompileOnly "maven.modrinth:xaeros-minimap:${project.xaerominimap_version}"
 	clientCompileOnly "maven.modrinth:flashback:${project.flashback_version}"
+
+	// iris multi versioning support
+	clientCompileOnly "maven.modrinth:iris:${project.iris_version}"
+	iris1117CompileOnly "maven.modrinth:iris:${project.iris_legacy_version}"
 }
 
 processResources {
@@ -62,6 +78,15 @@ java {
 
 	sourceCompatibility = JavaVersion.VERSION_25
 	targetCompatibility = JavaVersion.VERSION_25
+}
+
+// The Iris 1.11.7 bridge and its mixins ship in the same jar; CompatMixinPlugin and IrisLink pick them at runtime.
+tasks.named('jar', Jar) {
+	from sourceSets.iris1117.output
+}
+
+tasks.named('sourcesJar', Jar) {
+	from sourceSets.iris1117.allSource
 }
 
 // Set cubism.deployDir in ~/.gradle/gradle.properties to copy each build into the mods folder of a test instance.
