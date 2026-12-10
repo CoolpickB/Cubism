@@ -2,8 +2,10 @@ package dev.cubism.client.mixin.sky;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
+import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.mojang.renderpearl.api.commands.RenderPass;
 import dev.cubism.client.SeamClient;
 import dev.cubism.client.render.CubeSky;
@@ -23,6 +25,7 @@ import org.joml.Quaternionf;
 import org.joml.Vector3fc;
 import org.joml.Vector4fc;
 import org.jspecify.annotations.Nullable;
+import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
@@ -62,9 +65,34 @@ public abstract class SkyRendererMixin {
 	}
 
 	@Shadow
+	@Final
+	private RenderTarget renderTarget;
+
+	@Shadow
 	private void renderStars(RenderPass renderPass, float starBrightness, PoseStack poseStack) {}
 
-	/** In place of the flat sky color of vanilla: space, then the stars, then the air over them. */
+	@Inject(
+			method = "render",
+			at = @At(
+					value = "INVOKE",
+					target = "Lcom/mojang/blaze3d/systems/RenderSystem;setShaderFog(Lcom/mojang/renderpearl/api/buffers/GpuBufferSlice;)V",
+					shift = At.Shift.AFTER
+			)
+	)
+	private void cubism$renderAirOffscreen(GpuBufferSlice fog, SkyRenderState state, CallbackInfo ci) {
+		if (cubism$celestial == null || !CubeSky.active() || state.skybox != DimensionType.Skybox.OVERWORLD || SeamClient.IRIS && CubeShaderPatch.packInUse()) {
+			CubeSky.clearOffscreenAir();
+			return;
+		}
+		CubeSky.renderAirOffscreen(this.renderTarget.width, this.renderTarget.height);
+	}
+
+	@Inject(method = "close", at = @At("TAIL"))
+	private void cubism$closeAirOffscreen(CallbackInfo ci) {
+		CubeSky.closeOffscreenAir();
+	}
+
+		/** In place of the flat sky color of vanilla: space, then the stars, then the air over them. */
 	@WrapOperation(method = "render", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/SkyRenderer;renderSkyDisc(Lcom/mojang/renderpearl/api/commands/RenderPass;Lorg/joml/Vector3fc;)V"))
 	private void cubism$renderAir(SkyRenderer renderer, RenderPass renderPass, Vector3fc skyColor, Operation<Void> original) {
 		Matrix3f celestial = cubism$celestial;

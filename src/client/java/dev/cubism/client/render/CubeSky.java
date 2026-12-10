@@ -5,14 +5,21 @@ import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.ByteBufferBuilder;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.MeshData;
+import com.mojang.renderpearl.api.GpuFormat;
+import com.mojang.renderpearl.api.commands.CommandEncoder;
 import com.mojang.renderpearl.api.buffers.GpuBuffer;
+import com.mojang.renderpearl.api.commands.CommandEncoder;
 import com.mojang.renderpearl.api.commands.RenderPass;
+import com.mojang.renderpearl.api.device.GpuDevice;
 import net.minecraft.client.renderer.BindGroupLayouts;
 import com.mojang.renderpearl.api.pipeline.BlendFunction;
 import com.mojang.renderpearl.api.pipeline.ColorTargetState;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import com.mojang.renderpearl.api.textures.FilterMode;
+import com.mojang.renderpearl.api.textures.GpuTexture;
+import com.mojang.renderpearl.api.textures.GpuTextureView;
+import java.util.Optional;
 import dev.cubism.time.CubeTime;
 import dev.cubism.time.CubeTimeLevel;
 import dev.cubism.client.SeamClient;
@@ -75,8 +82,36 @@ public final class CubeSky {
 			.build()
 	);
 
+	private static final RenderPipeline AIR_OFFSCREEN = RenderPipelines.register(
+			RenderPipeline.builder(SNIPPET)
+					.withLocation(Identifier.fromNamespaceAndPath("cubism", "pipeline/air_offscreen"))
+					.withShaderDefine("OFFSCREEN")
+					.withColorTargetState(new ColorTargetState(Optional.empty(), GpuFormat.RGBA16_FLOAT, ColorTargetState.WRITE_ALL))
+					.build()
+	);
+
+	private static final RenderPipeline AIR_BLIT = RenderPipelines.register(
+			RenderPipeline.builder()
+					.withLocation(Identifier.fromNamespaceAndPath("cubism", "pipeline/air_blit"))
+					.withVertexShader(Identifier.withDefaultNamespace("core/screenquad"))
+					.withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
+					.withFragmentShader(Identifier.fromNamespaceAndPath("cubism", "core/air_blit"))
+					.withBindGroupLayout(BindGroupLayouts.GLOBALS)
+					.withBindGroupLayout(BindGroupLayouts.IN_SAMPLER)
+					.withBindGroupLayout(BindGroupLayouts.IN_SAMPLER)
+					.withCull(false)
+					.withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT_PREMULTIPLIED_ALPHA))
+					.build()
+	);
+	private static final Vector4f ZERO_CLEAR = new Vector4f(0.0f, 0.0f, 0.0f, 0.0f);
+
 	private static @Nullable GpuBuffer box;
 	private static @Nullable DynamicTexture table;
+	private static @Nullable GpuTexture airTarget;
+	private static @Nullable GpuTextureView airTargetView;
+	private static int airTargetWidth;
+	private static int airTargetHeight;
+	private static boolean airReady;
 	// The colors of the table change at most once a tick. 96 times 4 attribute samples each frame were 7% of the
 	// render thread (#19).
 	private static long tableTick = Long.MIN_VALUE;
@@ -446,8 +481,65 @@ public final class CubeSky {
 		draw(renderPass, SPACE, "Cube space");
 	}
 
+	public static void renderAirOffscreen(int fullWidth, int fullHeight) {
+		airReady = false;
+		if ( !active || table == null || fullWidth <= 0 || fullHeight <= 0 ) {
+			return;
+		}
+
+		int scale = orbit > 0.1F ? 2 : 4;
+		int w = Math.max(1, (fullWidth + scale - 1) / scale);
+		int h = Math.max(1, (fullHeight + scale - 1) / scale);
+		if (airTarget == null || airTarget.isClosed() || airTargetWidth != w || airTargetHeight != h) {
+			closeOffscreenAir();
+			GpuDevice device = RenderSystem.getDevice();
+			airTarget = device.createTexture(
+					"Cube air lowres",
+					GpuTexture.USAGE_RENDER_ATTACHMENT | GpuTexture.USAGE_TEXTURE_BINDING,
+					GpuFormat.RGBA16_FLOAT,
+					w, h, 1, 1
+			);
+			airTargetView = device.createTextureView(airTarget);
+			airTargetWidth = w;
+			airTargetHeight = h;
+		}
+		CommandEncoder encoder = RenderSystem.getDevice().createCommandEncoder();
+		try (RenderPass pass = encoder.createRenderPass(() -> "Cube air lowres", airTargetView, Optional.of(ZERO_CLEAR))) {
+			draw(pass, AIR_OFFSCREEN, "Cube air offscreen");
+		}
+		airReady = true;
+	}
+
+	public static void clearOffscreenAir() {
+		airReady = false;
+	}
+
+	public static void closeOffscreenAir() {
+		airReady = false;
+		if (airTargetView != null) {
+			airTargetView.close();
+			airTargetView = null;
+		}
+		if (airTarget != null) {
+			airTarget.close();
+			airTarget = null;
+		}
+		airTargetWidth = 0;
+		airTargetHeight = 0;
+	}
+
 	/** Draws the air over the space and stars. */
 	public static void renderAir(RenderPass renderPass) {
+		if (airReady && airTargetView != null) {
+			airReady = false;
+			renderPass.pushDebugGroup(() -> "Cube air blit");
+			renderPass.setPipeline(RenderSystem.getCompiledPipeline(AIR_BLIT));
+			RenderSystem.bindDefaultUniforms(renderPass);
+			renderPass.setUniform("InSampler", airTargetView, RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR));
+			renderPass.draw(3, 1, 0, 0);
+			renderPass.popDebugGroup();
+			return;
+		}
 		draw(renderPass, AIR, "Cube air");
 	}
 
