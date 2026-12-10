@@ -1,6 +1,7 @@
 package dev.cubism.client.gui;
 
 import dev.cubism.worldgen.FlatLayers;
+import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.logging.LogUtils;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
@@ -12,6 +13,7 @@ import dev.cubism.worldgen.CubeClimate;
 import dev.cubism.worldgen.CubeSettings;
 import dev.cubism.worldgen.structure.CubeStructureMap;
 import dev.cubism.worldgen.structure.StructureVerifier;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
@@ -21,9 +23,11 @@ import net.minecraft.client.gui.layouts.HeaderAndFooterLayout;
 import net.minecraft.client.gui.layouts.LinearLayout;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.gui.screens.worldselection.CreateWorldScreen;
 import net.minecraft.client.gui.screens.worldselection.WorldCreationContext;
 import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Holder;
 import net.minecraft.core.HolderGetter;
@@ -35,6 +39,7 @@ import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Mth;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
@@ -1026,6 +1031,18 @@ public class CustomizeCubismScreen extends Screen {
 				return true;
 			}
 			return super.keyPressed(event);
+		}
+
+		/** A right click puts the shift back to normal, as a right click on a layer puts the layer back. */
+		@Override
+		public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+			if (event.button() == InputConstants.MOUSE_BUTTON_RIGHT && this.active && this.isMouseOver(event.x(), event.y())) {
+				Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK.value(), 1.6F, 0.2F));
+				this.set(0);
+				this.show(0);
+				return true;
+			}
+			return super.mouseClicked(event, doubleClick);
 		}
 
 		private void set(int shift) {
