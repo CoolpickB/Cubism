@@ -17,15 +17,14 @@ import org.joml.Vector2f;
 import org.joml.Vector3f;
 
 /**
- * Edits the source of Complementary Unbound r5.9.3 as Iris reads it, so that it lights with the one real sun of the cube,
- * takes the sky up from the rounded surface under the camera, and puts its volumetric clouds on a shell around the cube.
- * Every edit replaces an exact piece of text. If a pack does not hold that text, the edit does nothing, and the pack
- * keeps the tilted sun that every pack gets.
+ * 在 Iris 读取时编辑 Complementary Unbound r5.9.3 的源码，使其用立方体唯一真实的太阳照明，从相机下方的
+ * 圆角表面获取天空的上方，并把体积云放在环绕立方体的外壳上。每处编辑都替换一段确切的文本。若某个光影包
+ * 不含该文本，编辑不起作用，该包保留所有包都会得到的倾斜太阳。
  */
 public final class CubeShaderPatch {
 	private static final String COMMON = "/lib/util/commonFunctions.glsl";
 	private static final String COMMON_ROOT = "/lib/common.glsl";
-	/** Euphoria Patches reads {@code worldTimeSmooth} here, so the anchor ends before the time. */
+	/** Euphoria Patches 在此处读取 {@code worldTimeSmooth}，因此锚点在时间之前结束。 */
 	private static final String TIME_ANCHOR = "    #if SHADOW_QUALITY == -1\n      float timeAngle = ";
 	private static final String SUN_ANGLE = "float tAmin     = fract(sunAngle - 0.033333333);";
 	private static final String AURORA = "/lib/atmospherics/auroraBorealis.glsl";
@@ -34,20 +33,19 @@ public final class CubeShaderPatch {
 	private static final String UNBOUND_CLOUDS = "/lib/atmospherics/clouds/unboundClouds.glsl";
 	private static final String MAIN_FOG = "/lib/atmospherics/fog/mainFog.glsl";
 	private static final String MAIN_LIGHTING = "/lib/lighting/mainLighting.glsl";
-	/** The programs that draw once for the whole view. They take the rounded up at the camera. */
+	/** 为整个视野只绘制一次的程序。它们取相机处的圆角上方。 */
 	private static final String[] CAMERA_UP_PROGRAMS = {
 		"composite", "composite1", "composite3", "composite4", "composite5", "deferred1",
 		"gbuffers_skybasic", "gbuffers_skytextured", "gbuffers_clouds", "gbuffers_weather", "gbuffers_hand"
 	};
-	/** The programs that draw the ground and what stands on it. They take the rounded up at each point. */
+	/** 绘制地面及其上物体的程序。它们取每个点处的圆角上方。 */
 	private static final String[] POINT_UP_PROGRAMS = {
 		"gbuffers_terrain", "gbuffers_water", "gbuffers_block", "gbuffers_entities", "gbuffers_textured", "gbuffers_basic", "voxy_opaque", "voxy_translucent"
 	};
 
 	/**
-	 * Voxy draws the levels of detail of every face with the values of the camera face, from a uniform block that the
-	 * program cannot change. These copies stand in for them, so that each point can take the values of its own face, as
-	 * {@link IrisFaceUniforms} gives the pack while a folded face of Sodium draws.
+	 * Voxy 用相机所在面的值，从程序无法更改的 uniform 块中绘制每个面的细节层级。这些副本代替那些值，
+	 * 使每个点都能取其所在面的值，就像 Sodium 绘制折叠面时 {@link IrisFaceUniforms} 提供给光影包的那样。
 	 */
 	private static final String VOXY_FACE_VALUES = """
 		mat3 cw_viewToFeet = mat3(vxModelViewInv);
@@ -69,8 +67,8 @@ public final class CubeShaderPatch {
 		""";
 
 	/**
-	 * The face of a point is the one whose up points most along the point from the center of the cube, the same diagonal
-	 * split as the storage. The values of that face are the ones of the camera face turned by its motion.
+	 * 一个点所属的面，是其上方与从立方体中心指向该点的方向最一致的那个面，与存储采用相同的对角线划分。
+	 * 该面的值，就是相机所在面的值经其变换转动后的值。
 	 */
 	private static final String VOXY_FACE_SETUP = """
 		void cubismVoxyFace() {
@@ -107,9 +105,8 @@ public final class CubeShaderPatch {
 	private static final String UP = "upVec = normalize(gbufferModelView[1].xyz);";
 
 	/**
-	 * The cube coordinates of the clouds are about the center of the cube. The altitude of a point is the height it would
-	 * have on a face, over a rounded box: the core box, and around it the distance to the core. Over the middle of a face
-	 * it is the plain y of the face storage, so the cloud height of the pack stays as it is.
+	 * 云的立方体坐标以立方体中心为原点。一个点的海拔是它在面上会有的高度，相对于一个圆角盒：即核心盒，
+	 * 以及其周围到核心的距离。在面的中部上方，它就是面存储中的普通 y，因此光影包的云高度保持不变。
 	 */
 	private static final String HELPERS = """
 		#define CUBISM
@@ -360,11 +357,10 @@ public final class CubeShaderPatch {
 		""";
 
 	/**
-	 * The aurora of the cube hangs over the rounded surface like the clouds, between two heights. A point of it shows only
-	 * where it is night under it. The aurora condition of the pack picks where: a snowy biome is a cold cell of the planet
-	 * texture under the point, and the full moon is the phase of the one moon of the world (see CubeTime). The pattern of
-	 * the pack lies on the three axis planes, blended by the normal so that it bends over an edge. Over the middle of a
-	 * face only one plane counts.
+	 * 立方体的极光像云一样悬挂在圆角表面上方的两个高度之间。它的某个点只在其下方是夜晚时才显示。光影包的
+	 * 极光条件决定显示位置：积雪的生物群系是该点下方行星纹理中的寒冷格子，满月是世界中唯一月亮的月相
+	 * （参见 CubeTime）。光影包的图案位于三个轴平面上，按法线混合，使其能在棱上弯折。在面的中部上方，
+	 * 只有一个平面起作用。
 	 */
 	private static final String CUBE_AURORA = """
 
@@ -518,8 +514,8 @@ public final class CubeShaderPatch {
 		""";
 
 	/**
-	 * Put on its own lines before an edit to the voxel volumes, so that it still compiles in a pack that did not take the
-	 * helpers. It goes at the edit and not at the top of the file, which comes before the helpers in some programs.
+	 * 在对体素体积的编辑之前单独成行放置，使其在未采用这些辅助函数的光影包中仍能编译。它放在编辑处而不是
+	 * 文件顶部，因为在某些程序中文件顶部位于辅助函数之前。
 	 */
 	private static final String VOXEL_FALLBACK = "\n#ifndef cubismTurn\n#define cubismTurn(v) (v)\n#define cubismFolded() false\n#endif\n";
 
@@ -528,7 +524,7 @@ public final class CubeShaderPatch {
 
 	private CubeShaderPatch() {}
 
-	/** True when the shader pack in use took the patch, so it lights with the real sun. */
+	/** 当前使用的光影包采用了补丁时为 true，此时它用真实的太阳照明。 */
 	public static boolean active() {
 		return active;
 	}
@@ -537,7 +533,7 @@ public final class CubeShaderPatch {
 		return IrisApi.getInstance().isShaderPackInUse();
 	}
 
-	/** Called when Iris has read all the files of a pack. */
+	/** 在 Iris 读取完光影包的所有文件时调用。 */
 	public static void finishPack() {
 		active = pending;
 		pending = false;
@@ -545,7 +541,7 @@ public final class CubeShaderPatch {
 
 	public static String patch(Path path, String source) {
 		String name = path.toString().replace('\\', '/');
-		// The pack is written with Windows line ends, and the edits match on whole lines.
+		// 光影包使用 Windows 换行符编写，而编辑按整行匹配。
 		source = source.replace("\r\n", "\n");
 		if (name.endsWith(COMMON)) {
 			if (!source.contains(SUN_DEFINE)) {
@@ -559,8 +555,8 @@ public final class CubeShaderPatch {
 			return source.replace(SUN_DEFINE, sun);
 		}
 		if (name.endsWith(COMMON_ROOT)) {
-			// The helpers go after the uniforms of the pack and before the time of day, which they replace.
-			// Without a shadow map the pack takes the time of the world. On the cube it takes the local sun as with one.
+			// 辅助函数放在光影包的 uniform 之后、一天中的时间之前，并替换后者。
+			// 没有阴影贴图时，光影包取世界时间。在立方体上，它像有阴影贴图时一样取本地太阳。
 			return source.replace(TIME_ANCHOR, HELPERS + TIME_ANCHOR.replace("#if SHADOW_QUALITY == -1", "#if SHADOW_QUALITY == -1 && !defined CUBISM"))
 				.replace(SUN_ANGLE, "float tAmin     = fract(cubismSunAngle() - 0.033333333);");
 		}
@@ -572,29 +568,29 @@ public final class CubeShaderPatch {
 			return source.replace(header, "vec3 GetAuroraBorealisFlat(vec3 viewPos, float VdotU, float dither) {") + CUBE_AURORA;
 		}
 		if (name.endsWith("/lib/atmospherics/sky.glsl")) {
-			// Above the air the sky is black. The fog toward the sky and the sky in reflections take this color too.
+			// 大气之上天空是黑色的。朝向天空的雾以及反射中的天空也取这个颜色。
 			source = source.replace("        return finalSky;\n", "        finalSky *= 1.0 - cubismSpace();\n        return finalSky;\n");
 		}
 		if (name.endsWith("/lib/atmospherics/nightNebula.glsl")) {
 			source = source.replace("float nebulaFactor = pow2(max0(VdotU) * min1(nightFactor * 2.0))",
 				"float nebulaFactor = mix(pow2(max0(VdotU) * min1(nightFactor * 2.0)), cubismSpace() > 0.0 ? cubismPlanetMiss(viewPos) : 1.0, cubismSpace())")
-				// Euphoria Patches.
+				// 用于 Euphoria Patches。
 				.replace("float nebulaFactor = pow2(VdotUFactor * min1(nightFactor * 2.0));",
 					"float nebulaFactor = mix(pow2(max0(VdotUFactor) * min1(nightFactor * 2.0)), cubismSpace() > 0.0 ? cubismPlanetMiss(viewPos) : 1.0, cubismSpace());");
 		}
 		if (name.endsWith(STARS)) {
-			// In orbit the stars show by day and below the horizon of the ground under the camera. The planet hides them.
+			// 在轨道上，白天以及相机下方地面的地平线以下都能看到星星。星球会遮住它们。
 			source = source.replace("    if (VdotU < 0.0) return vec3(0.0);\n", "    if (VdotU < 0.0 && cubismSpace() == 0.0) return vec3(0.0);\n")
 				.replace("    star *= min1(VdotU * 3.0) * max0(", "    star *= mix(min1(max0(VdotU) * 3.0), 1.0, cubismSpace()) * max0(")
 				.replace("    star *= invRainFactor * pow2(pow2(invNoonFactor2)) * (1.0 - 0.5 * sunVisibility);\n",
 					"    star *= mix(invRainFactor * pow2(pow2(invNoonFactor2)) * (1.0 - 0.5 * sunVisibility), 1.0, cubismSpace());\n")
-				// Euphoria Patches. Its early return below the horizon takes the first replace above.
+				// Euphoria Patches。它在地平线以下的提前返回采用上面的第一处替换。
 				.replace("float starBelowHorizonBrightness = min1(VdotU * 3.0);", "float starBelowHorizonBrightness = mix(min1(max0(VdotU) * 3.0), 1.0, cubismSpace());")
 				.replace("* starBelowHorizonBrightness - horizonFactor * 0.5;", "* starBelowHorizonBrightness - horizonFactor * 0.5 * (1.0 - cubismSpace());")
 				.replace("    star *= GetStarDayFactor();\n", "    star *= mix(GetStarDayFactor(), 1.0, cubismSpace());\n")
 				.replace("        star *= invRainFactorDynamic;\n", "        star *= mix(invRainFactorDynamic, 1.0, cubismSpace());\n");
-			// The stars keep their place on the sky, which turns with the sun. Its pole is the axis of the sun, and the
-			// half of the sky past the equator shows the mirror of the other half, as the projection needs y above 0.
+			// 星星保持在天空中的位置，而天空随太阳转动。天空的极点是太阳的转轴，
+			// 越过赤道的那半边天空显示另一半的镜像，因为投影需要 y 大于 0。
 			return source.replace(
 				"    vec3 wpos = normalize((gbufferModelViewInverse * vec4(viewPos * 1000.0, 1.0)).xyz);\n",
 				"""
@@ -606,8 +602,8 @@ public final class CubeShaderPatch {
 				""");
 		}
 		if (name.endsWith("/lib/atmospherics/netherNoise.glsl")) {
-			// The Nether haze of Euphoria Patches lies on a flat plane over the camera. The cube has no sun there, so the cube
-			// code of the pack is off, but the haze still lies under the rounded up of the camera and turns with the ground.
+			// Euphoria Patches 的下界薄雾位于相机上方的一个平面上。立方体在那里没有太阳，因此光影包的立方体
+			// 代码是关闭的，但薄雾仍位于相机的圆角上方之下，并随地面转动。
 			source = source.replace("vec3 GetNetherNoise(vec3 viewPos, float VdotU, float dither) {\n", """
 				vec3 GetNetherNoise(vec3 viewPos, float VdotU, float dither) {
 				    #ifdef CUBISM
@@ -629,9 +625,9 @@ public final class CubeShaderPatch {
 				""");
 		}
 		if (name.endsWith("/lib/atmospherics/netherStorm.glsl")) {
-			// The storm is a 3D noise at the x, y and z of the face storage, stretched along y into streaks. The ray goes on
-			// past the diagonal in the frame of the camera face, so the storm of that face went on over the edge, and changed
-			// at once at a crossing. Each point takes the storm of the face it is over, as the clouds and the rain do.
+			// 风暴是在面存储的 x、y、z 处取值的 3D 噪声，沿 y 拉伸成条纹。光线在相机所在面的框架中
+			// 越过对角线继续前进，因此该面的风暴会越过棱延续下去，并在跨越时突然
+			// 改变。每个点取其所在面上方的风暴，与云和雨的做法相同。
 			source = source.replace("    for (int i = 0; i < sampleCount; i++) {\n        tracePos += traceAdd;\n\n        vec3 tracedPlayerPos = tracePos - cameraPosition;\n", """
 				    vec3 cubismRay = tracePos;
 				    for (int i = 0; i < sampleCount; i++) {
@@ -643,21 +639,21 @@ public final class CubeShaderPatch {
 				.replace("getLightningPos(tracePos - cameraPosition,", "getLightningPos(cubismRay - cameraPosition,");
 		}
 		if (name.endsWith("/lib/atmospherics/overworldBeams.glsl")) {
-			// The beams stand up from the ground of the face they are over, with the height over the cube.
+			// 光束从其所在面的地面竖起，高度按立方体上方的高度计算。
 			source = source.replace("float lPlayerPosXZ = length(playerPos.xz);", "float lPlayerPosXZ = length(cubismPlaneTurn(playerPos).xz);")
 				.replace("vec2 planeCoordRaw = playerPos.xz + cameraPosition.xz;", "vec2 planeCoordRaw = cubismFold(cameraPosition + playerPos).xz;")
 				.replace("float altitude = playerPos.y + cameraPosition.y;", "float altitude = cubismFeetAlt(playerPos);");
 		}
 		if (name.endsWith("/lib/voxelization/lightVoxelization.glsl")) {
-			// The light volume of colored lighting, and the block volume of the reflections, are laid out in the frame of the
-			// camera face. A folded face draws, and writes its blocks in the shadow pass, in its own frame, so its positions
-			// are turned into the one of the camera face. The volumes stay one grid, since the turn takes blocks to blocks.
+			// 彩色光照的光照体积以及反射的方块体积，都在相机所在面的框架中布局。
+			// 折叠面在其自身框架中绘制，并在阴影通道中写入其方块，因此其坐标
+			// 要转换到相机所在面的框架中。由于转动把方块映射为方块，体积仍保持为同一网格。
 			return source.replace("return scenePos + cameraPositionBestFract", VOXEL_FALLBACK + "return cubismTurn(scenePos) + cameraPositionBestFract");
 		}
 		if (name.endsWith("/program/shadowcomp.glsl")) {
-			// The flood fill of colored lighting spreads the light of the last frame. At a crossing that volume is laid out in the
-			// frame of the old face, so its cells are found with the turn back, about the center of each cell. Without it the
-			// light builds up from nothing over the next frames.
+			// 彩色光照的泛洪填充会传播上一帧的光照。跨越时该体积在旧面的框架中
+			// 布局，因此通过反向转动、绕每个格子的中心来找到其格子。否则
+			// 光照会在接下来的几帧中从零开始重新积累。
 			return source.replace("\tivec3 previousPos = pos - ivec3(posOffset);\n", """
 					\tivec3 previousPos = pos - ivec3(posOffset);
 					#ifdef CUBISM
@@ -670,26 +666,26 @@ public final class CubeShaderPatch {
 				.replace("return previousPlayerPos + previousCameraPositionBestFract", VOXEL_FALLBACK + "return cubismTurn(previousPlayerPos) + previousCameraPositionBestFract");
 		}
 		if (name.endsWith("/lib/voxelization/puddleVoxelization.glsl")) {
-			// The puddle map is a map of columns, and a folded face stands on its side in it. Its puddles skip the map.
+			// 水坑贴图是按列的贴图，折叠面在其中是侧立的。折叠面的水坑跳过该贴图。
 			return source.replace("return scenePos + fract(cameraPosition)", VOXEL_FALLBACK + "if (cubismFolded()) return vec3(-1.0);\n\treturn scenePos + fract(cameraPosition)");
 		}
 		if (name.endsWith("/program/shadow.glsl")) {
-			// The faces of the blocks for the reflections are stored by their normal in the frame of the camera face. The
-			// normal matrix of Iris lacks the fold of a folded face, which the matrix of the draw has.
+			// 用于反射的方块表面按其在相机所在面框架中的法线存储。
+			// Iris 的法线矩阵缺少折叠面的折叠，而绘制所用的矩阵包含它。
 			source = source.replace("vec3 normal = mat3(shadowModelViewInverse) * gl_NormalMatrix * gl_Normal;\n                UpdateSceneVoxelMap",
 				VOXEL_FALLBACK + "vec3 normal = cubismTurn(mat3(shadowModelViewInverse) * mat3(gl_ModelViewMatrix) * gl_Normal);\n                UpdateSceneVoxelMap");
 		}
 		if (name.endsWith("/lib/colors/lightAndAmbientColors.glsl")) {
-			// The light of the sky on the ground. Seen from a face at night, the ground of a face in day would get the dark
-			// sky of the camera, and all of it out of the sun would be black.
+			// 地面上的天空光照。在夜晚的面上看，白天的面上的地面会取相机处的暗色
+			// 天空，而所有不受阳光照射的部分都会是黑色的。
 			source = source.replace("vec3 noonClearAmbientColor = pow(skyColor, vec3(0.75)) * 0.85;",
 				"\n#ifndef cubismSkyColor\n#define cubismSkyColor() skyColor\n#endif\n        vec3 noonClearAmbientColor = pow(cubismSkyColor(), vec3(0.75)) * 0.85;");
 		}
 		if (name.endsWith(MAIN_LIGHTING)) {
 			source = source.replace("voxelPos = voxelPos + worldGeoNormal * 0.55;", VOXEL_FALLBACK + "voxelPos = voxelPos + cubismTurn(worldGeoNormal) * 0.55;");
-			// There is one shadow map, cast from the sun or the moon after the time at the camera. A point lit by the
-			// other one would read the shadows of the wrong side, so it takes the light of the pack past the shadow
-			// distance. At the line where the light turns over, the shadows are faded out in any case.
+			// 只有一张阴影贴图，根据相机处的时间从太阳或月亮投射。被另一个光源照亮的点
+			// 会读取错误一侧的阴影，因此它取光影包在阴影
+			// 距离之外的光照。在光照翻转的那条线上，阴影无论如何都已淡出。
 			source = source.replace("    float NdotL = dot(normalM, lightVec);\n", """
 				#ifdef CUBISM
 				    vec3 cubismLightBent = cubismBendLight(lightVec, viewPos);
@@ -712,13 +708,13 @@ public final class CubeShaderPatch {
 				.replace("GetHorizonFactor(VdotU)", "cubismSunHorizon(GetHorizonFactor(VdotU), nViewPos)");
 		}
 		if (name.endsWith("/lib/atmospherics/volumetricLight/volumetricLight.glsl")) {
-			// The light shafts are traced from the camera through the air around it, and past the shadow map they count all
-			// of it as lit. In orbit there is no air around the camera, and the planet counts as sky to them.
+			// 光柱从相机穿过其周围的空气进行追踪，在阴影贴图之外它们把所有空气
+			// 都算作被照亮。在轨道上相机周围没有空气，星球对它们来说算作天空。
 			source = source.replace("    if (vlMult < 0.0001) return vec4(0.0);\n", "    vlMult *= 1.0 - cubismSpace();\n    if (vlMult < 0.0001) return vec4(0.0);\n");
 		}
 		if (name.endsWith(MAIN_FOG)) {
-			// From orbit the planet is seen through little air, and the far ground ends at the edge of the planet, not in
-			// the sky. Without this the haze and the fog at the end of the view cover the whole planet.
+			// 从轨道上看，星球只隔着很少的空气，远处的地面止于星球的边缘，而不是
+			// 天空中。否则视野尽头的薄雾和雾会覆盖整个星球。
 			source = source.replace("        fog *= altitudeFactor;\n", "        fog *= altitudeFactor * (1.0 - cubismSpace());\n")
 				.replace("        #ifdef IRIS_FEATURE_FADE_VARIABLE\n", "        fog *= 1.0 - cubismSpace();\n\n        #ifdef IRIS_FEATURE_FADE_VARIABLE\n");
 		}
@@ -726,14 +722,14 @@ public final class CubeShaderPatch {
 			source = source.replace("max(length(playerPos.xz), abs(playerPos.y))", "cubismBorderDist(playerPos)");
 		}
 		if (name.endsWith(MAIN_FOG) || name.endsWith("/program/deferred1.glsl")) {
-			// The fog thickens toward the ground. Its height must follow the cube, or the ground of the camera face
-			// cuts the sky along a plane that turns at each crossing.
+			// 雾朝地面方向变浓。它的高度必须跟随立方体，否则相机所在面的地面
+			// 会沿一个在每次跨越时转动的平面把天空切开。
 			source = source.replace("GetAtmFogAltitudeFactor(playerPos.y + cameraPosition.y)", "GetAtmFogAltitudeFactor(cubismFeetAlt(playerPos))")
 				.replace("GetAtmFogAltitudeFactor(cameraPosition.y + ", "GetAtmFogAltitudeFactor(cubismCameraAlt() + ");
 		}
 		if (name.endsWith("/program/deferred1.glsl")) {
-			// The aurora also shows in front of the ground, up to the ground that the ray meets. A camera over the band sees it
-			// below, over the ground, before it is in orbit.
+			// 极光也会显示在地面之前，直到光线遇到的地面为止。位于极光带上方的相机
+			// 在进入轨道之前，就能在下方、地面之上看到它。
 			source = source.replace("DoFog(color, skyFade, lViewPos, playerPos, VdotU, VdotS, dither, false, 0.0);\n",
 				"""
 				DoFog(color, skyFade, lViewPos, playerPos, VdotU, VdotS, dither, false, 0.0);
@@ -756,17 +752,17 @@ public final class CubeShaderPatch {
 			return patchReimaginedClouds(source);
 		}
 		if (name.endsWith("/lib/materials/materialMethods/reflectionBackground.glsl")) {
-			// The clouds in a reflection are traced from the feet of the camera face. A folded face draws its water with
-			// its own matrices, so the directions and the position must be turned into the frame of the camera face first.
+			// 反射中的云从相机所在面的脚部开始追踪。折叠面用其自身的矩阵绘制水，
+			// 因此必须先把方向和坐标转换到相机所在面的框架中。
 			source = source
 				.replace("normalize(mat3(gbufferModelViewInverse) * normalMR)", "normalize(cubism_normalOut(normalMR))")
 				.replace("dot(playerPos, worldNormalMR)", "dot(cubism_normalOut(mat3(gbufferModelView) * playerPos), worldNormalMR)")
 				.replace("normalize(mat3(gbufferModelViewInverse) * nViewPosR)", "normalize(cubism_normalOut(nViewPosR))");
 		}
 		if (name.endsWith("/lib/materials/materialMethods/refraction.glsl")) {
-			// The refraction is drawn once for the whole view, in the frame of the camera face. There the water of a folded
-			// face stands on edge, so its noise stretched into streaks and changed at a crossing. The noise lies on the face
-			// that the point of the cube is on, which does not depend on the face of the camera.
+			// 折射为整个视野只绘制一次，位于相机所在面的框架中。在那里折叠面的水
+			// 是侧立的，因此其噪声会被拉伸成条纹，并在跨越时改变。噪声位于立方体上该点
+			// 所在的面上，这与相机所在的面无关。
 			source = source.replace("    vec3 worldPos = playerPos.xyz + cameraPosition.xyz;\n",
 				"""
 				    vec3 worldPos = playerPos.xyz + cameraPosition.xyz;
@@ -780,8 +776,8 @@ public final class CubeShaderPatch {
 				""");
 		}
 		if (name.endsWith("/lib/materials/materialMethods/reflections.glsl")) {
-			// Water is flat, so its sky reflection is measured from the up of its own face. The rounded up of the pack is
-			// tilted near an edge, and a folded face has to use the matrix it draws with.
+			// 水面是平的，因此其天空反射从它自己所在面的上方测量。光影包的圆角上方
+			// 在棱附近是倾斜的，而折叠面必须使用它绘制时所用的矩阵。
 			source = source.replace("    float RVdotU = dot(nViewPosR, upVec);",
 				"""
 				    #if defined GBUFFERS_WATER && defined CUBISM
@@ -791,20 +787,20 @@ public final class CubeShaderPatch {
 				    #endif""");
 		}
 		if (name.endsWith("/program/gbuffers_water.glsl") || name.endsWith("/program/gbuffers_terrain.glsl")) {
-			// The normal matrix of the pack comes from the global model view matrix of Iris, which is the one of the camera
-			// face. The model view matrix of the draw carries the fold of a face next to it, so the normals follow it.
+			// 光影包的法线矩阵来自 Iris 的全局模型视图矩阵，即相机所在面的
+			// 矩阵。绘制所用的模型视图矩阵带有相邻面的折叠，因此法线跟随它。
 			source = source.replace("gl_NormalMatrix", "mat3(gl_ModelViewMatrix)");
 		}
 		if (name.endsWith("/program/gbuffers_water.glsl")) {
-			// The up of the face in view space, from the matrix of the draw. The foam on the edge of the water needs the
-			// flat up of the face it is on, not the rounded up of the pack that tilts near an edge.
+			// 面在视图空间中的上方，取自绘制所用的矩阵。水边缘的泡沫需要
+			// 其所在面的平坦上方，而不是光影包在棱附近倾斜的圆角上方。
 			source = source.replace("\nin vec3 playerPos;\n", "\nin vec3 playerPos;\nflat in vec3 cwFaceUp;\n")
 				.replace("\nout vec3 playerPos;\n", "\nout vec3 playerPos;\nflat out vec3 cwFaceUp;\n")
 				.replace("    normal = normalize(mat3(gl_ModelViewMatrix) * gl_Normal);\n",
 					"    normal = normalize(mat3(gl_ModelViewMatrix) * gl_Normal);\n    cwFaceUp = normalize(mat3(gl_ModelViewMatrix) * vec3(0.0, 1.0, 0.0));\n");
 		}
 		if (name.endsWith("/lib/materials/specificMaterials/translucents/water.glsl")) {
-			// The height of the world of a folded face is not the one of the camera face, so its fraction says nothing.
+			// 折叠面的世界高度与相机所在面不同，因此其比例没有意义。
 			source = source.replace("foam *= clamp((fract(worldPos.y) - 0.7) * 10.0, 0.0, 1.0);", "if (cubism_active == 0) foam *= clamp((fract(worldPos.y) - 0.7) * 10.0, 0.0, 1.0);");
 			source = source.replace("                if (NdotU > 0.99) {", "                if (dot(normal, cwFaceUp) > 0.99) {")
 				.replace("""
@@ -821,7 +817,7 @@ public final class CubeShaderPatch {
 			source = source.replace("mat3(gbufferModelViewInverse) * normalM", "cubism_normalOut(normalM)");
 		}
 		if (name.endsWith("/program/voxy.json")) {
-			// The uniforms of the cube that the helpers read in the program of Voxy, which declares only the listed ones.
+			// 辅助函数在 Voxy 程序中读取的立方体 uniform，该程序只声明了列出的那些。
 			source = source.replace("        \"shadowProjectionInverse\",\n", """
 				        "shadowProjectionInverse",
 				        "cubism_active", "cubism_sunPosition", "cubism_upPosition", "cubism_cubeFromFeet", "cubism_cubeFromView",
@@ -856,7 +852,7 @@ public final class CubeShaderPatch {
 			#else
 			        vec3 wpos = PlayerToShadow(tracePos - cameraPos);
 			#endif""");
-		// The two layers of the reimagined clouds: the one nearer to the camera is traced first.
+		// 重制云的两层：离相机较近的那层先追踪。
 		source = source.replace("if (abs(cameraPos.y - minCloudAlt) < abs(cameraPos.y - maxCloudAlt)) {",
 			"if (abs(cubismAlt(cameraPos) - minCloudAlt) < abs(cubismAlt(cameraPos) - maxCloudAlt)) {");
 		return source.replace(
@@ -870,8 +866,8 @@ public final class CubeShaderPatch {
 	}
 
 	/**
-	 * The shadow of a layer of the reimagined clouds: where the ray from a point to the light crosses the height of the
-	 * layer, the map of the clouds there, on the plane of the face under it as the clouds of the cube read it.
+	 * 重制云某一层的阴影：从某点射向光源的光线穿过该层高度之处的云贴图，取自其下方面的平面，
+	 * 与立方体的云读取它的方式相同。
 	 */
 	private static final String CLOUD_SHADOW_LAYER = """
 		    #if defined CUBISM && defined CLOUDS_REIMAGINED
@@ -892,8 +888,8 @@ public final class CubeShaderPatch {
 		""";
 
 	/**
-	 * The shadows of the clouds of the pack lie on the flat world, with the height and the light of the camera face. On
-	 * the cube they take the height over the rounded cube, the light at the point, and the plane of the face under it.
+	 * 光影包的云阴影位于平坦世界上，使用相机所在面的高度和光照。在立方体上，它们取圆角立方体上方的高度、
+	 * 该点处的光照，以及其下方面的平面。
 	 */
 	private static final String CLOUD_SHADOW_CUBE = """
 		        #ifdef CUBISM
@@ -921,9 +917,8 @@ public final class CubeShaderPatch {
 		""";
 
 	/**
-	 * The clouds that read a flat map take it on the plane of the face that a point of the cube is over: the axis of the
-	 * point that is largest in size becomes y, the up of that face. The map then lies flat over each face, and changes
-	 * plane at the diagonal over an edge.
+	 * 读取平面贴图的云，在立方体上某点所在面的平面上取该贴图：该点数值最大的轴成为 y，即该面的上方。
+	 * 这样贴图在每个面上方都是平铺的，并在棱上方的对角线处更换平面。
 	 */
 	private static final String CLOUD_PLANE = """
 
@@ -987,7 +982,7 @@ public final class CubeShaderPatch {
 					+ "                if (cubism_active != 0) cLightPosAdd = cubismPlanar(mat3(cubism_cubeFromFeet) * cLightPosAdd, tracePos);")
 			.replace("float aboveClouds = clamp01((cameraPos.y - lowerPlaneAltitude) * 0.05);",
 				"float aboveClouds = clamp01((cubismAlt(cameraPos) - lowerPlaneAltitude) * 0.05);");
-		// Euphoria Patches writes these lines in other forms. In the plain pack the edits find nothing.
+		// Euphoria Patches 以其他形式写这些行。在原始光影包中这些编辑找不到任何匹配。
 		source = source.replace("const float cloudRoundness = CLOUD_ROUNDNESS;\n", "const float cloudRoundness = CLOUD_ROUNDNESS;\n" + CLOUD_PLANE)
 			.replace("float threshold = clamp(abs(cloudAltitude - tracePos.y) / cloudStretchParam,",
 				"float threshold = clamp(abs(cloudAltitude - cubismAlt(tracePos)) / cloudStretchParam,")
@@ -998,14 +993,14 @@ public final class CubeShaderPatch {
 			.replace("vec3 cLightPosAdd = nPlayerPos * REIMAGINED_CLOUDS_OUTLINE * localCloudTallness * 0.01;",
 				"vec3 cLightPosAdd = nPlayerPos * REIMAGINED_CLOUDS_OUTLINE * localCloudTallness * 0.01;\n"
 					+ "                    if (cubism_active != 0) cLightPosAdd = cubismPlanar(cLightPosAdd, tracePos);");
-		// The band of these clouds is thin, and they take one step per block of it. On the cube the march is cut to the
-		// length that a ray at its angle to the shell stays in the band, so a ray along the shell does not take thousands.
+		// 这些云所在的带很薄，在其中每格走一步。在立方体上，步进被截断为以该角度穿过外壳的光线
+		// 停留在带内的长度，因此沿外壳的光线不会走上数千步。
 		source = patchCloudShell(source,
 			"min(max(distanceThreshold - cubismT, 0.0), cloudTallness / max(abs(dot(nPlayerPos, cubismNormal(cameraPos + cubismT * nPlayerPos))), 0.02))");
-		// The march has a fixed number of steps over that length, and the shell curves away under it. A step out of the band
-		// read the map anyway, and above the band it lit the cloud by more than full light, the bright spots along the rim of
-		// the planet. A ray that leaves the band looks for the next entry, past an edge or on the far side of the planet,
-		// and marches the band again from there.
+		// 步进在该长度上有固定的步数，而外壳在其下方弯曲远离。走出带的一步
+		// 仍会读取贴图，而在带上方它会以超过满光照的亮度照亮云，即星球边缘那些
+		// 亮斑。离开带的光线会寻找下一个进入点，可能越过棱或在星球的远侧，
+		// 并从那里再次在带中步进。
 		source = source.replace("    for (int i = 0; i < sampleCount; i++) {\n        tracePos += traceAdd;\n\n        vec3 cloudPlayerPos = tracePos - cameraPos;\n", """
 			    int cubismCount = cubism_active != 0 ? sampleCount * 3 : sampleCount;
 			    for (int i = 0; i < cubismCount; i++) {
@@ -1029,13 +1024,13 @@ public final class CubeShaderPatch {
 		return source;
 	}
 
-	/** The march of the volumetric clouds over the rounded shell of the cube. The length is how far it marches from the entry. */
+	/** 体积云在立方体圆角外壳上方的步进。长度是从进入点开始步进的距离。 */
 	private static String patchCloudShell(String source, String length) {
 		source = source.replace(
 			"float threshold = clamp(abs(cloudAltitude - tracePos.y) / cloudStretch, 0.001, 0.999);",
 			"float threshold = clamp(abs(cloudAltitude - cubismAlt(tracePos)) / cloudStretch, 0.001, 0.999);");
-		// Over the cube the band of the clouds is a rounded shell. Step along the ray to it by the gap to the band,
-		// which never steps over it.
+		// 在立方体上方，云带是一个圆角外壳。沿光线向它步进，每步为到云带的间距，
+		// 因此永远不会越过它。
 		source = replaceBetween(source,
 			"    float lowerPlaneDistance  = (lowerPlaneAltitude - cameraPos.y) / nPlayerPos.y;",
 			"    float planeDistanceDif = maxPlaneDistance - minPlaneDistance;\n",
@@ -1061,10 +1056,10 @@ public final class CubeShaderPatch {
 		source = source.replace(
 			"    tracePos.y -= traceAdd.y;\n",
 			"    if (cubism_active != 0) tracePos -= traceAdd; else tracePos.y -= traceAdd.y;\n");
-		// The haze and the end of the march read the distance on the ground. A ray that bends over an edge covers little of it
-		// while it travels far, so on the cube they read the true distance.
+		// 薄雾和步进的终点读取的是地面上的距离。在棱上弯折的光线传播很远却只覆盖很少的地面距离，
+		// 因此在立方体上它们读取真实距离。
 		source = source.replace("float lTracePosXZ = length(cloudPlayerPos.xz);", "float lTracePosXZ = cubism_active != 0 ? lTracePos : length(cloudPlayerPos.xz);");
-		// The glow of Euphoria Patches about the point of the clouds under the sun or the moon, in the face frame of the camera.
+		// Euphoria Patches 在太阳或月亮下方的云点周围产生的辉光，位于相机的面框架中。
 		source = source.replace("(cameraPos.y - cloudAltitude) / (cloudTallness * 3.0)", "(cubismAlt(cameraPos) - cloudAltitude) / (cloudTallness * 3.0)")
 			.replace("smoothstep(-20.0, 0.0, cameraPos.y - cloudAltitude)", "smoothstep(-20.0, 0.0, cubismAlt(cameraPos) - cloudAltitude)")
 			.replace("float sunPlaneIntersect = (cloudAltitude - cameraPos.y) / worldLightVec.y;",
@@ -1078,17 +1073,17 @@ public final class CubeShaderPatch {
 	}
 
 	private static String patchUnboundClouds(String source) {
-		// The march stops where the ray leaves the band. A ray can follow the shell around an edge onto the next face, so no
-		// estimate of the length from the slope at the entry holds.
+		// 步进在光线离开云带处停止。光线可以沿外壳绕过棱到达下一个面，因此
+		// 根据进入点的斜率对长度的任何估计都不成立。
 		source = patchCloudShell(source, "max(distanceThreshold - cubismT, 0.0)");
-		// The low cloud quality reads a flat map of noise.
+		// 低云质量读取一张平面噪声贴图。
 		source = source.replace("noise += texture2DLod(noisetex, tracePosM.xz - vec2(0.0, wind), 0.0).b * currentPersist;",
 			"noise += texture2DLod(noisetex, cubismPlanar(tracePosM, tracePos).xz - vec2(0.0, wind), 0.0).b * currentPersist;")
 			.replace("const float cloudTallness = cloudStretch * 2.0;\n", "const float cloudTallness = cloudStretch * 2.0;\n" + CLOUD_PLANE)
-			// Euphoria Patches sets that line only where the second layer is off. This place is outside the condition.
+			// Euphoria Patches 只在第二层关闭时才设置那一行。此处位于该条件之外。
 			.replace("#if CLOUD_QUALITY_INTERNAL > 1\n    const float cloudNarrowness", CLOUD_PLANE + "#if CLOUD_QUALITY_INTERNAL > 1\n    const float cloudNarrowness");
-		// The closed area check reads the shadow map at points far from the camera. On the cube the body of the planet shades
-		// the far side from the sun, so the check would remove the clouds there.
+		// 封闭区域检查会在远离相机的点读取阴影贴图。在立方体上，星球本体会让远侧
+		// 背对太阳而处于阴影中，因此该检查会移除那里的云。
 		source = source.replace("if (shadowLength < lTracePos)", "if (cubism_active == 0 && shadowLength < lTracePos)");
 		source = source.replace(
 			"float aboveClouds = clamp01((cameraPos.y - lowerPlaneAltitude) * 0.01);",
@@ -1096,7 +1091,7 @@ public final class CubeShaderPatch {
 		source = source.replace(
 			"if (abs(tracePos.y - cloudAltitude) > cloudStretch) break;",
 			"if (abs(cubismAlt(tracePos) - cloudAltitude) > cloudStretch) {\n    if (cubism_active == 0) break;\n    // Over the edge of the cube the ray can come back into the shell farther on, so look for the next entry.\n    float cubismT2 = cubismBandEntry(cameraPos, nPlayerPos, length(tracePos - cameraPos), float(cloudAltitude), cubismFloor, cubismStop, 64);\n    if (cubismT2 < 0.0) break;\n    // The offset by the dither of each pixel keeps the slices of neighbouring pixels apart, as at the first entry.\n    tracePos = cameraPos + (cubismT2 + stepMult * (dither - 1.0)) * nPlayerPos;\n}\n");
-		// The light at the place of each cloud, and in orbit no fade toward the sky, which is black there.
+		// 每片云所在位置的光照，以及在轨道上不朝天空淡出，因为那里的天空是黑色的。
 		source = source.replace(
 			"            vec3 colorSample = cloudAmbientColor * (0.4 + 0.6 * cloudShading) + cloudLightColor * cloudShading;\n",
 			"            vec3 colorSample = cubismCloudColor(cloudAmbientColor * (0.4 + 0.6 * cloudShading) + cloudLightColor * cloudShading, tracePos, cloudShading);\n")
@@ -1105,8 +1100,8 @@ public final class CubeShaderPatch {
 		source = source.replace(
 			"GetCloudNoise(tracePos, cloudAltitude, lTracePosXZ, cloudPlayerPos.y)",
 			"GetCloudNoise(tracePos, cloudAltitude, lTracePosXZ, cubismAlt(tracePos) - cubismAlt(cameraPos))");
-		// Euphoria Patches writes these lines in other forms. In the plain pack the edits find nothing. The shading took the
-		// y of the cube coordinates, which is not a height, and made the clouds dark.
+		// Euphoria Patches 以其他形式写这些行。在原始光影包中这些编辑找不到任何匹配。着色取了
+		// 立方体坐标的 y，而它并不是高度，结果让云变暗。
 		return source.replace("float cloudSampleY = tracePos.y;", "float cloudSampleY = cubismAlt(tracePos);")
 			.replace("cloudSampleY = mix(cloudTracePos.y, tracePos.y, 0.66);", "cloudSampleY = mix(cubismAlt(cloudTracePos), cubismAlt(tracePos), 0.66);")
 			.replace("float cloudHeight01 = clamp01((tracePos.y - lowerPlaneAltitude) / cloudTallness);",
@@ -1142,12 +1137,12 @@ public final class CubeShaderPatch {
 		uniforms.uniform3f(UniformUpdateFrequency.PER_FRAME, "cubism_viewUp", () -> new Vector3f(CubeSky.viewUp()));
 		uniforms.uniform1i(UniformUpdateFrequency.PER_FRAME, "cubism_cubeLevel", () -> CubeSky.cubeLevel() ? 1 : 0);
 		uniforms.uniformMatrix(UniformUpdateFrequency.PER_FRAME, "cubism_cubeFromView", () -> {
-			// View to feet is the transpose of the rotation of the model view. Its translation is only view bobbing.
+			// 从视图到脚部的变换是模型视图旋转的转置。其平移只是视角摇晃。
 			Matrix4f feetFromView = new Matrix4f().set3x3(new Matrix4f(CapturedRenderingState.INSTANCE.getGbufferModelView())).transpose3x3();
 			return new Matrix4f(CubeSky.cubeFromFeet()).mul(feetFromView);
 		});
 		uniforms.uniformMatrix3(UniformUpdateFrequency.PER_FRAME, "cubism_celestialFrame", () -> {
-			// Rows: the side, the axis and the sun, so that y is the pole of the sky.
+			// 各行依次为：侧向、转轴和太阳，使 y 成为天空的极点。
 			Matrix3f celestial = CubeSky.celestial();
 			Matrix3f rows = celestial == null ? new Matrix3f() : new Matrix3f(celestial).transpose();
 			Vector3f axis = rows.getRow(2, new Vector3f());
@@ -1159,7 +1154,7 @@ public final class CubeShaderPatch {
 		uniforms.uniformMatrix3(UniformUpdateFrequency.PER_FRAME, "cubism_viewToFeet",
 			() -> new Matrix3f().set(new Matrix4f(CapturedRenderingState.INSTANCE.getGbufferModelView())).transpose());
 		uniforms.uniform3f(UniformUpdateFrequency.PER_FRAME, "cubism_shadowLight", () -> {
-			// The light that the shadow map is cast from, as IrisShadowMatricesMixin picks it.
+			// 投射阴影贴图的光源，由 IrisShadowMatricesMixin 选定。
 			Matrix3f celestial = CubeSky.celestial();
 			if (celestial == null) {
 				return new Vector3f(0.0F, 1.0F, 0.0F);
@@ -1167,11 +1162,11 @@ public final class CubeShaderPatch {
 			Vector3f light = celestial.getColumn(1, new Vector3f()).mul(CubeSky.shadowLightSign());
 			return new Matrix4f(CapturedRenderingState.INSTANCE.getGbufferModelView()).transformDirection(light);
 		});
-		// IrisFaceUniforms writes the turn of a folded face while it draws, and puts the identity back.
+		// IrisFaceUniforms 在折叠面绘制时写入其转动，并在之后恢复为单位变换。
 		uniforms.uniformMatrix3(UniformUpdateFrequency.PER_FRAME, "cubism_faceTurn", Matrix3f::new);
 		uniforms.uniformMatrix3(UniformUpdateFrequency.PER_FRAME, "cubism_crossTurn", FrameCrossing::backTurn);
 		uniforms.uniform3f(UniformUpdateFrequency.PER_FRAME, "cubism_daySkyColor", () -> new Vector3f(CubeSky.daySky()));
-		// The turn of each face into the frame of the camera face, for the program of Voxy, which takes no arrays and no 3 by 3 matrices.
+		// 每个面到相机所在面框架的转动，供 Voxy 的程序使用，该程序不接受数组，也不接受 3x3 矩阵。
 		for (int face = 0; face < SeamLayout.FACES.length; face++) {
 			int f = face;
 			uniforms.uniformMatrix(UniformUpdateFrequency.PER_FRAME, "cubism_voxyTurn" + f, () -> {
@@ -1179,7 +1174,7 @@ public final class CubeShaderPatch {
 				if (layout == null) {
 					return new Matrix4f();
 				}
-				// The face of the camera as this frame sees it. Sodium switches its camera face later in the frame.
+				// 这一帧所看到的相机所在面。Sodium 会在这一帧稍后切换其相机所在面。
 				int[] m = layout.motion(f, SeamFaces.faceOfCamera(Minecraft.getInstance().gameRenderer.mainCamera()));
 				return new Matrix4f(m[0], m[3], m[6], 0, m[1], m[4], m[7], 0, m[2], m[5], m[8], 0, m[9], m[10], m[11], 1);
 			});

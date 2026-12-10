@@ -31,22 +31,21 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * Debug, {@code /cubeaudit}: how well the structures of this session fit the cube. For each structure it counts the
- * starts that generate and the starts that the fit checks drop, and for each piece the block writes that the wedge
- * keeps and refuses. A folded copy on the next face counts toward its source piece, so a cut block is one that no face
- * draws. Pieces are known by structure, name and box, so two starts with the same piece in the same place count as one.
- * Collects only in a development environment.
+ * 调试命令 {@code /cubeaudit}：本次会话的结构与立方体的契合程度。对每个结构，统计生成的起点数和被契合检查丢弃的起点数；
+ * 对每个结构件，统计楔形保留和拒绝的方块写入。下一个面上的折叠副本计入其源结构件，因此被切掉的方块是没有任何面绘制的方块。
+ * 结构件按结构、名称和包围盒识别，因此同一位置有相同结构件的两个起点只计为一个。
+ * 仅在开发环境中收集。
  */
 public final class StructureAudit {
 	public static final boolean ENABLED = FabricLoader.getInstance().isDevelopmentEnvironment();
 
-	/** Pieces by structure, name and box. A folded copy of a piece adds to the entry of its source. */
+	/** 按结构、名称和包围盒索引的结构件。结构件的折叠副本累加到其源结构件的条目中。 */
 	private static final Map<String, Piece> PIECES = new ConcurrentHashMap<>();
 	private static final Map<StructurePiece, Copy> COPIES = Collections.synchronizedMap(new WeakHashMap<>());
 	private static final Map<String, AtomicInteger> STARTS = new ConcurrentHashMap<>();
 	private static final Map<String, AtomicInteger> DROPPED = new ConcurrentHashMap<>();
 	private static final ThreadLocal<@Nullable Drawing> CURRENT = new ThreadLocal<>();
-	/** The chunks where each start drew each piece, by structure, name, box and clip. */
+	/** 每个起点绘制每个结构件的区块，按结构、名称、包围盒和裁剪索引。 */
 	private static final Map<String, Visits> VISITS = new ConcurrentHashMap<>();
 	private static final ThreadLocal<@Nullable BoundingBox> CLIP = new ThreadLocal<>();
 
@@ -56,7 +55,7 @@ public final class StructureAudit {
 	private record Visits(String structure, String name, BoundingBox box, BoundingBox clip, LongOpenHashSet chunks) {
 	}
 
-	/** The clip of the start that draws on this thread, set around its placeInChunk. */
+	/** 在本线程上绘制的起点的裁剪，在其 placeInChunk 前后设置。 */
 	public static void clip(@Nullable BoundingBox clip) {
 		if (clip == null) {
 			CLIP.remove();
@@ -65,13 +64,13 @@ public final class StructureAudit {
 		}
 	}
 
-	/** A start draws a piece in a chunk, or skips it as a room. Vanilla only asks a piece that meets the chunk. */
+	/** 起点在区块中绘制一个结构件，或将其作为房间跳过。原版只会询问与该区块相交的结构件。 */
 	public static void visit(String structure, StructurePiece piece, ChunkPos chunk) {
 		BoundingBox clip = CLIP.get();
 		if (clip == null) {
 			return;
 		}
-		// Some pieces set their height the first time they draw, so only the horizontal box names the piece.
+		// 有些结构件在第一次绘制时才设定高度，因此只有水平包围盒能标识结构件。
 		BoundingBox box = piece.getBoundingBox();
 		String key = structure + "|" + name(piece) + "|" + box.minX() + "," + box.minZ() + "," + box.maxX() + "," + box.maxZ() + "|" + clip;
 		Visits visits = VISITS.computeIfAbsent(key, k -> new Visits(structure, name(piece), piece.getBoundingBox(), clip, new LongOpenHashSet()));
@@ -87,8 +86,8 @@ public final class StructureAudit {
 	}
 
 	/**
-	 * The writes of one piece, by position in the frame of its source. A block that one face refuses and the copy on the
-	 * next face draws is in both sets, and only a block in {@code refused} alone is lost.
+	 * 一个结构件的写入，按其源坐标系中的位置索引。一个面拒绝而下一个面上的副本绘制的方块同时在两个集合中，
+	 * 只有仅在 {@code refused} 中的方块才算丢失。
 	 */
 	private static final class Piece {
 		final String structure;
@@ -116,7 +115,7 @@ public final class StructureAudit {
 		CURRENT.set(new Drawing(PIECES.computeIfAbsent(key, k -> new Piece(structure, name(source), source.getBoundingBox())), copy == null ? null : copy.fold()));
 	}
 
-	/** A room that a face does not draw because it is not wholly in that wedge. */
+	/** 某个面不绘制的房间，因为它不完全位于该楔形内。 */
 	public static void skipped(String structure, StructurePiece piece) {
 		begin(structure, piece);
 		Drawing drawing = CURRENT.get();
@@ -130,7 +129,7 @@ public final class StructureAudit {
 		CURRENT.remove();
 	}
 
-	/** A block write of the piece that is drawing on this thread, if any. */
+	/** 本线程上正在绘制的结构件的一次方块写入（如果有）。 */
 	public static void write(BlockPos pos, boolean accepted) {
 		Drawing drawing = CURRENT.get();
 		if (drawing != null) {
@@ -162,8 +161,8 @@ public final class StructureAudit {
 	}
 
 	/**
-	 * One block per structure: starts, dropped starts, drawn pieces, cut pieces (some blocks kept and some refused),
-	 * lost pieces (all refused), refused blocks, and the pieces cut most often. Then the count of each piece drawn whole.
+	 * 每个结构一段：起点数、被丢弃的起点数、绘制的结构件、被切割的结构件（部分方块保留、部分被拒绝）、
+	 * 丢失的结构件（全部被拒绝）、被拒绝的方块，以及最常被切割的结构件。然后是每个完整绘制的结构件的数量。
 	 */
 	public static List<String> report(@Nullable SeamLayout layout) {
 		List<String> lost = new ArrayList<>();
@@ -258,7 +257,7 @@ public final class StructureAudit {
 		return lines;
 	}
 
-	/** Writes the report to {@code debug/structure-audit.txt} and sends its structure lines to the source. */
+	/** 将报告写入 {@code debug/structure-audit.txt}，并将其中的结构行发送给命令源。 */
 	public static int print(CommandSourceStack source) {
 		List<String> lines = report(SeamLayout.of(source.getServer().overworld()));
 		Path file = FabricLoader.getInstance().getGameDir().resolve("debug").resolve("structure-audit.txt");

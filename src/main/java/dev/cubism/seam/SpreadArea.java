@@ -11,11 +11,10 @@ import org.jspecify.annotations.Nullable;
 import java.util.function.Supplier;
 
 /**
- * The area of /spreadplayers on a cube. Vanilla spreads over a square of the storage plane, which holds one face and
- * the empty space around it, so a large area put almost every position over nothing and the command failed. Here the
- * square lies on the flat plane of the face of the center, unfolded over the edges as {@link SeamPaths} does. Vanilla
- * spreads the positions in that plane, so the distances between them are distances over the surface, and each read of
- * a column and each teleport folds the position onto its face.
+ * 立方体上 /spreadplayers 的区域。原版在存储平面的一个正方形上分散，该平面包含一个面及其周围的空白空间，
+ * 所以较大的区域几乎把每个位置都放在虚空之上，命令便会失败。这里正方形位于中心所在面的展平平面上，
+ * 像 {@link SeamPaths} 那样越过棱展开。原版在该平面中分散位置，所以它们之间的距离是沿表面的距离，
+ * 而每次读取列和每次传送都会把位置折回到其面上。
  */
 public final class SpreadArea {
 	private static final ThreadLocal<@Nullable SpreadArea> ACTIVE = new ThreadLocal<>();
@@ -28,7 +27,7 @@ public final class SpreadArea {
 		this.center = center;
 	}
 
-	/** The area around a center, or null off a cube or for a center on no face. */
+	/** 围绕中心的区域；不在立方体上或中心不在任何面上时为 null。 */
 	public static @Nullable SpreadArea of(ServerLevel level, Vec2 center) {
 		SeamLayout layout = SeamLayout.of(level);
 		if (layout == null || !layout.inRegion(Mth.floor(center.x), Mth.floor(center.y))) {
@@ -38,8 +37,7 @@ public final class SpreadArea {
 	}
 
 	/**
-	 * The range cut down to the part of the plane that holds the surface: the opposite face lies at most 5 radii from
-	 * the middle of the face of the center. A larger range then covers the whole cube once.
+	 * 将范围裁剪到平面中容纳表面的部分：对面最多距中心所在面的中点 5 个半径。更大的范围则会恰好覆盖整个立方体一次。
 	 */
 	public float range(float maxRange) {
 		int face = this.layout.faceIndexAt(Mth.floor(this.center.x));
@@ -58,8 +56,8 @@ public final class SpreadArea {
 	}
 
 	/**
-	 * The storage column, at its block center, of a position of the plane of the running /spreadplayers, or null when
-	 * it stands for no place on the surface. Outside of it the position stays.
+	 * 正在运行的 /spreadplayers 的平面上某位置对应的存储列（取方块中心），若它不代表表面上的任何地点则为 null。
+	 * 在其之外，位置保持不变。
 	 */
 	public static @Nullable Vec3 column(double x, double z) {
 		SpreadArea area = ACTIVE.get();

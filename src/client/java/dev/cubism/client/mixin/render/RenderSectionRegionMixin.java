@@ -21,10 +21,9 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * A section next to a seam meshes against the blocks of the neighbor face. Outside its wedge, a face region holds
- * only cleared air and leftover feature blocks, so blocks and light there are read from the owner face instead.
- * Without this, the wedge staircase shows stone side faces lit by the dark cleared air. The blocks turn into the frame
- * of this face by {@link SeamStates}.
+ * 接缝旁的区段会依据相邻面的方块生成网格。在楔形之外，面区域只保存被清除的空气和残留的地物方块，
+ * 因此那里的方块和光照改为从所有者面读取。否则，楔形阶梯会显示被暗淡的已清除空气照亮的石头侧面。
+ * 方块通过 {@link SeamStates} 转入本面的坐标系。
  */
 @Mixin(RenderSectionRegion.class)
 public abstract class RenderSectionRegionMixin implements BlockAndTintGetter {
@@ -59,7 +58,7 @@ public abstract class RenderSectionRegionMixin implements BlockAndTintGetter {
 		return this.lightEngine.getRawBrightness(owner != null ? owner : pos, darkening);
 	}
 
-	/** The position of the real block, or null when the position is inside its wedge or in no region. */
+	/** 真实方块的位置；若该位置在其楔形之内或不在任何区域中，则为 null。 */
 	@Unique
 	private static @Nullable BlockPos cubism$ownerPos(BlockPos pos) {
 		SeamLayout layout = SeamClient.layout;

@@ -39,9 +39,9 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Steadfast keeps an entity in the region of the face it stands on: it does not cross a diagonal, so its down stays
- * the down of that face. Past the diagonal the collision of the region reads the turned blocks of the next face (see
- * {@code BlockCollisionsMixin}), so the entity walks on that rock as on a wall, under the vanilla pull.
+ * Steadfast 使实体保持在它所站立的面的区域内：它不会越过对角线，因此它的下方始终是该面的下方。
+ * 越过对角线后，该区域的碰撞会读取下一个面经过旋转的方块（见 {@code BlockCollisionsMixin}），
+ * 因此实体在原版引力下像在墙上一样在那片岩石上行走。
  */
 public final class GravityLock {
 	public static final Holder<MobEffect> STEADFAST = Registry.registerForHolder(
@@ -54,7 +54,7 @@ public final class GravityLock {
 		BuiltInRegistries.POTION, id("long_steadfast"), new Potion("steadfast", new MobEffectInstance(STEADFAST, 9600))
 	);
 
-	// Diamond values with the knockback resistance of netherite.
+	// 钻石的数值，加上下界合金的击退抗性。
 	private static final ArmorMaterial HEAVY = new ArmorMaterial(
 		33, Map.of(ArmorType.BOOTS, 3), 10, SoundEvents.ARMOR_EQUIP_NETHERITE, 2.0F, 0.1F,
 		TagKey.create(Registries.ITEM, id("repairs_heavy_boots")), ResourceKey.create(EquipmentAssets.ROOT_ID, id("heavy_boots"))
@@ -90,15 +90,15 @@ public final class GravityLock {
 		return Identifier.fromNamespaceAndPath(CubismMod.MOD_ID, path);
 	}
 
-	/** True while the down of the entity stays with its face region. Elytra flight ignores the lock. */
+	/** 实体的下方随其面区域保持不变时为 true。鞘翅飞行会忽略锁定。 */
 	public static boolean locked(Entity entity) {
 		return entity instanceof LivingEntity living && living.hasEffect(STEADFAST) && !living.isFallFlying();
 	}
 
 	/**
-	 * The face that a level 1 to 6 of the effect forces, or -1. The level names the face in the order of
-	 * {@link Direction#from3DDataValue}: down, up, north, south, west, east. So {@code /effect give @s cubism:steadfast
-	 * 30 2} keeps a player on the up face, wherever it is. Level 0 keeps the face the entity is on.
+	 * 效果等级 1 到 6 强制的面，或 -1。等级按 {@link Direction#from3DDataValue} 的顺序指定面：
+	 * down、up、north、south、west、east。因此 {@code /effect give @s cubism:steadfast
+	 * 30 2} 会让玩家保持在 up 面上，无论该面在哪里。等级 0 保持实体当前所在的面。
 	 */
 	public static int forcedFace(Entity entity) {
 		if (!locked(entity)) {
@@ -109,8 +109,8 @@ public final class GravityLock {
 	}
 
 	/**
-	 * The face whose down a locked entity keeps, or -1 without a lock: the forced face, else the face region it is in.
-	 * In space it is the face that the entity left for space, or for a lock that started in space, the face under it.
+	 * 被锁定的实体保持其下方的面，没有锁定时为 -1：即被强制的面，否则为它所在的面区域。
+	 * 在太空中，它是实体离开进入太空时所在的面；对于在太空中开始的锁定，则是它下方的面。
 	 */
 	public static int lockFace(SeamLayout layout, Entity entity) {
 		if (!locked(entity)) {
@@ -134,17 +134,16 @@ public final class GravityLock {
 	}
 
 	/**
-	 * True when a locked entity below the bottom of the world must not fall out of it. Past a diagonal a locked fall runs
-	 * along the side of the next face, and the storage ends at the top of the inner bedrock, so the fall leaves the
-	 * storage halfway down that face. It goes on there, and collision still reads the blocks of the faces it passes
-	 * (see {@code BlockCollisionsMixin}). Only inside the inner bedrock cube, the core, does the void still kill.
+	 * 当世界底部以下的被锁定实体不得掉出世界时为 true。越过对角线后，被锁定的坠落会沿着下一个面的侧面进行，
+	 * 而存储在内部基岩的顶部结束，因此坠落会在该面一半的高度处离开存储范围。它会继续坠落，碰撞仍然读取所经过的
+	 * 面的方块（见 {@code BlockCollisionsMixin}）。只有在内部基岩立方体，即核心内，虚空才仍然致死。
 	 */
 	public static boolean fallsOn(Entity entity) {
 		SeamLayout layout = locked(entity) ? SeamLayout.of(entity.level()) : null;
 		if (layout == null) {
 			return false;
 		}
-		// The strip of the position, not its region: a fall that drifts out past the region in z is still the same face.
+		// 取坐标所在的条带，而不是它的区域：在 z 方向上漂移出区域的坠落仍属于同一个面。
 		int face = layout.faceIndexAt(Mth.floor(entity.getX()));
 		double cx = Math.abs(entity.getX() - layout.offsetX(face) - 0.5);
 		double cy = Math.abs(entity.getY() - layout.centerY - 0.5);
@@ -153,9 +152,8 @@ public final class GravityLock {
 	}
 
 	/**
-	 * Worn heavy boots give the effect as the turtle shell gives water breathing: on both sides, every tick, for 10 s, so the
-	 * icon has the normal frame and does not blink. Unlike the shell, the boots take their effect away on the tick that
-	 * they come off. Their effect has no particles, which a potion or a command effect has, so a running potion stays.
+	 * 穿着的重靴会像海龟壳给予水下呼吸那样给予该效果：在两端、每刻、持续 10 秒，这样图标显示正常边框且不会闪烁。
+	 * 与海龟壳不同，靴子在被脱下的那一刻就会移除其效果。它们的效果没有粒子，而药水或命令效果有粒子，因此正在生效的药水会保留。
 	 */
 	public static void tickBoots(Player player) {
 		if (player.getItemBySlot(EquipmentSlot.FEET).is(HEAVY_BOOTS)) {

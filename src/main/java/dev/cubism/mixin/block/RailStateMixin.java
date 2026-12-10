@@ -21,9 +21,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * A rail takes its shape from the rails next to it. A rail across an edge cannot turn 90 degrees and read as air, so
- * a rail at an edge ignored the rail of the next face. It counts as a neighbor here when it can take the connection,
- * and once placed, the rail turns the rail across to point at the edge. Each rail keeps the shapes of its own face.
+ * 铁轨根据其相邻的铁轨决定形状。越过棱的铁轨无法旋转 90 度，读取为空气，因此棱处的铁轨会忽略下一个面的铁轨。
+ * 在这里，当它能接受连接时，它会被视为相邻铁轨；放置后，该铁轨会使另一侧的铁轨转向指向棱。
+ * 每条铁轨都保留它自己所在面的形状。
  */
 @Mixin(RailState.class)
 public abstract class RailStateMixin {
@@ -37,15 +37,15 @@ public abstract class RailStateMixin {
 		throw new AssertionError();
 	}
 
-	/** The layout of the server level of this rail, or null: rails across an edge are joined only on the server. */
+	/** 此铁轨所在的服务端维度的布局，或 null：越过棱的铁轨只在服务端连接。 */
 	@Unique
 	private @Nullable SeamLayout cubism$layout() {
 		return this.level instanceof ServerLevel serverLevel ? SeamLayout.of(serverLevel) : null;
 	}
 
 	/**
-	 * Vanilla drops each connection that has no rail joined back, then lets a rail with a free end join a new
-	 * neighbor. The joined rail across the edge reads as air, so a new neighbor pulled the rail away from the edge.
+	 * 原版会丢弃每个没有被反向连接的连接，然后让有空闲端的铁轨连接新的相邻铁轨。
+	 * 越过棱的已连接铁轨读取为空气，因此新的相邻铁轨会把这条铁轨从棱处拉走。
 	 */
 	@Inject(method = "removeSoftConnections", at = @At("RETURN"))
 	private void cubism$keepEdgeConnections(CallbackInfo ci) {

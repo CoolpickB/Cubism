@@ -13,8 +13,8 @@ import org.spongepowered.asm.mixin.Shadow;
 import java.util.function.Consumer;
 
 /**
- * Coral reefs and other noise-based counts read their noise at the cube surface point over the chunk. Vanilla reads it at
- * the storage x and z, which jump at each edge, so a reef zone on one face ended at the edge.
+ * 珊瑚礁和其他基于噪声的数量在区块上方的立方体表面点读取其噪声。原版在存储 x 和 z 处读取，
+ * 而它们在每条棱处跳变，因此一个面上的珊瑚礁区域会止于棱。
  */
 @Mixin(NoiseBasedCountPlacement.class)
 public abstract class NoiseBasedCountPlacementMixin implements RepeatingPlacement {

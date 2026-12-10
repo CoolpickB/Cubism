@@ -1,7 +1,7 @@
 package dev.cubism.client.compat.sodium;
 
-/** Implemented by the slice of Sodium. */
+/** 由 Sodium 的切片实现。 */
 public interface ShadeSlice {
-	/** Sets the block that the mesher is about to render, which the shade of its faces depends on. */
+	/** 设置网格生成器即将渲染的方块，其各个面的明暗取决于该方块。 */
 	void cubism$setShadePos(int x, int y, int z);
 }

@@ -30,12 +30,12 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 
 /**
- * The movement check treats world Y as the vertical axis: it ignores errors on Y and reads Y for jumps.
- * These handlers move both rules to the local vertical axis of the player.
+ * 移动检查把世界 Y 视为竖直轴：它忽略 Y 上的误差，并读取 Y 来判断跳跃。
+ * 这些处理器把这两条规则都转移到玩家的局部竖直轴上。
  */
 @Mixin(ServerGamePacketListenerImpl.class)
 public abstract class ServerGamePacketListenerImplMixin {
-	/** A crossing on the client lands within this many blocks of where the server turns the last position, in blocks. */
+	/** 客户端上的一次穿越，其落点与服务器转换上一位置所得的位置相差不超过这么多格，以方块为单位。 */
 	@Unique private static final double MAX_CROSSING_MOVE = 32.0;
 
 	@Shadow public ServerPlayer player;
@@ -46,7 +46,7 @@ public abstract class ServerGamePacketListenerImplMixin {
 	@Shadow private double firstGoodY;
 	@Shadow private double firstGoodZ;
 
-	/** A bucket, boat or lily pad aims from the eye that the client sent for this use. */
+	/** 桶、船或睡莲从客户端为此次使用发送的眼睛位置开始瞄准。 */
 	@WrapOperation(method = "handleUseItem", at = @At(value = "INVOKE", target = "Lnet/minecraft/server/level/ServerPlayerGameMode;useItem(Lnet/minecraft/server/level/ServerPlayer;Lnet/minecraft/world/level/Level;Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/InteractionHand;)Lnet/minecraft/world/InteractionResult;"))
 	private InteractionResult cubism$useFromCameraEye(ServerPlayerGameMode gameMode, ServerPlayer player, Level level, ItemStack stack, InteractionHand hand,
 		Operation<InteractionResult> original, @Local(argsOnly = true) ServerboundUseItemPacket packet) {
@@ -54,8 +54,8 @@ public abstract class ServerGamePacketListenerImplMixin {
 	}
 
 	/**
-	 * A player crosses a diagonal on its own client. The first movement in the new face region makes the same crossing
-	 * here, so the rest of the check sees a short move.
+	 * 玩家在自己的客户端上穿过对角线。在新面区域中的第一次移动会在这里进行同样的
+	 * 穿越，因此检查的其余部分看到的是一次短距离移动。
 	 */
 	@Inject(method = "handlePlayerPositionChange", at = @At("HEAD"))
 	private void cubism$followClientCrossing(
@@ -93,7 +93,7 @@ public abstract class ServerGamePacketListenerImplMixin {
 	@Shadow private double vehicleLastGoodY;
 	@Shadow private double vehicleLastGoodZ;
 
-	/** The vehicle that a player steers crosses on that client too, and the server follows the same way. */
+	/** 玩家操控的载具也在该客户端上穿越，服务器以同样方式跟随。 */
 	@Inject(method = "handleMoveVehicle", at = @At("HEAD"))
 	private void cubism$followClientVehicleCrossing(ServerboundMoveVehiclePacket packet, CallbackInfo ci) {
 		SeamLayout layout = SeamLayout.of(this.player.level());
@@ -124,8 +124,8 @@ public abstract class ServerGamePacketListenerImplMixin {
 	}
 
 	/**
-	 * Near a diagonal, the blocks under a player can belong to the next face, where the storage holds only cleared
-	 * air. Collision reads those blocks from their owner, so this check must count them too.
+	 * 在对角线附近，玩家下方的方块可能属于下一个面，而存储中那里只有被清空的
+	 * 空气。碰撞从这些方块的所属面读取它们，因此这项检查也必须计入它们。
 	 */
 	@Inject(method = "noBlocksAround", at = @At("RETURN"), cancellable = true)
 	private void cubism$blocksAcrossSeam(Entity entity, CallbackInfoReturnable<Boolean> cir) {

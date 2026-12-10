@@ -15,12 +15,12 @@ import java.util.Map;
 import java.util.function.Supplier;
 
 /**
- * The answer of a command that names a position prints it in cube coordinates, to match the commands that take them
- * (see {@link WorldCoordinatesMixin}). The vanilla messages are built without the level, so they are turned here, by key.
+ * 指明某个位置的命令，其回复以立方体坐标打印该位置，以便与接收立方体坐标的命令保持一致
+ * （见 {@link WorldCoordinatesMixin}）。原版消息在构建时不带 level，因此在这里按键进行转换。
  */
 @Mixin(CommandSourceStack.class)
 public abstract class CommandSourceStackMixin {
-	/** Message key to the index of the first of three position arguments and whether they are block (int) or exact (text) numbers. */
+	/** 消息键到三个位置参数中第一个的索引的映射，以及它们是方块（int）数值还是精确（文本）数值。 */
 	private static final Map<String, Integer> POSITION_AT = Map.of(
 		"commands.teleport.success.location.single", 1,
 		"commands.teleport.success.location.multiple", 1,
@@ -37,8 +37,8 @@ public abstract class CommandSourceStackMixin {
 	public abstract Vec3 getPosition();
 
 	/**
-	 * {@code execute in} keeps the position, scaled as a vanilla portal scales it: 8 to 1. Storage positions of two cubes do
-	 * not line up that way, so the position landed on another face or off the cube. It maps as a portal of the cube maps.
+	 * {@code execute in} 会保留位置，并像原版传送门那样按 8 比 1 缩放。两个立方体的存储坐标
+	 * 并不按这种方式对齐，因此位置会落到另一个面上或立方体之外。现在它按立方体的传送门映射方式进行映射。
 	 */
 	@ModifyReturnValue(method = "withLevel", at = @At("RETURN"))
 	private CommandSourceStack cubism$positionInCube(CommandSourceStack moved) {
@@ -57,7 +57,7 @@ public abstract class CommandSourceStackMixin {
 
 	@ModifyVariable(method = "sendSuccess", at = @At("HEAD"), argsOnly = true)
 	private Supplier<Component> cubism$cubeCoordinates(Supplier<Component> supplier) {
-		// The console source has no level while the server starts, when mods such as LuckPerms already send messages (#72).
+		// 服务器启动时控制台源还没有 level，而此时 LuckPerms 等模组已经在发送消息（#72）。
 		net.minecraft.server.level.ServerLevel level = this.getLevel();
 		SeamLayout layout = level == null ? null : SeamLayout.of(level);
 		if (layout == null) {

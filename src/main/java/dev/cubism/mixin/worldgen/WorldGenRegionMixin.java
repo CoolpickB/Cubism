@@ -21,9 +21,9 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * Space outside the face wedges is empty in storage, but in the cube it is the terrain of other faces. Features
- * see a simple version of that terrain: stone below the cube surface and air above it. Features cannot write
- * there, so nothing grows on the wedge wall or spills into the space of another face.
+ * 面楔形之外的空间在存储中为空，但在立方体中它是其他面的地形。地物
+ * 看到的是该地形的简化版本：立方体表面以下为石头，以上为空气。地物不能在
+ * 那里写入，因此不会有东西长在楔形壁上或溢入另一个面的空间。
  */
 @Mixin(WorldGenRegion.class)
 public abstract class WorldGenRegionMixin {
@@ -54,8 +54,8 @@ public abstract class WorldGenRegionMixin {
 	private void cubism$outsideBlock(BlockPos pos, CallbackInfoReturnable<BlockState> cir) {
 		BlockState state = this.cubism$outsideState(pos);
 		if (state != null) {
-			// A feature that reads stone here skips the cell without a write, as an iceberg does for the fake stone
-			// under the sea. For the cut test that counts as a refused write.
+			// 在这里读到石头的地物会不写入就跳过该格，就像冰山对海面下的假石头
+			// 所做的那样。对于切割测试，这算作一次被拒绝的写入。
 			FeatureTransaction transaction = state.is(Blocks.STONE) ? FeatureTransaction.open() : null;
 			if (transaction != null) {
 				transaction.refused(pos);

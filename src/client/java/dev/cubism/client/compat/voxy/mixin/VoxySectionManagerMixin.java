@@ -10,7 +10,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Voxy stores a chunk when it loads; the cube also stores again the chunks across the seam that read from it. */
+/** Voxy 在区块加载时存储它；立方体还会重新存储接缝对面从它读取数据的区块。 */
 @Mixin(value = RenderSectionManager.class, remap = false)
 public abstract class VoxySectionManagerMixin {
 	@Shadow

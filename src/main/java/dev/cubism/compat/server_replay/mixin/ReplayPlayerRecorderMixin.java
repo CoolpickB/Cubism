@@ -11,8 +11,8 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * The first snapshot of a recording sends the square of chunks around the player, and the chunks of neighbor faces lie
- * outside it in storage. The replay showed only the face of the player until a change of dimension sent them again.
+ * 录制的第一个快照会发送玩家周围正方形范围内的区块，而相邻面的区块在存储中位于该范围之外。回放中只显示玩家所在
+ * 的面，直到切换维度时才再次发送它们。
  */
 @Mixin(targets = "net.casual.arcade.replay.recorder.player.ReplayPlayerRecorder", remap = false)
 public abstract class ReplayPlayerRecorderMixin {

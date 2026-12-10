@@ -23,8 +23,8 @@ import java.util.Locale;
 import java.util.function.Consumer;
 
 /**
- * Picks the block of one band of a flat cube, from every block of the game and of mods, as vanilla Superflat allows. Air
- * leaves a band hollow. The other kinds of air would only do the same.
+ * 从游戏及各模组的全部方块中，为平坦立方体的某一层选取方块，与原版超平坦相同。空气会让该层留空。其他种类的空气
+ * 效果也只会一样。
  */
 final class BlockPickerScreen extends Screen {
 	private static final Identifier SLOT_SPRITE = Identifier.withDefaultNamespace("container/slot");
@@ -83,19 +83,19 @@ final class BlockPickerScreen extends Screen {
 		this.minecraft.gui.setScreen(this.parent);
 	}
 
-	/** A list row with an item in a slot and a name beside it, as the vanilla Superflat screens draw them. */
+	/** 列表中的一行：槽位里放一个物品，旁边是名称，与原版超平坦界面的绘制方式相同。 */
 	static void drawRow(GuiGraphicsExtractor graphics, Font font, int x, int y, ItemStack icon, Component name) {
 		graphics.blitSprite(RenderPipelines.GUI_TEXTURED, SLOT_SPRITE, x + 1, y + 1, 18, 18);
 		graphics.fakeItem(icon, x + 2, y + 2);
 		graphics.text(font, name, x + 23, y + 6, 0xFFFFFFFF);
 	}
 
-	/** The name of a block, with air shown as hollow. */
+	/** 方块的名称，空气显示为“空心”。 */
 	static Component name(Block block) {
 		return block == Blocks.AIR ? Component.translatable("cubism.customize.flat.hollow") : block.getName();
 	}
 
-	/** The item that stands for a block: a barrier for air, the bucket of a fluid, or nothing for a block without an item. */
+	/** 代表某方块的物品：空气为屏障，流体为其桶，没有物品的方块则为空。 */
 	static ItemStack icon(Block block) {
 		if (block == Blocks.AIR) {
 			return new ItemStack(Items.BARRIER);

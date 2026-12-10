@@ -37,7 +37,7 @@ public abstract class LocalPlayerMixin extends LivingEntity implements ItemAim.S
 		return CubeFlight.eyePosition(this, 1.0F, this.getEyePosition());
 	}
 
-	/** Inside the air frame of {@link CubeFlight}, the move of vanilla still collides in the face frame. */
+	/** 在 {@link CubeFlight} 的空中坐标系内，原版的移动仍在面坐标系中进行碰撞。 */
 	@WrapMethod(method = "move")
 	private void cubism$moveFromAirFrame(MoverType moverType, Vec3 delta, Operation<Void> original) {
 		if (CubeFlight.inFrame()) {
@@ -47,7 +47,7 @@ public abstract class LocalPlayerMixin extends LivingEntity implements ItemAim.S
 		}
 	}
 
-	// Creative flight goes up and down along the up of the air frame.
+	// 创造模式飞行沿空中坐标系的上方向上升和下降。
 	@WrapOperation(method = "aiStep", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/phys/Vec3;add(DDD)Lnet/minecraft/world/phys/Vec3;"))
 	private Vec3 cubism$flyUpInAirFrame(Vec3 velocity, double x, double y, double z, Operation<Vec3> original) {
 		Vec3 change = CubeFlight.upInFrame((LocalPlayer) (Object) this, new Vec3(x, y, z));
@@ -60,7 +60,7 @@ public abstract class LocalPlayerMixin extends LivingEntity implements ItemAim.S
 		dev.cubism.client.debug.DebugTrace.fall((LocalPlayer) (Object) this);
 	}
 
-	// The pick starts at the eye that the camera shows, which stands along the air frame in flight.
+	// 选取从相机所显示的眼睛位置开始，飞行时该位置沿空中坐标系放置。
 	@WrapOperation(
 		method = "pick(Lnet/minecraft/world/entity/Entity;DDF)Lnet/minecraft/world/phys/HitResult;",
 		at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;getEyePosition(F)Lnet/minecraft/world/phys/Vec3;")
@@ -86,8 +86,8 @@ public abstract class LocalPlayerMixin extends LivingEntity implements ItemAim.S
 	}
 
 	/**
-	 * The crosshair also finds entities stored in a neighbor face region where the seam shows them. The ray moves into
-	 * each neighbor region, and a hit there moves back to where it shows.
+	 * 准星也能找到存储在相邻面区域中、由接缝显示出来的实体。射线会移入每个相邻区域，
+	 * 在那里的命中会移回其显示的位置。
 	 */
 	@WrapOperation(
 		method = "pick(Lnet/minecraft/world/entity/Entity;DDF)Lnet/minecraft/world/phys/HitResult;",
@@ -106,7 +106,7 @@ public abstract class LocalPlayerMixin extends LivingEntity implements ItemAim.S
 		int regions = layout.hasSpace() ? SeamLayout.SPACE + 1 : SeamLayout.FACES.length;
 		for (int other = 0; other < regions; other++) {
 			int[] there = layout.motion(face, other);
-			// The opposite face shares no seam. Space shares the air with every face.
+			// 对面不与本面共享接缝。太空与每个面共享空中区域。
 			if (other == face || there[4] == -1 && face != SeamLayout.SPACE && other != SeamLayout.SPACE) {
 				continue;
 			}

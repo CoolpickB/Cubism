@@ -14,9 +14,9 @@ import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 
 /**
- * A structure that cannot cross an edge starts at least a margin from it (see {@link StructureMargins}). The start
- * chunk of a cell is squeezed toward the center of its face, and the chunk that a cell picks is the chunk that
- * generates, so a chunk is a placement chunk when it is the moved chunk of a cell near it.
+ * 不能跨越棱的结构，其起点距棱至少有一段边距（见 {@link StructureMargins}）。单元格的起始
+ * 区块被向其所在面的中心挤压，而单元格挑选的区块就是进行生成的区块，因此当某区块是
+ * 其附近某个单元格的移动后区块时，它就是放置区块。
  */
 @Mixin(RandomSpreadStructurePlacement.class)
 public abstract class RandomSpreadStructurePlacementMixin {

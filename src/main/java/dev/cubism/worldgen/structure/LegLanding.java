@@ -23,13 +23,12 @@ import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraft.world.level.saveddata.SavedDataType;
 
 /**
- * A support leg of a structure, such as a pillar under a Nether fortress bridge, that stands past the edge of the ground
- * of its face, where the sea of the next face meets it. Straight down it meets the diagonal before any ground of its own
- * face. It goes on straight into the next face, as high above its ground as it stood past the edge, until it is a few
- * blocks past the edge of that ground. There it turns down that face like any leg.
+ * 结构的支撑腿（例如下界要塞桥下的柱子），它立在其面地面边缘之外、与下一个面的海相接之处。垂直向下时，它会先遇到对角线，而不是
+ * 自己面上的任何地面。它会笔直进入下一个面，保持与它在边缘外时相同的离地高度，直到越过该地面边缘几格。在那里它像任何支撑腿一样
+ * 沿该面向下延伸。
  * <p>
- * A chunk can only write its own face, so the part on the next face is kept here until every chunk that it crosses is
- * loaded. It is then drawn in order and stops at the first solid block, which can be terrain or another leg.
+ * 一个区块只能写入自己的面，因此下一个面上的部分保存在这里，直到它跨过的每个区块都已加载。然后按顺序绘制，并在遇到第一个固体方块
+ * （可能是地形或另一条腿）时停止。
  */
 public final class LegLanding extends SavedData {
 	private record Write(long pos, BlockState state) {
@@ -44,12 +43,12 @@ public final class LegLanding extends SavedData {
 		Identifier.fromNamespaceAndPath(CubismMod.MOD_ID, "leg_landing"), LegLanding::new, CODEC, null
 	);
 
-	/** How far past the edge of the ground of the next face a leg goes before it turns down. */
+	/** 支撑腿越过下一个面地面边缘多远后才转为向下。 */
 	private static final int BEAM = 3;
 
-	/** The parts of legs on the next face, each in order from the edge. Read and changed on the server thread only. */
+	/** 支撑腿在下一个面上的部分，每条都按从边缘开始的顺序排列。只在服务端线程上读取和修改。 */
 	private final List<List<Write>> legs = new ArrayList<>();
-	/** The legs that cross each chunk. */
+	/** 跨过每个区块的支撑腿。 */
 	private final Map<Long, List<List<Write>>> byChunk = new HashMap<>();
 
 	private LegLanding() {
@@ -73,8 +72,8 @@ public final class LegLanding extends SavedData {
 	}
 
 	/**
-	 * Draws a leg that {@code StructurePiece.fillColumnDown} would draw from {@code top}, when it stands past the edge of
-	 * the ground. Returns false for any other leg, which vanilla draws. {@code piece} is the bounding box of the piece.
+	 * 当支撑腿立在地面边缘之外时，绘制 {@code StructurePiece.fillColumnDown} 会从 {@code top} 绘制的那条腿。对于其他任何支撑腿
+	 * 返回 false，由原版绘制。{@code piece} 是该部件的包围盒。
 	 */
 	public static boolean place(WorldGenLevel level, BlockState state, BlockPos top, BoundingBox box, BoundingBox piece) {
 		ServerLevel server = level.getLevel();
@@ -85,10 +84,10 @@ public final class LegLanding extends SavedData {
 		int offset = layout.offsetX(layout.faceIndexAt(top.getX()));
 		int lx = top.getX() - offset;
 		int z = top.getZ();
-		// The edge of the ground is where the seas of two faces meet. A leg nearer to the face meets the diagonal under the sea.
+		// 地面边缘是两个面的海相接之处。离面更近的支撑腿会在海面下遇到对角线。
 		int ground = server.getChunkSource().getGenerator().getSeaLevel() - layout.centerY;
 		int past = Math.max(Math.abs(lx), Math.abs(z));
-		// Past two edges there is no single next face to land on.
+		// 越过两条棱之后，没有唯一的下一个面可供落脚。
 		if (past <= ground || Math.min(Math.abs(lx), Math.abs(z)) > ground) {
 			return false;
 		}
@@ -101,30 +100,29 @@ public final class LegLanding extends SavedData {
 			pos.setY(pos.getY() - 1);
 		}
 
-		// The rest is in the storage frame of this face, outside its wedge. The block it stands for is on the next face.
+		// 其余部分位于此面的存储坐标系中、其楔形之外。它所代表的方块位于下一个面上。
 		List<Write> leg = new ArrayList<>();
 		boolean alongX = Math.abs(lx) >= Math.abs(z);
 		int near = alongX
 			? (lx > 0 ? piece.minX() - offset : offset - piece.maxX())
 			: (z > 0 ? piece.minZ() : -piece.maxZ());
-		// The columns of one pillar turn as nested corners, each one block farther than the column inside it, so the
-		// pillar keeps its width on the next face. The innermost column past the edge sets how far they all go.
+		// 同一根柱子的各列以嵌套的拐角转向，每列比其内侧的列远一格，因此柱子在下一个面上保持其宽度。
+		// 越过边缘的最内侧一列决定了所有列延伸多远。
 		int inner = Math.max(ground + 1, near);
 		int turn = pos.getY() - (inner - ground) - BEAM - 2 * (past - inner);
 		int face = -1;
 		for (; pos.getY() >= turn; pos.setY(pos.getY() - 1)) {
 			face = add(server, layout, leg, pos, state, face);
 			if (face < 0) {
-				// The leg met a third face before it could turn, so it ends here.
+				// 支撑腿在能够转向之前遇到了第三个面，因此在此结束。
 				break;
 			}
 		}
 		pos.setY(turn);
 		int stepX = alongX ? -Integer.signum(lx) : 0;
 		int stepZ = alongX ? 0 : -Integer.signum(z);
-		// A leg near the side edge of the face can stay out of the wedge all the way in, so the drop needs its own bound.
-		// Near a corner it reaches a third face on its way down, where down the next face would run along the side of
-		// that face until it met a wall, so it ends there.
+		// 靠近面侧棱的支撑腿可能一路都保持在楔形之外，因此下落需要单独的边界。
+		// 在角附近，它在下落途中会到达第三个面，在那里沿下一个面向下会顺着该面的侧边延伸直到遇到墙，因此在那里结束。
 		for (int i = 0; i < past && face >= 0; i++) {
 			pos.move(stepX, 0, stepZ);
 			if (layout.insideWedge(pos.getX(), pos.getY(), pos.getZ()) || add(server, layout, leg, pos, state, face) < 0) {
@@ -143,8 +141,8 @@ public final class LegLanding extends SavedData {
 	}
 
 	/**
-	 * Adds the block that {@code pos} stands for on another face, with the state turned to that face, and returns that
-	 * face. Returns -1, and adds nothing, where the face is not {@code face}, unless {@code face} is -1.
+	 * 添加 {@code pos} 在另一个面上所代表的方块，并将方块状态转向该面，然后返回该面。当该面不是 {@code face} 时返回 -1 且不添加
+	 * 任何内容，除非 {@code face} 为 -1。
 	 */
 	private static int add(ServerLevel server, SeamLayout layout, List<Write> leg, BlockPos pos, BlockState state, int face) {
 		int[] owner = new int[3];
@@ -164,11 +162,11 @@ public final class LegLanding extends SavedData {
 		return state.isAir() || state.liquid();
 	}
 
-	/** Draws the legs that wait for a chunk, when it is loaded. */
+	/** 当区块加载时，绘制等待该区块的支撑腿。 */
 	public static void onChunkLoad(ServerLevel level, ChunkPos chunk) {
 		LegLanding data = level.getDataStorage().get(TYPE);
 		if (data != null && data.byChunk.containsKey(chunk.pack())) {
-			// The event comes before getChunkNow can see the chunk, and execute would run on this thread at once.
+			// 该事件在 getChunkNow 能看到区块之前到来，而 execute 会立即在此线程上运行。
 			level.getServer().schedule(level.getServer().wrapRunnable(() -> {
 				List<List<Write>> waiting = data.byChunk.get(chunk.pack());
 				if (waiting != null) {
@@ -178,7 +176,7 @@ public final class LegLanding extends SavedData {
 		}
 	}
 
-	/** Draws a leg up to the first solid block once all its chunks are loaded, and forgets it. */
+	/** 在支撑腿的所有区块都加载后，将其绘制到第一个固体方块为止，然后将其遗忘。 */
 	private void tryDraw(ServerLevel level, List<Write> leg) {
 		Set<Long> chunks = chunks(leg);
 		for (long chunk : chunks) {

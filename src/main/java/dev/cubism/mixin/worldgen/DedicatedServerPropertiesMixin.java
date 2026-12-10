@@ -27,8 +27,8 @@ import org.spongepowered.asm.mixin.injection.At;
 import java.util.Map;
 
 /**
- * Vanilla reads generator-settings only for the flat preset. For the cube preset, its keys replace those of the preset's
- * own settings, so a server can set only the ones it changes.
+ * 原版只为超平坦预设读取 generator-settings。对于立方体预设，其键会替换该预设自身
+ * 设置中的对应键，因此服务器只需设置要更改的那些。
  */
 @Mixin(targets = "net.minecraft.server.dedicated.DedicatedServerProperties$WorldDimensionData")
 public abstract class DedicatedServerPropertiesMixin {
@@ -58,7 +58,7 @@ public abstract class DedicatedServerPropertiesMixin {
 		NoiseBasedChunkGenerator generator = new NoiseBasedChunkGenerator(noise.getBiomeSource(), noise.generatorSettings());
 		((CubeSettings.Holder) (Object) generator).cubism$setSettings(settings);
 		Holder<DimensionType> type = dimensions.get(LevelStem.OVERWORLD).orElseThrow().type();
-		// A core deeper than the default column needs the dimension type with a deeper column.
+		// 比默认列更深的核心需要列更深的维度类型。
 		if (CubismMod.isCubeOverworld(type)) {
 			type = registries.lookupOrThrow(Registries.DIMENSION_TYPE).getOrThrow(CubismMod.cubeOverworldType(settings.columnMinY()));
 		}

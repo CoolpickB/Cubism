@@ -40,12 +40,12 @@ import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * Places the sun, moon and stars where the one sun of the cube stands in the sky of the camera face. Vanilla turns them
- * about one fixed axis; on the cube the axis is tilted and differs per face. Sky colors come from the local time.
+ * 将太阳、月亮和星星放在立方体唯一的太阳在相机所在面天空中的位置。原版让它们绕一根固定轴旋转；
+ * 在立方体上，这根轴是倾斜的，且每个面不同。天空颜色取自本地时间。
  */
 @Mixin(SkyRenderer.class)
 public abstract class SkyRendererMixin {
-	/** The sky frame in the camera face, from the last extract. Null when the level is not the cube. Render thread only. */
+	/** 相机所在面中的天空坐标系，来自上一次提取。关卡不是立方体时为 null。仅限渲染线程。 */
 	@Unique
 	private static @Nullable Matrix3f cubism$celestial;
 
@@ -64,7 +64,7 @@ public abstract class SkyRendererMixin {
 			CubeSky.setCelestial(cubism$celestial);
 			net.minecraft.world.entity.Entity body = camera.entity();
 			CubeSky.extract(level, camera.position(), body == null ? camera.position() : dev.cubism.client.CubeFlight.timeFocus(body, partialTicks), ticks);
-			// The air already covers the sky below the horizon.
+			// 大气已经覆盖了地平线以下的天空。
 			state.shouldRenderDarkDisc = false;
 		});
 	}
@@ -97,11 +97,11 @@ public abstract class SkyRendererMixin {
 		CubeSky.closeOffscreenAir();
 	}
 
-	/** In place of the flat sky color of vanilla: space, then the stars, then the air over them. */
+	/** 取代原版的平面天空颜色：先是太空，然后是星星，再是其上的大气。 */
 	@WrapOperation(method = "render", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/SkyRenderer;renderSkyDisc(Lcom/mojang/renderpearl/api/commands/RenderPass;Lorg/joml/Vector3fc;)V"))
 	private void cubism$renderAir(SkyRenderer renderer, RenderPass renderPass, Vector3fc skyColor, Operation<Void> original) {
 		Matrix3f celestial = cubism$celestial;
-		// A shader pack draws its own sky, and Iris has no program for the pipelines of the cube sky.
+		// 光影包会绘制自己的天空，而 Iris 没有用于立方体天空管线的程序。
 		if (celestial == null || !CubeSky.active() || SeamClient.IRIS && CubeShaderPatch.packInUse()) {
 			original.call(renderer, renderPass, skyColor);
 			return;
@@ -114,8 +114,8 @@ public abstract class SkyRendererMixin {
 	}
 
 	/**
-	 * The planet draws after the sun and the moon, so that it hides them when they are behind it. It also draws with a
-	 * shader pack, after the sky pass, and the mesh writes no depth, so the pack keeps it as the color of the sky.
+	 * 行星在太阳和月亮之后绘制，以便在它们位于行星后方时将其遮住。使用光影包时它也会在天空通道之后绘制，
+	 * 并且网格不写入深度，因此光影包会把它当作天空的颜色保留。
 	 */
 	@WrapOperation(method = "render", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/SkyRenderer;renderSunMoonAndStars(Lcom/mojang/renderpearl/api/commands/RenderPass;Lcom/mojang/blaze3d/vertex/PoseStack;FFFLnet/minecraft/world/level/MoonPhase;FF)V"))
 	private void cubism$planetOverSun(
@@ -153,7 +153,7 @@ public abstract class SkyRendererMixin {
 		}
 	}
 
-	/** Vanilla never shows the moon on a full day sky. On the cube it can stand high in the day, so it fades. */
+	/** 原版从不在完整的白天天空中显示月亮。在立方体上，月亮可能在白天高挂，因此会淡出。 */
 	@ModifyArg(method = "renderSunMoonAndStars", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/SkyRenderer;renderMoon(Lcom/mojang/renderpearl/api/commands/RenderPass;Lnet/minecraft/world/level/MoonPhase;FLcom/mojang/blaze3d/vertex/PoseStack;)V"), index = 2)
 	private float cubism$fadeMoon(float rainBrightness) {
 		return cubism$celestial == null || !CubeSky.active() ? rainBrightness : rainBrightness * CubeSky.moonBrightness();
@@ -195,8 +195,8 @@ public abstract class SkyRendererMixin {
 	}
 
 	/**
-	 * Vanilla draws the glow of sunrise and sunset as a fan on the horizon of the camera face, which jumps to the next
-	 * face at a crossing. The air of {@link CubeSky} draws the glow over each part of the air.
+	 * 原版把日出和日落的辉光绘制为相机所在面地平线上的扇形，在跨越时会跳到下一个面。
+	 * {@link CubeSky} 的大气在大气的每个部分绘制这种辉光。
 	 */
 	@WrapOperation(method = "render", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/SkyRenderer;renderSunriseAndSunset(Lcom/mojang/renderpearl/api/commands/RenderPass;Lcom/mojang/blaze3d/vertex/PoseStack;FLorg/joml/Vector4fc;)V"))
 	private void cubism$skipGlowFan(SkyRenderer renderer, RenderPass renderPass, PoseStack poseStack, float sunAngle, Vector4fc color, Operation<Void> original) {

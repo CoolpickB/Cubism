@@ -15,66 +15,62 @@ import net.minecraft.world.level.chunk.ChunkGenerator;
 import net.minecraft.world.level.levelgen.feature.Feature;
 
 /**
- * The face of the inner bedrock cube. The caves of the terrain reach down to it (see {@code CubeCoreFloorFunction}),
- * and this feature only dresses the cube. Its face is made plain bedrock, so the vanilla bedrock noise does not roughen
- * it, and the inside under the shell is made air. A few spots on the corners and edges of the cube, the same for every
- * face, are budding bedrock, moved along the edge to a block that touches air or still water when one is near. Some of
- * the blocks next to it start with heavy cores grown. Each cube position is written by the face that owns it, and the
- * air is read in the frame of that face, so air across a diagonal is not seen by the owner of an edge block.
+ * 内部基岩立方体的面。地形的洞穴向下延伸到这里（见 {@code CubeCoreFloorFunction}），此地物只负责修饰该立方体。
+ * 它的面被设为普通基岩，使原版基岩噪声不会使其变得粗糙，外壳之下的内部被设为空气。立方体角和棱上的几个位置
+ * （每个面都相同）是萌发基岩，如果附近有接触空气或静止水的方块，就沿棱移动到该方块。它旁边的一些方块一开始就
+ * 已长出沉重核心。每个立方体坐标由拥有它的面写入，空气则在该面的坐标系中读取，因此棱方块的所有者看不到对角线
+ * 另一侧的空气。
  *
- * <p>In the Nether, the core is the netherrack cube under the floor, and its face is the bedrock floor at storage Y 0.
- * That core is not stored, so only the loose bedrock over the floor is cleared and the budding bedrock spots on its
- * edges and corners are placed.
+ * <p>在下界中，核心是地面之下的下界岩立方体，其面是存储 Y 0 处的基岩地面。该核心并未存储，因此只会清除地面
+ * 之上松散的基岩，并在其棱和角上放置萌发基岩。
  */
 public record CoreCavern() implements Feature {
 	public static final MapCodec<CoreCavern> CODEC = MapCodec.unit(CoreCavern::new);
 
 	/**
-	 * The cube face is the second block of the vanilla bedrock band, and the vanilla rule scatters the rest of the band
-	 * over it, which this feature clears (see {@link #LOOSE_BEDROCK}). With the deepest core, the bottom of the band is the bottom of the
-	 * storage, so the face cannot be lower and keep the shell under it.
+	 * 立方体的面是原版基岩带的第二个方块，原版规则会将基岩带的其余部分散布在其上方，由此地物清除
+	 * （见 {@link #LOOSE_BEDROCK}）。核心最深时，基岩带的底部就是存储的底部，因此面不能再低，否则其下方无法
+	 * 保留外壳。
 	 */
 	public static final int BEDROCK_TOP = 1;
-	/** The lava sea over the core reaches this many blocks above its face. */
+	/** 核心上方的熔岩海高出其面这么多个方块。 */
 	public static final int LAVA_SEA_HEIGHT = 8;
-	/** The lava sea stays this far, along the face, from every edge of the core. */
+	/** 熔岩海沿面方向与核心的每条棱都保持这么远的距离。 */
 	public static final int LAVA_SEA_EDGE_MARGIN = 40;
 	/**
-	 * The solid bedrock of the core. Vanilla has 1 solid block, but a shell of 1 would put the hollow under budding
-	 * bedrock, and heavy cores would grow into it. Inside it is air, down to the center.
+	 * 核心的实心基岩。原版有 1 个实心方块，但厚度为 1 的外壳会使空腔位于萌发基岩之下，沉重核心就会长进空腔。
+	 * 内部为空气，一直到中心。
 	 */
 	private static final int SHELL = 2;
 	/**
-	 * Budding bedrock is counted per core and not given a chance per block: a small core has so few blocks on its shell
-	 * that a chance high enough to give it some gave a lucky one dozens. A core without a lava sea has it on 2 or 3
-	 * corners, a core with one on all 8, so that a player who reaches a corner of a large core knows to find it there.
-	 * The edges have 1 spot more per this many blocks of core width.
+	 * 萌发基岩按每个核心计数，而不是按每个方块给定概率：小核心外壳上的方块太少，概率高到足以让它有一些时，
+	 * 运气好的核心会得到几十个。没有熔岩海的核心在 2 或 3 个角上有萌发基岩，有熔岩海的核心在全部 8 个角上都有，
+	 * 这样到达大核心某个角的玩家就知道能在那里找到它。核心宽度每增加这么多方块，棱上就多 1 个位置。
 	 */
 	private static final int BUDDING_CORNERS = 2;
 	private static final int WIDTH_PER_EDGE_SPOT = 8;
 	/**
-	 * The edges of a large core take long to reach, and at the rate of a small one their spots were too far apart to
-	 * find. The rate grows with the square root of the core width over this one, up to this many times.
+	 * 大核心的棱需要很久才能到达，若按小核心的比率，其位置相距太远难以找到。该比率随核心宽度除以此值的平方根
+	 * 增长，最多增长到这么多倍。
 	 */
 	private static final int EDGE_RATE_BASE_WIDTH = 129;
 	private static final double EDGE_RATE_MAX_SCALE = 3.0;
 	/**
-	 * How far along the edges a spot looks for open space. It may move into the next chunk of its face, which is in reach
-	 * of the feature, and no further, so that the space it reads around the block is in reach too.
+	 * 一个位置沿棱寻找开阔空间的距离。它可以移动到其面上的下一个区块（在地物的可达范围内），但不能更远，
+	 * 这样它在方块周围读取的空间也在可达范围内。
 	 */
 	private static final int SPOT_REACH = 15;
-	/** The order in which a spot looks for open space. At equal distance the first one wins. */
+	/** 一个位置寻找开阔空间的顺序。距离相等时，第一个胜出。 */
 	private static final Direction[] ALONG = {Direction.EAST, Direction.WEST, Direction.UP, Direction.DOWN, Direction.SOUTH, Direction.NORTH};
 	private static final double PREGROWN_CHANCE = 1.0 / 3.0;
 	private static final int NO_SPOT = 0;
 	private static final int SPOT = 1;
 	/**
-	 * Half the corner spots of a small core, rounded up, and every corner of a large one start with a heavy core, so that
-	 * a player who digs to a few corners without Heavy Boots finds one. The rest are left to chance, as the budding blocks
-	 * of a geode are.
+	 * 小核心一半的角位置（向上取整）以及大核心的每个角一开始就带有一个沉重核心，这样不穿 Heavy Boots 挖到几个角的
+	 * 玩家能找到一个。其余的交给概率，就像晶洞中的母岩方块一样。
 	 */
 	private static final int SURE_SPOT = 2;
-	/** The bedrock floor of vanilla reaches this many blocks over the core, see AboveBottomAnchorMixin. */
+	/** 原版的基岩地面延伸到核心之上这么多个方块，见 AboveBottomAnchorMixin。 */
 	private static final int LOOSE_BEDROCK = 5;
 
 	@Override
@@ -94,8 +90,8 @@ public record CoreCavern() implements Feature {
 		int baseA = layout.nether ? layout.radius : layout.innerBedrockRadius + BEDROCK_TOP;
 		int y0 = layout.centerY + baseA - 1;
 		long seed = level.getSeed();
-		// The loose bedrock over the shell turns to deepslate, or netherrack in the Nether, so that the dig to the budding
-		// bedrock is not a maze. It lies outside the shell and is never seen from a cavern.
+		// 外壳之上松散的基岩会变为深板岩（在下界中为下界岩），这样挖向萌发基岩的路
+		// 不会是迷宫。它位于外壳之外，从洞穴中永远看不到。
 		int top = y0 + 1 + LOOSE_BEDROCK;
 		BlockState loose = layout.nether ? Blocks.NETHERRACK.defaultBlockState() : Blocks.DEEPSLATE.defaultBlockState();
 
@@ -136,7 +132,7 @@ public record CoreCavern() implements Feature {
 						continue;
 					}
 					BlockState current = level.getBlockState(pos);
-					// A spot of the chunk next to this one may have moved here already.
+					// 与本区块相邻的区块中的某个位置可能已经移动到这里。
 					if (current != state && !current.is(CoreBlocks.BUDDING_BEDROCK)) {
 						level.setBlock(pos, state, 2);
 						placed = true;
@@ -145,7 +141,7 @@ public record CoreCavern() implements Feature {
 			}
 		}
 
-		// The shell is written first, so that the open space next to it is final when a spot looks for it.
+		// 先写入外壳，这样位置寻找开阔空间时，其旁边的开阔空间已是最终状态。
 		List<int[]> buddingPositions = new ArrayList<>();
 		int[] at = new int[3];
 		for (int[] spot : spots) {
@@ -174,9 +170,9 @@ public record CoreCavern() implements Feature {
 			placed = true;
 		}
 
-		// Like a geode, a budding block starts with some cores already grown, and a sure spot with at least one. Only this
-		// face and the space outside the shell is written, so that the shell of a chunk next to this one, when it is
-		// dressed later, does not take the cores back.
+		// 与晶洞一样，萌发方块一开始就已长出一些核心，确定位置至少长出一个。只写入本
+		// 面和外壳之外的空间，这样与本区块相邻的区块的外壳在稍后被修饰时，
+		// 不会把核心收回。
 		for (int[] b : buddingPositions) {
 			if (!pregrow(layout, level, pos, face, baseA, seed, b, false) && b[3] == SURE_SPOT) {
 				pregrow(layout, level, pos, face, baseA, seed, b, true);
@@ -185,7 +181,7 @@ public record CoreCavern() implements Feature {
 		return placed;
 	}
 
-	/** Grows heavy cores next to a budding block, each with {@link #PREGROWN_CHANCE} unless sure. True if one grew. */
+	/** 在萌发方块旁边长出沉重核心，除非确定生长，否则每个的概率为 {@link #PREGROWN_CHANCE}。若有长出则返回 true。 */
 	private static boolean pregrow(SeamLayout layout, WorldGenLevel level, BlockPos.MutableBlockPos pos, int face, int baseA, long seed, int[] b, boolean sure) {
 		int[] cube = new int[3];
 		boolean grew = false;
@@ -206,9 +202,8 @@ public record CoreCavern() implements Feature {
 	}
 
 	/**
-	 * Which kind of spot of budding bedrock a block of the shell is, in cube coordinates around the center, if any. The
-	 * spots are worked out from the seed alone, so every chunk and face agrees on them. Edge spots are spread over the
-	 * edges in turn and over even stretches of each edge, so that they do not bunch up.
+	 * 外壳上的方块属于哪种萌发基岩位置（如果有的话），使用围绕中心的立方体坐标。这些位置只根据种子计算，因此每个
+	 * 区块和面对它们的结果一致。棱上的位置依次分布到各条棱上，并分布在每条棱的均匀分段中，避免聚集在一起。
 	 */
 	private static int spotKind(long seed, int baseA, int x, int y, int z) {
 		int sides = (Math.abs(x) == baseA ? 1 : 0) + (Math.abs(y) == baseA ? 1 : 0) + (Math.abs(z) == baseA ? 1 : 0);
@@ -217,8 +212,8 @@ public record CoreCavern() implements Feature {
 		}
 		if (sides == 3) {
 			int corners = BUDDING_CORNERS + (unit(seed + 43L, 0, 0, 0) < 0.5 ? 1 : 0);
-			// The corners are hashed by index: unit gives (x, y, z) and (x, -y, -z) the same value, and opposite corners
-			// tied for a rank, which gave 4 corners.
+			// 角按索引进行哈希：unit 会给 (x, y, z) 和 (x, -y, -z) 相同的值，相对的角
+			// 会在排名上打平，导致得到 4 个角。
 			int rank = rank(seed + 41L, (x > 0 ? 1 : 0) | (y > 0 ? 2 : 0) | (z > 0 ? 4 : 0), 8);
 			return rank < (corners + 1) / 2 ? SURE_SPOT : rank < corners ? SPOT : NO_SPOT;
 		}
@@ -238,24 +233,24 @@ public record CoreCavern() implements Feature {
 		if (count == 0 || length <= 0) {
 			return NO_SPOT;
 		}
-		// Stretch s runs from s * length / count, rounded down, to the start of the next; this is the last that starts at i or before.
+		// 分段 s 从 s * length / count（向下取整）开始，到下一段的起点为止；这是起点在 i 或之前的最后一段。
 		long stretch = ((i + 1) * count - 1) / length;
 		long start = stretch * length / count;
 		long end = (stretch + 1) * length / count;
 		return i == start + (long) (unit(seed + 53L, edge, (int) stretch, 0) * (end - start)) ? SPOT : NO_SPOT;
 	}
 
-	/** Whether a cube position around the center lies on an edge or corner of the shell. */
+	/** 围绕中心的立方体坐标是否位于外壳的棱或角上。 */
 	private static boolean onEdge(int baseA, int x, int y, int z) {
 		return shell(x, y, z) == baseA && (Math.abs(x) == baseA ? 1 : 0) + (Math.abs(y) == baseA ? 1 : 0) + (Math.abs(z) == baseA ? 1 : 0) >= 2;
 	}
 
-	/** The distance of a cube position around the center from the center, along the axis where it is largest. */
+	/** 围绕中心的立方体坐标沿其最大分量所在轴到中心的距离。 */
 	private static int shell(int x, int y, int z) {
 		return Math.max(Math.abs(x), Math.max(Math.abs(y), Math.abs(z)));
 	}
 
-	/** The place of item {@code index} among {@code count} items ordered by their hash. */
+	/** 第 {@code index} 项在按哈希排序的 {@code count} 项中的位置。 */
 	private static int rank(long seed, int index, int count) {
 		double own = unit(seed, index, 0, 0);
 		int rank = 0;
@@ -267,7 +262,7 @@ public record CoreCavern() implements Feature {
 		return rank;
 	}
 
-	/** Neighbors outside the wedge are skipped: reading one counts as a refused block and would undo the whole feature. */
+	/** 跳过楔形之外的相邻方块：读取它会被视为被拒绝的方块，并撤销整个地物。 */
 	private static boolean touchesOpen(SeamLayout layout, WorldGenLevel level, BlockPos.MutableBlockPos pos, int face, int baseA, int sx, int sy, int sz) {
 		int[] cube = new int[3];
 		for (Direction step : Direction.values()) {
@@ -275,7 +270,7 @@ public record CoreCavern() implements Feature {
 			if (!layout.insideWedge(pos.getX(), pos.getY(), pos.getZ())) {
 				continue;
 			}
-			// The shell of a chunk that is not dressed yet can still be open, but it turns to bedrock.
+			// 尚未修饰的区块的外壳可能仍是开阔的，但它会变成基岩。
 			layout.toCube(face, pos.getX(), pos.getY(), pos.getZ(), cube);
 			if (shell(cube[0], cube[1] - layout.centerY, cube[2]) > baseA && BuddingAmethystBlock.canClusterGrowAtState(level.getBlockState(pos))) {
 				return true;
@@ -284,7 +279,7 @@ public record CoreCavern() implements Feature {
 		return false;
 	}
 
-	/** The lowest storage Y of a column that belongs to the wedge of the face, or above the work area if it has none. */
+	/** 一列中属于该面楔形的最低存储 Y；若没有，则位于工作区域之上。 */
 	private static int columnFrom(SeamLayout layout, WorldGenLevel level, int face, int sx, int sz) {
 		int lx = sx - layout.offsetX(face);
 		return Math.max(level.getMinY(), layout.centerY + Math.max(Math.abs(lx), Math.abs(sz)));

@@ -18,7 +18,7 @@ import org.spongepowered.asm.mixin.injection.At;
 
 @Mixin(value = DefaultChunkRenderer.class, remap = false)
 public abstract class DefaultChunkRendererMixin {
-	/** Binds the lightmap of the face in place of the one of the camera, then what the patched terrain shader blends it with. */
+	/** 绑定该面的光照贴图来代替相机的光照贴图，然后绑定经过修补的地形着色器与之混合的内容。 */
 	@WrapOperation(
 		method = "render",
 		at = @At(value = "INVOKE", target = "Lcom/mojang/renderpearl/api/commands/RenderPass;setUniform(Ljava/lang/String;Lcom/mojang/renderpearl/api/textures/GpuTextureView;Lcom/mojang/renderpearl/api/textures/GpuSampler;)V")
@@ -29,8 +29,8 @@ public abstract class DefaultChunkRendererMixin {
 		boolean light = "u_LightTex".equals(name);
 		GpuTextureView own = light ? FaceLightmaps.of(SeamFaces.currentFace(), view) : view;
 		original.call(pass, name, own, sampler);
-		// The light group always holds the extra slots, so they must be bound even when a shader pack draws, which does
-		// its own light. Then they hold neutral values.
+		// 光照组总是包含额外的槽位，因此即使由自行处理光照的光影包绘制时，也必须绑定它们。
+		// 此时它们保存中性值。
 		if (light) {
 			FaceLightBlend.bind(pass, own, sampler, camera.x, camera.y, camera.z, !(SeamClient.IRIS && CubeShaderPatch.packInUse()));
 		}

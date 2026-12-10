@@ -9,8 +9,8 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * Binds the columns of the planet in every program of a pack as {@code cubism_planetTex}. Iris looks up a texture of a
- * namespace each time it binds it, so the one that PlanetView registers works when it comes after the pack loads.
+ * 在光影包的每个程序中将行星的柱绑定为 {@code cubism_planetTex}。Iris 每次绑定某个命名空间的纹理时
+ * 都会重新查找它，因此 PlanetView 注册的纹理即使在光影包加载之后才出现也能生效。
  */
 @Mixin(value = ShaderPack.class, remap = false)
 public abstract class IrisShaderPackMixin {

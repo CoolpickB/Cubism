@@ -14,8 +14,8 @@ import net.minecraft.world.level.block.state.BlockState;
 import org.spongepowered.asm.mixin.Mixin;
 
 /**
- * A player ticks from its connection, not with the other entities of the level, and goes to bed from a packet. Both
- * read the darkness of the local time of the player, for the bed rule and for waking at dawn.
+ * 玩家从其连接中执行刻，而不是与 level 的其他实体一起，并且通过数据包上床睡觉。两者都
+ * 读取玩家本地时间的黑暗程度，用于床的规则以及黎明醒来。
  */
 @Mixin(ServerPlayer.class)
 public abstract class ServerPlayerMixin {

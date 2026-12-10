@@ -10,9 +10,9 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 
 /**
- * The eye flies toward the stronghold as it appears in the unfolded plane of the face that it was thrown on. For a
- * stronghold on another face that is toward the edge on the way there, over two edges for the opposite face. Past the
- * edge the eye crosses to the next face like any other entity, and the player throws it again from there.
+ * 末影之眼朝向要塞在其被投掷所在面的展开平面中呈现的位置飞去。对于另一个面上的要塞，
+ * 这就是朝向通往那里途中的棱；对于对面，则要越过两条棱。越过棱后，末影之眼像其他实体一样
+ * 进入下一个面，玩家再从那里重新投掷。
  */
 @Mixin(EyeOfEnder.class)
 public abstract class EyeOfEnderMixin {

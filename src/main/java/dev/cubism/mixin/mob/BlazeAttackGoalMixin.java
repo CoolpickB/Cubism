@@ -10,8 +10,8 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 
 /**
- * A blaze aims, chases and hits a target across a seam where the target shows. The whole attack tick runs with the
- * target shown, because the fireball direction, the move target and the melee hit all read its position.
+ * 烈焰人会在目标显示的位置瞄准、追击和攻击越过接缝的目标。整个攻击刻都以目标的显示位置运行，
+ * 因为火球方向、移动目标和近战攻击都会读取其位置。
  */
 @Mixin(targets = "net.minecraft.world.entity.monster.Blaze$BlazeAttackGoal")
 public abstract class BlazeAttackGoalMixin {
@@ -21,8 +21,7 @@ public abstract class BlazeAttackGoalMixin {
 	private void cubism$targetShown(Operation<Void> original) {
 		LivingEntity target = this.blaze.getTarget();
 		if (target != null) {
-			// The sensing keeps this result for the tick. It must come from the real position, so that the ray tests
-			// the blocks of both faces.
+			// 感知会在本刻内保留此结果。它必须来自真实位置，这样射线才会检测两个面的方块。
 			this.blaze.getSensing().hasLineOfSight(target);
 		}
 		SeamInteraction.withTargetShown(this.blaze, target, original::call);

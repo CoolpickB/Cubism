@@ -7,7 +7,7 @@ import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 
-/** The glide pose reads the velocity of the last tick, and the cape trails the position of the player. */
+/** 滑翔姿态读取上一刻的速度，披风跟随玩家的位置。 */
 @Mixin(ClientAvatarState.class)
 public abstract class ClientAvatarStateMixin implements TurnableAvatarState {
 	@Shadow private Vec3 deltaMovementOnPreviousTick;

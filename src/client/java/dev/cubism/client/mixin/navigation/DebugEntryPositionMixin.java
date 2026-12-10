@@ -26,8 +26,8 @@ import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * On the cube the position lines show cube coordinates: 0 0 0 is the block at the center of the cube, and X, Y and Z
- * are the same axes on every face. The storage position follows on its own line when the client option showStorageLine is on.
+ * 在立方体上，位置行显示立方体坐标：0 0 0 为立方体中心的方块，X、Y、Z 在每个面上都是相同的轴。
+ * 当客户端选项 showStorageLine 开启时，存储坐标单独显示在下一行。
  */
 @Mixin(DebugEntryPosition.class)
 public abstract class DebugEntryPositionMixin {
@@ -43,7 +43,7 @@ public abstract class DebugEntryPositionMixin {
 			return lines;
 		}
 		int[] m = layout.rotation(face);
-		// The center of the cube is the center of a block, so positions turn about it and floor to the block position.
+		// 立方体的中心是一个方块的中心，因此位置绕它旋转，并向下取整到方块位置。
 		double x = camera.getX() - layout.offsetX(face) - 0.5;
 		double y = camera.getY() - layout.centerY - 0.5;
 		double z = camera.getZ() - 0.5;
@@ -83,13 +83,13 @@ public abstract class DebugEntryPositionMixin {
 			return;
 		}
 		int face = SeamInteraction.regionFace(layout, camera.getX(), camera.getZ());
-		// Past the diagonal of its region, as under Steadfast, the camera is over the face that owns its position.
+		// 越过其区域的对角线后（如在 Steadfast 下），镜头位于拥有其位置的面上方。
 		int owner = face < 0 ? -1 : layout.crossingFace(camera.getX(), camera.getY(), camera.getZ(), 0.0);
 		face = owner < 0 ? face : owner;
 		displayer.addToGroup(DebugEntryPosition.GROUP, "Cube face: " + (face < 0 ? "none" : face == SeamLayout.SPACE ? "space" : SeamLayout.FACES[face].name()));
-		// In single player the level here is the one of the server, which holds other chunks than the client.
+		// 在单人游戏中，这里的世界是服务器的世界，它持有的区块与客户端不同。
 		if (ClientConfig.showStorageLine && Minecraft.getInstance().level instanceof net.minecraft.client.multiplayer.ClientLevel clientLevel) {
-			// Both lines walk every chunk near the camera: each frame, that was 13% of the render thread (#19).
+			// 两行都会遍历镜头附近的每个区块：每帧要占渲染线程的 13%（#19）。
 			long now = net.minecraft.util.Util.getMillis();
 			if (now - cubism$holesTime >= 500 || cubism$holesLines == null) {
 				cubism$holesTime = now;
@@ -101,8 +101,8 @@ public abstract class DebugEntryPositionMixin {
 	}
 
 	/**
-	 * The chunks inside the view distance of the camera that the client lacks, and with Sodium those it has but does not
-	 * draw, nearest first. The outer ring is left out: its own outer neighbors are never sent, so Sodium never draws it.
+	 * 镜头视距内客户端缺少的区块，以及使用 Sodium 时客户端已有但未绘制的区块，由近到远排列。最外圈被排除：
+	 * 它自身的外侧邻居从不会被发送，因此 Sodium 从不绘制它。
 	 */
 	@org.spongepowered.asm.mixin.Unique
 	private static String cubism$holes(SeamLayout layout, net.minecraft.client.multiplayer.ClientLevel level, Entity camera) {
@@ -134,8 +134,8 @@ public abstract class DebugEntryPositionMixin {
 	}
 
 	/**
-	 * True when the client has a chunk and all its neighbors in their regions, so Sodium lacks only a flag for one of
-	 * them. Shown as * after a chunk that is not drawn: then the data arrived, and Sodium lost track of it.
+	 * 当客户端拥有某区块及其区域中所有邻居区块时为真，此时 Sodium 只是缺少其中某个的标志。显示为未绘制区块后的 *：
+	 * 此时数据已经到达，是 Sodium 丢失了对它的跟踪。
 	 */
 	@org.spongepowered.asm.mixin.Unique
 	private static boolean cubism$neighborsLoaded(SeamLayout layout, net.minecraft.client.multiplayer.ClientLevel level, int chunkX, int chunkZ) {
@@ -151,13 +151,13 @@ public abstract class DebugEntryPositionMixin {
 	}
 
 	/**
-	 * The same for the whole set of neighbor-face chunks that the server sends, out to the full view distance. Each
-	 * chunk shows as the face it is on and its distance from the camera in chunks, so a gap far off can be placed.
+	 * 对服务器发送的全部相邻面区块做同样的处理，一直到完整视距。每个区块显示为其所在的面及其与镜头的距离（以区块计），
+	 * 以便定位远处的空缺。
 	 */
 	@org.spongepowered.asm.mixin.Unique
 	private static String cubism$seamHoles(SeamLayout layout, net.minecraft.client.multiplayer.ClientLevel level, Entity camera) {
 		it.unimi.dsi.fastutil.longs.LongOpenHashSet chunks = new it.unimi.dsi.fastutil.longs.LongOpenHashSet();
-		// The server sends one chunk past the view distance, see ChunkMapMixin.
+		// 服务器会多发送视距之外的一个区块，参见 ChunkMapMixin。
 		layout.collectNeighborChunks(camera.getBlockX(), camera.getBlockY(), camera.getBlockZ(), SeamClient.serverViewRadius + 1, chunks);
 		int cameraFace = layout.regionOfX(camera.getBlockX());
 		int[] missing = new int[SeamLayout.SPACE + 1];
@@ -181,7 +181,7 @@ public abstract class DebugEntryPositionMixin {
 			if (absent || notReady) {
 				layout.toStorage(face, cube[0], cube[1], cube[2], seen);
 				int distance = (int) Math.sqrt(Math.pow((x * 16 + 8 - seen[0]) / 16.0, 2) + Math.pow((z * 16 + 8 - seen[2]) / 16.0, 2));
-				// The outer ring is never drawn, see cubism$holes.
+				// 最外圈从不绘制，参见 cubism$holes。
 				if (distance >= SeamClient.serverViewRadius) {
 					continue;
 				}

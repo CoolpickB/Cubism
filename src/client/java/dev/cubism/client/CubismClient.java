@@ -30,7 +30,7 @@ public class CubismClient implements ClientModInitializer {
 	public void onInitializeClient() {
 		LoadTrace.enabled |= ClientConfig.traceLoads;
 		CubeSky.init();
-		// Debug: writes a trace of the next seconds to logs/cubism-load-<time>.log, with the lines of DebugTrace.
+		// 调试：把接下来几秒的追踪写入 logs/cubism-load-<time>.log，包含 DebugTrace 的行。
 		ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) -> dispatcher.register(
 			ClientCommands.literal("cubetrace").then(ClientCommands.argument("seconds", IntegerArgumentType.integer(1, 600)).executes(context -> {
 				LoadTrace.enabled = true;
@@ -54,7 +54,7 @@ public class CubismClient implements ClientModInitializer {
 					}))).then(ClientCommands.literal("voxel").then(ClientCommands.argument("x", IntegerArgumentType.integer())
 					.then(ClientCommands.argument("y", IntegerArgumentType.integer()).then(ClientCommands.argument("z", IntegerArgumentType.integer())
 					.executes(context -> {
-						// Logged too, so that the lines can be read back from the log.
+						// 也写入日志，以便能从日志中读回这些行。
 						for (String line : dev.cubism.client.compat.voxy.VoxyFaces.describe(IntegerArgumentType.getInteger(context, "x"),
 							IntegerArgumentType.getInteger(context, "y"), IntegerArgumentType.getInteger(context, "z"))) {
 							context.getSource().sendFeedback(net.minecraft.network.chat.Component.literal(line));
@@ -82,7 +82,7 @@ public class CubismClient implements ClientModInitializer {
 		ClientPlayNetworking.registerGlobalReceiver(CubeNetworking.PlanetPayload.TYPE, (payload, context) -> context.client().execute(() -> dev.cubism.client.render.PlanetView.load(payload.data())));
 		net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> dev.cubism.client.render.PlanetView.clear());
 
-		// The seam chunks of the old level are of another cube, or of none.
+		// 旧维度的接缝区块属于另一个立方体，或不属于任何立方体。
 		ClientLevelEvents.AFTER_CLIENT_LEVEL_CHANGE.register((client, level) -> {
 			SeamRenderer.clear();
 			SeamClient.layout = SeamLayout.of(level);
@@ -94,12 +94,12 @@ public class CubismClient implements ClientModInitializer {
 				return;
 			}
 			BlockPos pos = payload.pos();
-			// A move that the client ran itself already has its moving block. A new one would restart the animation.
+			// 客户端自己运行的移动已经有其移动中的方块。新建一个会让动画重新开始。
 			if (level.getBlockEntity(pos) instanceof PistonMovingBlockEntity own && own.getMovedState() == payload.movedState()
 				&& own.getDirection() == payload.direction() && own.isExtending() == payload.extending()) {
 				return;
 			}
-			// The payload comes before the block update of the same tick.
+			// 该载荷在同一刻的方块更新之前到达。
 			level.setBlock(pos, payload.pistonState(), Block.UPDATE_CLIENTS);
 			level.setBlockEntity(MovingPistonBlock.newMovingBlockEntity(
 				pos, payload.pistonState(), payload.movedState(), payload.direction(), payload.extending(), payload.source()
@@ -107,7 +107,7 @@ public class CubismClient implements ClientModInitializer {
 		});
 
 		if (FabricLoader.getInstance().isDevelopmentEnvironment()) {
-			// Lets test scripts take a screenshot of the game without a keypress: create screenshot.request in the game directory.
+			// 让测试脚本无需按键即可截取游戏截图：在游戏目录中创建 screenshot.request。
 			ClientTickEvents.END_CLIENT_TICK.register(client -> {
 				File request = new File(client.gameDirectory, "screenshot.request");
 				if (request.delete()) {
@@ -123,8 +123,8 @@ public class CubismClient implements ClientModInitializer {
 			SeamLayout.setClient(null);
 			SeamRenderer.clear();
 		});
-		// A vanilla world once opened with the cube of the world before it, so DISCONNECT alone is not enough. INIT
-		// comes before the server can send the layout of a cube world.
+		// 曾有原版世界在打开时带着之前那个世界的立方体，因此仅靠 DISCONNECT 还不够。INIT
+		// 在服务端能发送立方体世界的布局之前到达。
 		ClientPlayConnectionEvents.INIT.register((handler, client) -> {
 			SeamClient.layout = null;
 			SeamClient.seam = null;

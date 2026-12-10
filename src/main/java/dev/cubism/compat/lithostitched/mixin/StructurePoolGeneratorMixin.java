@@ -20,9 +20,8 @@ import org.spongepowered.asm.mixin.injection.At;
 import java.util.List;
 
 /**
- * Lithostitched generates a jigsaw structure with its own copy of the vanilla placer, for example when a mod such as
- * CTOV changes the villages through it. The copy takes the same rule as the vanilla placer, see
- * {@link dev.cubism.mixin.structure.JigsawPlacerMixin}: without it, houses were cut at an edge.
+ * Lithostitched 使用其自己的原版放置器副本来生成拼图结构，例如当 CTOV 这样的模组通过它更改村庄时。该副本采用
+ * 与原版放置器相同的规则，见 {@link dev.cubism.mixin.structure.JigsawPlacerMixin}：没有它时，房屋会在棱处被切断。
  */
 @Mixin(targets = "dev.worldgen.lithostitched.impl.worldgen.structure.AlternateJigsawGenerator$StructurePoolGenerator", remap = false)
 public abstract class StructurePoolGeneratorMixin {

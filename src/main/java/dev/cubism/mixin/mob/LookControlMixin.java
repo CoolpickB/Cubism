@@ -13,8 +13,8 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * A mob looks at a point of another face region where the point shows. All look targets pass here: entities, and
- * the position trackers of brain-based mobs.
+ * 生物在另一个面区域中的点显示的位置看向该点。所有注视目标都经过这里：实体，
+ * 以及基于脑的生物的位置追踪器。
  */
 @Mixin(LookControl.class)
 public abstract class LookControlMixin {
@@ -28,7 +28,7 @@ public abstract class LookControlMixin {
 		SeamLayout layout = SeamLayout.of(this.mob.level());
 		int[] m = layout == null ? null : SeamInteraction.regionMotion(layout, x, z, this.mob.getX(), this.mob.getZ());
 		if (m != null) {
-			// The moved point is in the region of the mob, so the second call passes.
+			// 移动后的点位于生物所在的区域中，因此第二次调用会通过。
 			Vec3 shown = SeamInteraction.move(m, new Vec3(x, y, z));
 			this.setLookAt(shown.x, shown.y, shown.z, yMaxRotSpeed, xMaxRotAngle);
 			ci.cancel();

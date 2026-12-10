@@ -8,7 +8,7 @@ import net.minecraft.client.renderer.chunk.CompiledSectionMesh;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
-/** Records the section position that a mesh was compiled for. See {@link SeamRenderer#COMPILED_FOR}. */
+/** 记录网格编译时所对应的区段位置。参见 {@link SeamRenderer#COMPILED_FOR}。 */
 @Mixin(targets = "net.minecraft.client.renderer.chunk.SectionRenderDispatcher$RenderSection$CompileTask")
 public abstract class CompileTaskMixin {
 	@ModifyExpressionValue(method = "doTask", at = @At(value = "NEW", target = "Lnet/minecraft/client/renderer/chunk/CompiledSectionMesh;"))

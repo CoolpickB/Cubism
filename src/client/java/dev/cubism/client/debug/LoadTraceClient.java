@@ -18,9 +18,9 @@ import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 
-/** The client part of the {@link LoadTrace}: frame times, what the loading screen shows, and chunk rendering after it. */
+/** {@link LoadTrace} 的客户端部分：帧时间、加载界面显示的内容，以及其后的区块渲染。 */
 public final class LoadTraceClient {
-	/** How long the trace runs on after the loading screen closes. */
+	/** 加载界面关闭后追踪继续运行多长时间。 */
 	private static final long AFTER_LOADING_MS = 120_000L;
 	private static final long LOADING_SAMPLE_MS = 500L;
 	private static final long SAMPLE_MS = 1000L;
@@ -30,7 +30,7 @@ public final class LoadTraceClient {
 	public static final AtomicInteger COMPILED = new AtomicInteger();
 	private static final Map<String, AtomicInteger> COUNTS = new ConcurrentHashMap<>();
 
-	/** What the loading screen drew last, set by the screen. */
+	/** 加载界面最后绘制的内容，由该界面设置。 */
 	public static String view = "none";
 	public static CubePregen.@Nullable Progress viewProgress;
 	public static @Nullable ChunkLoadStatusView viewStatus;
@@ -48,7 +48,7 @@ public final class LoadTraceClient {
 	private LoadTraceClient() {
 	}
 
-	/** Counts one event under a name. The sample line of each second lists the counts and starts them again. */
+	/** 在某个名称下计数一次事件。每秒的采样行会列出这些计数并重新开始计数。 */
 	public static void count(String name) {
 		if (LoadTrace.active()) {
 			COUNTS.computeIfAbsent(name, key -> new AtomicInteger()).incrementAndGet();
@@ -88,7 +88,7 @@ public final class LoadTraceClient {
 		LoadTrace.endAfter(AFTER_LOADING_MS);
 	}
 
-	/** The vanilla tracker lets the screen close once the section of the player has a mesh. Logged once per trace. */
+	/** 一旦玩家所在的区段有了网格，原版跟踪器就允许界面关闭。每次追踪记录一次。 */
 	public static void playerSectionReady() {
 		if (!playerSectionLogged) {
 			playerSectionLogged = true;
@@ -96,7 +96,7 @@ public final class LoadTraceClient {
 		}
 	}
 
-	/** Called at the start of every frame. */
+	/** 在每帧开始时调用。 */
 	public static void frame(Minecraft minecraft) {
 		if (!LoadTrace.active()) {
 			return;

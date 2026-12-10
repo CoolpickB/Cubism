@@ -10,8 +10,8 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * Gives a folded face the frame of its own face in the program of the pack, see {@link IrisFaceUniforms}. The frame
- * values reach the program here as loose uniforms.
+ * 在光影包的程序中，为折叠面提供其自身面的坐标系，参见 {@link IrisFaceUniforms}。
+ * 这些坐标系的值在这里以零散 uniform 的形式传入程序。
  */
 @Mixin(value = GlShaderBindings.class, remap = false)
 public abstract class IrisShaderBindingsMixin {

@@ -6,19 +6,19 @@ import net.minecraft.world.level.biome.BiomeSource;
 import net.minecraft.world.level.levelgen.NoiseGeneratorSettings;
 import net.minecraft.world.level.levelgen.RandomState;
 
-/** Added to {@link net.minecraft.world.level.levelgen.RandomState} so that its samplers work in seam storage. */
+/** 添加到 {@link net.minecraft.world.level.levelgen.RandomState} 上，使其采样器在接缝存储中工作。 */
 public interface SeamRandomState {
 	void cubism$enableSeams(SeamLayout layout);
 
 	/**
-	 * On a flat cube, gives {@code finalDensity}, the terrain density of the generator settings, the flat ground of the
-	 * cube, so that heights, spawn and structures find the ground that the flat blocks fill.
+	 * 在平坦立方体上，将立方体的平坦地面赋给 {@code finalDensity}（生成器设置的地形密度），使高度、出生点和结构
+	 * 能找到平坦方块所填充的地面。
 	 */
 	void cubism$enableFlat(net.minecraft.world.level.levelgen.densityfunction.DensityFunction finalDensity);
 
 	/**
-	 * Sets up a random state and biome source for a cube: seams, flat ground, climate shift and climate rules. Set the edge rounding first. The world
-	 * and the structure check of the Customize screen both use it, so that they place the same structures.
+	 * 为立方体设置随机状态和生物群系源：接缝、平坦地面、气候偏移和气候规则。请先设置棱的圆角。世界和自定义界面的
+	 * 结构检查都使用它，使两者放置相同的结构。
 	 */
 	static void setUp(RandomState random, CubeSettings settings, SeamLayout layout, NoiseGeneratorSettings noise, BiomeSource biomes) {
 		((SeamRandomState) (Object) random).cubism$enableSeams(layout);

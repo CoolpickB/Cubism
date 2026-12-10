@@ -11,9 +11,8 @@ import org.joml.Vector3d;
 import org.jspecify.annotations.Nullable;
 
 /**
- * A shader pack reprojects the last frame with the camera position and view matrix of that frame. When the camera
- * crosses to the next face, both are written in the frame of the old face, and the reprojection reads the last frame from
- * the wrong place for one frame. The motion that carries the old face to the new one puts them in the new frame.
+ * 光影包会用上一帧的相机位置和视图矩阵来重投影上一帧。当相机跨到下一个面时，这两者都写在旧面的坐标系中，
+ * 重投影会在一帧内从错误的位置读取上一帧。把旧面带到新面的运动会把它们放进新面的坐标系。
  */
 public final class FrameCrossing {
 	private static int face = -1;
@@ -21,7 +20,7 @@ public final class FrameCrossing {
 
 	private FrameCrossing() {}
 
-	/** Called once per frame, before the shader pack reads the values of the last frame. */
+	/** 每帧调用一次，在光影包读取上一帧的值之前。 */
 	public static void begin() {
 		SeamLayout layout = SeamClient.layout;
 		Minecraft client = Minecraft.getInstance();
@@ -32,7 +31,7 @@ public final class FrameCrossing {
 		}
 		int now = layout.regionOfX(Mth.floor(client.gameRenderer.mainCamera().position().x));
 		int[] m = face >= 0 && face != now ? layout.motion(face, now) : null;
-		// Opposite faces never meet, but the space region meets every face, the bottom one too.
+		// 相对的面永远不会相接，但太空区域与每个面都相接，包括底面。
 		motion = m != null && (m[4] != -1 || face == SeamLayout.SPACE || now == SeamLayout.SPACE) ? m : null;
 		face = now;
 	}
@@ -46,14 +45,14 @@ public final class FrameCrossing {
 		return new Vector3d(m[0] * x + m[1] * y + m[2] * z + m[9], m[3] * x + m[4] * y + m[5] * z + m[10], m[6] * x + m[7] * y + m[8] * z + m[11]);
 	}
 
-	/** The turn from the frame of the new face back into the one of the old face, or the identity outside a crossing. */
+	/** 从新面坐标系转回旧面坐标系的旋转；不在跨越过程中时为单位变换。 */
 	public static Matrix3f backTurn() {
 		int[] m = motion;
-		// The columns of the transpose of R are its rows.
+		// R 的转置的列就是 R 的行。
 		return m == null ? new Matrix3f() : new Matrix3f(m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7], m[8]);
 	}
 
-	/** A model view matrix of the last frame. Other matrices, such as the projection, are not affine and stay as they are. */
+	/** 上一帧的模型视图矩阵。其他矩阵（例如投影矩阵）不是仿射的，保持原样。 */
 	public static Matrix4fc modelView(Matrix4fc previous) {
 		int[] m = motion;
 		if (m == null || !previous.isAffine()) {

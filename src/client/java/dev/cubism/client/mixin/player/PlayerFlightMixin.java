@@ -8,7 +8,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
 
-/** The local player flies with the physics of vanilla in the air frame of {@link CubeFlight}. */
+/** 本地玩家在 {@link CubeFlight} 的空中坐标系中以原版物理飞行。 */
 @Mixin(Player.class)
 public abstract class PlayerFlightMixin {
 	@WrapMethod(method = "travel")

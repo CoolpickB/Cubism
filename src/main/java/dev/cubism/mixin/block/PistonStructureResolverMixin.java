@@ -19,8 +19,8 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
 /**
- * A block that a piston would move across a seam must be able to stand on the next face. A block that cannot turn
- * 90 degrees, or a next face that is not loaded, would lose the block, so the piston treats it as immovable.
+ * 活塞要推动越过接缝的方块必须能够立在下一个面上。无法旋转 90 度的方块，或未加载的下一个面，
+ * 都会导致方块丢失，因此活塞将其视为不可移动。
  */
 @Mixin(PistonStructureResolver.class)
 public abstract class PistonStructureResolverMixin {
@@ -32,7 +32,7 @@ public abstract class PistonStructureResolverMixin {
 		BlockState state, Level level, BlockPos pos, Direction direction, boolean allowDestroyable, Direction connectionDirection, Operation<Boolean> original
 	) {
 		boolean pushable = original.call(state, level, pos, direction, allowDestroyable, connectionDirection);
-		// A block that pops when pushed does not move.
+		// 被推动时会掉落的方块不会移动。
 		if (!pushable || state.isAir() || allowDestroyable && state.getPistonPushReaction() == PushReaction.POPPED
 			|| !(level instanceof ServerLevel serverLevel)) {
 			return pushable;
@@ -50,9 +50,9 @@ public abstract class PistonStructureResolverMixin {
 	}
 
 	/**
-	 * A block across a seam that cannot turn reads as air, so the piston moved the line into it, the move across the
-	 * seam was refused, and the moved block was lost. The piston sees it as an immovable block. A block that would pop
-	 * in vanilla blocks the piston too: popping it from the other face is not done.
+	 * 越过接缝且无法旋转的方块读取为空气，因此活塞会把推动线推入其中，越过接缝的移动被拒绝，
+	 * 被移动的方块随之丢失。活塞将其视为不可移动的方块。在原版中会掉落的方块也会阻挡活塞：
+	 * 不会从另一个面使其掉落。
 	 */
 	@WrapOperation(
 		method = "*",

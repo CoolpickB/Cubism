@@ -13,8 +13,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * The crosshair target moves to the owner position after the pick, because the pick compares the block hit with
- * entity hits by distance in the region of the player.
+ * 准星目标在选取之后移到所有者位置，因为选取会在玩家所在区域中按距离比较方块命中和实体命中。
  */
 @Mixin(Minecraft.class)
 public abstract class MinecraftMixin {

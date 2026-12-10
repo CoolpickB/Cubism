@@ -16,7 +16,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class LightmapMixin {
 	@Shadow @Final private GpuTexture texture;
 
-	/** Each lightmap is copied into the stacked one of the faces, see {@link FaceLightmaps#rendered}. */
+	/** 每张光照贴图都会复制到各面堆叠的光照贴图中，参见 {@link FaceLightmaps#rendered}。 */
 	@ModifyArg(
 		method = "<init>",
 		at = @At(value = "INVOKE", target = "Lcom/mojang/renderpearl/api/device/GpuDevice;createTexture(Ljava/lang/String;ILcom/mojang/renderpearl/api/GpuFormat;IIII)Lcom/mojang/renderpearl/api/textures/GpuTexture;"),

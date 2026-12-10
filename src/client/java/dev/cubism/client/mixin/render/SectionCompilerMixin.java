@@ -21,12 +21,12 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * A section draws only the blocks inside its wedge. The blocks outside it belong to another face, which draws them
- * itself, and leftover feature blocks there, such as tree tops that grew past the diagonal, would float in its sky.
+ * 区段只绘制其楔形内的方块。楔形外的方块属于另一个面，由该面自行绘制；而那里残留的地物方块，
+ * 例如长过对角线的树冠，会漂浮在本面的天空中。
  */
 @Mixin(SectionCompiler.class)
 public abstract class SectionCompilerMixin {
-	/** The section that this worker compiles. Its buffers are made inside the lambdas of compile, which cannot read it. */
+	/** 该工作线程正在编译的区段。其缓冲区在 compile 的 lambda 中创建，而 lambda 无法读取它。 */
 	@Unique private static final ThreadLocal<SectionPos> cubism$compiling = new ThreadLocal<>();
 
 	@Inject(method = "compile", at = @At("HEAD"))

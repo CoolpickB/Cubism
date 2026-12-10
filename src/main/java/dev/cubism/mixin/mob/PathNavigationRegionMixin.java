@@ -20,9 +20,8 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * Outside its wedge, a face region holds only cleared air, so a path toward a target across a seam would end at the
- * diagonal. The pathfinder reads those blocks from the face that owns them. The blocks keep the orientation of their
- * own face, which is exact for full blocks.
+ * 在楔形之外，面区域只有被清空的空气，因此通往越过接缝的目标的路径会在对角线处终止。
+ * 寻路器从拥有这些方块的面读取它们。这些方块保留其自身所在面的朝向，对完整方块来说这是精确的。
  */
 @Mixin(PathNavigationRegion.class)
 public abstract class PathNavigationRegionMixin {
@@ -50,7 +49,7 @@ public abstract class PathNavigationRegionMixin {
 		}
 	}
 
-	// The region copies only the chunks around the path, and owner positions lie in another face region.
+	// 该区域只复制路径周围的区块，而所有者坐标位于另一个面区域中。
 	@Inject(method = "getChunk(II)Lnet/minecraft/world/level/chunk/ChunkAccess;", at = @At("RETURN"), cancellable = true)
 	private void cubism$loadedChunkOutsideRegion(int chunkX, int chunkZ, CallbackInfoReturnable<ChunkAccess> cir) {
 		if (cir.getReturnValue() instanceof EmptyLevelChunk && SeamLayout.of(this.level) != null) {
@@ -61,7 +60,7 @@ public abstract class PathNavigationRegionMixin {
 		}
 	}
 
-	/** The position of the real block, or null when the position is inside its wedge or in no region. */
+	/** 真实方块的位置；当该位置在其楔形内或不在任何区域中时为 null。 */
 	@Unique
 	private @Nullable BlockPos cubism$owner(BlockPos pos) {
 		SeamLayout layout = SeamLayout.of(this.level);

@@ -13,7 +13,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 
-/** The block under an entity past the wedge of its region is the block across the seam (see {@link SeamContact}). */
+/** 位于其区域楔形之外的实体下方的方块，就是接缝另一侧的方块（见 {@link SeamContact}）。 */
 @Mixin(Entity.class)
 public abstract class EntityContactMixin {
 	@Shadow public abstract BlockPos getOnPosLegacy();

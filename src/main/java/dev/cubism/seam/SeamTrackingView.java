@@ -16,13 +16,12 @@ import net.minecraft.world.level.chunk.status.ChunkStatus;
 import java.util.function.Consumer;
 
 /**
- * The vanilla square of chunks around a player, plus the chunks of neighbor faces that the player sees across seams.
- * {@code nearSeamChunks} are the seam chunks closest to the player. They load without waiting for the square, as the
- * ground across a seam is next to the player. The rest of the seam chunks load outward with the square.
- * {@code simulatedSeamChunks} are the seam chunks within simulation distance, where entities and blocks tick.
- * The square counts only the chunks of the face region of the player, given in chunk coordinates with exclusive
- * maximums. A large view distance makes the square reach into the regions next to it in storage, which can be the
- * opposite face, and the chunks there are not across a seam from the player.
+ * 玩家周围的原版区块方阵，加上玩家跨接缝看到的相邻面的区块。
+ * {@code nearSeamChunks} 是离玩家最近的接缝区块。它们无需等待方阵即可加载，因为接缝对面的地面就在玩家旁边。
+ * 其余接缝区块随方阵向外加载。
+ * {@code simulatedSeamChunks} 是位于模拟距离内的接缝区块，实体和方块在其中执行刻。
+ * 方阵只计入玩家所在面区域的区块，以区块坐标给出，最大值不包含在内。较大的视距会使方阵延伸到存储中相邻的
+ * 区域（可能是对面的面），而那里的区块并不在玩家的接缝对面。
  */
 public record SeamTrackingView(
 	ChunkTrackingView.Positioned base, int regionMinX, int regionMaxX, int regionMinZ, int regionMaxZ, LongSet seamChunks, LongSet nearSeamChunks, LongSet simulatedSeamChunks
@@ -30,8 +29,8 @@ public record SeamTrackingView(
 	public static final int REFRESH_TICKS = 20;
 
 	/**
-	 * Radius 1 gives the chunk the block-ticking level. ChunkMap sends a chunk to players only when it reaches that
-	 * level. Entities tick only at the entity-ticking level, which needs radius 2.
+	 * 半径 1 让区块达到方块刻级别。ChunkMap 只有在区块达到该级别时才将其发送给玩家。实体只在实体刻级别执行刻，
+	 * 这需要半径 2。
 	 */
 	public void addTickets(ServerLevel level, ServerPlayer player) {
 		for (long chunk : this.nearSeamChunks) {
@@ -57,13 +56,11 @@ public record SeamTrackingView(
 	}
 
 	/**
-	 * Vanilla gives the square its tickets a few chunks at a time, nearest first. A seam ticket skips that queue, so
-	 * seam chunks that were not generated yet held the square back: after a join the player saw nothing of the ground
-	 * around them for 15 s. The seam chunks get tickets out to one chunk past the rings of the square that are loaded,
-	 * so the two load outward together. A tenth of a ring may stay behind, so that a chunk that does not load does not
-	 * hold the seam chunks back.
+	 * 原版每次给方阵分配少量区块的加载票，最近的优先。接缝加载票跳过该队列，所以尚未生成的接缝区块曾拖住方阵：
+	 * 加入后玩家有 15 秒看不到周围的任何地面。接缝区块获得的加载票只延伸到方阵已加载的环之外一个区块，
+	 * 使两者一起向外加载。允许落后十分之一环，这样一个加载不了的区块不会拖住接缝区块。
 	 *
-	 * @return the distance in chunks out to which the rings of the square are loaded, or -1 if the center is not
+	 * @return 方阵各环已加载到的距离（以区块计），若中心未加载则为 -1
 	 */
 	private int loadedRings(ServerLevel level) {
 		Long2ObjectLinkedOpenHashMap<ChunkHolder> visible = ((ChunkMapAccessor) level.getChunkSource().chunkMap).cubism$visibleChunkMap();
@@ -122,7 +119,7 @@ public record SeamTrackingView(
 		}
 	}
 
-	/** Calls {@code onEnter} and {@code onLeave} for the chunks that are in only one of the two views. */
+	/** 对仅存在于两个视图之一中的区块调用 {@code onEnter} 和 {@code onLeave}。 */
 	public static void difference(ChunkTrackingView from, ChunkTrackingView to, Consumer<ChunkPos> onEnter, Consumer<ChunkPos> onLeave) {
 		from.forEach(pos -> {
 			if (!to.contains(pos)) {

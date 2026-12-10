@@ -7,11 +7,10 @@ import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.world.entity.Entity;
 
 /**
- * Reads the roll of the Do a Barrel Roll mod, through the interface that it adds to every entity. While it
- * rolls the player, its camera has no level to keep, so the view does not tilt over the edges and the mouse turns the
- * look its own way. A crossing keeps the roll, so the wings stay level with the new face as they were with the last
- * one. Turned with the face, the roll left the glide banked to the new face, and the banking of the mod turned it in
- * circles. The camera eases the change of the screen up as it does at every crossing.
+ * 通过 Do a Barrel Roll 模组为每个实体添加的接口读取其翻滚角。当它让玩家翻滚时，其相机没有需要保持的水平面，
+ * 因此视角不会在棱上倾斜，鼠标也按它自己的方式转动视线。跨越会保留翻滚角，因此机翼与新面保持水平，
+ * 就像之前与上一个面保持水平一样。若随面一起转动，翻滚会让滑翔相对新面倾斜，而该模组的倾斜转向会让它
+ * 不停绕圈。相机会像每次跨越时一样平滑屏幕上方的变化。
  */
 public final class BarrelRoll {
 	private static final MethodHandle IS_ROLLING;
@@ -44,7 +43,7 @@ public final class BarrelRoll {
 		}
 	}
 
-	/** The roll in degrees. The camera rolls by its negative about the look. */
+	/** 翻滚角，单位为度。相机绕视线按其相反数翻滚。 */
 	public static float roll(Entity entity) {
 		try {
 			return (float) GET_ROLL.invoke(entity);

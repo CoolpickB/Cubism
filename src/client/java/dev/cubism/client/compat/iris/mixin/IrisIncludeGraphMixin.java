@@ -11,7 +11,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** Hands every file of a shader pack to {@link CubeShaderPatch} as Iris reads it. */
+/** 在 Iris 读取光影包的每个文件时，将其交给 {@link CubeShaderPatch}。 */
 @Mixin(value = IncludeGraph.class, remap = false)
 public abstract class IrisIncludeGraphMixin {
 	@Inject(method = "readFile", at = @At("RETURN"), cancellable = true)

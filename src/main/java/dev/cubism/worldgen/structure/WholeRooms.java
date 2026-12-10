@@ -13,49 +13,43 @@ import net.minecraft.world.level.levelgen.structure.pools.StructurePoolElement;
 import java.util.List;
 
 /**
- * Keeps the rooms of an underground jigsaw structure (an ancient city, trial chambers) whole at the diagonal. The fold
- * about the hinge (see {@link SeamFold.Fold#atDepth}) lets each face draw its own side of the diagonal. For a passage
- * that makes a clean corner, because its cross section is the same along its length. For a room it shows a sliver: the
- * part of the room near the diagonal appears on both faces. So a room must lie wholly on one face, and only that face
- * draws it. Passages and small pieces still cross.
+ * 让地下拼图结构（远古城市、试炼密室）的房间在对角线处保持完整。绕铰链的折叠（见 {@link SeamFold.Fold#atDepth}）让每个面绘制
+ * 对角线上属于自己的一侧。对于通道，这会形成干净的拐角，因为其横截面沿长度方向不变。对于房间，这会显出碎片：房间靠近对角线的部分
+ * 会同时出现在两个面上。因此房间必须完全位于一个面上，并只由该面绘制。通道和小部件仍可跨越。
  */
 public final class WholeRooms {
-	/** Pieces this low, such as a chest or a spawner, are no taller than the slivers of the corner. */
+	/** 这么矮的部件（例如箱子或刷怪笼）不比拐角处的碎片更高。 */
 	private static final int SMALL_HEIGHT = 4;
 	private static final String[] PASSAGES = {
 		"trial_chambers/corridor/", "trial_chambers/hallway/", "ancient_city/walls/", "ancient_city/city_center/walls/", "ancient_city/city/entrance/"
 	};
 
-	/** The tallest piece, in blocks, that the fold bends without a visible cut. */
+	/** 折叠可以弯折而不出现可见切口的最高部件（以格为单位）。 */
 	private static final int FLAT_HEIGHT = 3;
-	/** The farthest, in blocks, that a jigsaw structure moves to take its start piece off an edge row. */
+	/** 拼图结构为使其起始部件离开棱行所移动的最远距离（以格为单位）。 */
 	private static final int MAX_NUDGE = 4;
 
 	private WholeRooms() {
 	}
 
 	/**
-	 * Whether the jigsaw placer must refuse a child piece. The fold opens a gap above an edge, so a house on both sides
-	 * of it would show a cut. A flat piece, such as a road or a field, bends over the edge without a cut and stays. An
-	 * underground room must lie wholly on one face. {@code template} is the box of the template, whose height counts:
-	 * {@code placed} is taller for a piece with connectors of its own, which the expansion hack makes room for, so a road
-	 * would pass as tall. {@code first} is the box of the first piece of the structure, which sets the hinge.
+	 * 拼图放置器是否必须拒绝一个子部件。折叠会在棱上方打开一道缝隙，因此跨在棱两侧的房屋会显出切口。平坦的部件（例如道路或农田）
+	 * 可以无切口地弯过棱，予以保留。地下房间必须完全位于一个面上。{@code template} 是模板的包围盒，以其高度为准：对于自带连接器的部件，
+	 * {@code placed} 会更高（扩展技巧为其留出空间），这样道路就会被当作高部件。{@code first} 是结构第一个部件的包围盒，它决定铰链。
 	 */
 	public static boolean refusesChild(SeamLayout layout, StructurePoolElement element, BoundingBox placed, BoundingBox template, BoundingBox first) {
 		if (layout.splitsAtEdge(placed, template.getYSpan() > FLAT_HEIGHT)) {
 			return true;
 		}
-		// In the Nether each piece folds at its own height (see FoldedStarts#copy).
+		// 在下界，每个部件在其自身高度处折叠（见 FoldedStarts#copy）。
 		int hinge = layout.hingeDepth((layout.nether ? placed : first).getCenter().getY());
 		return hinge != 0 && isRoom(element, placed) && !onOneFace(layout, placed, hinge);
 	}
 
 	/**
-	 * Moves a jigsaw structure whose start piece reaches a few blocks over an edge row, so that the start piece lies
-	 * wholly on one side. The placer checks only the children, so a one-piece structure, such as a tower, could stand
-	 * on the edge row with the rest of it past the edge. The edge row folds onto both faces, so each face drew its own
-	 * copy of that column. The structure moves to the side that holds more of the start piece. Returns the start
-	 * unchanged when the move is too far or would put another tall piece across an edge.
+	 * 移动起始部件越过棱行几格的拼图结构，使起始部件完全位于一侧。放置器只检查子部件，因此单部件结构（例如塔）可能立在棱行上，
+	 * 其余部分越过棱。棱行会折叠到两个面上，因此每个面都绘制了该列的一份副本。结构会移到容纳起始部件较多的那一侧。当移动距离过远，
+	 * 或会使另一个高部件跨棱时，原样返回起点。
 	 */
 	public static StructureStart offEdge(SeamLayout layout, StructureStart start) {
 		List<StructurePiece> pieces = start.getPieces();
@@ -83,8 +77,8 @@ public final class WholeRooms {
 	}
 
 	/**
-	 * The move along one axis that takes {@code min} to {@code max} off the edge row at {@code r} or {@code -r}, to the
-	 * side that holds more of it, or 0 when it is not on an edge row or the move is longer than {@link #MAX_NUDGE}.
+	 * 沿一个轴的移动量，使 {@code min} 到 {@code max} 离开位于 {@code r} 或 {@code -r} 的棱行，移向容纳其较多部分的一侧；
+	 * 当它不在棱行上或移动距离超过 {@link #MAX_NUDGE} 时为 0。
 	 */
 	private static int nudge(int min, int max, int r) {
 		int move;
@@ -102,7 +96,7 @@ public final class WholeRooms {
 		return Math.abs(move) <= MAX_NUDGE ? move : 0;
 	}
 
-	/** Every piece taller than a small one is a room, unless it is a single template from a passage pool. */
+	/** 每个比小部件更高的部件都是房间，除非它是来自通道池的单个模板。 */
 	public static boolean isRoom(StructurePoolElement element, BoundingBox box) {
 		if (box.getYSpan() <= SMALL_HEIGHT) {
 			return false;
@@ -127,8 +121,8 @@ public final class WholeRooms {
 	}
 
 	/**
-	 * Whether a room of a structure with its hinge at {@code hingeDepth} lies wholly on one face: in the wedge of its own
-	 * face, or, folded over the nearest edge, in the wedge of the next face, but not both.
+	 * 铰链位于 {@code hingeDepth} 的结构中的房间是否完全位于一个面上：在其自身面的楔形中，或沿最近的棱折叠后在下一个面的楔形中，
+	 * 但不能两者皆是。
 	 */
 	public static boolean onOneFace(SeamLayout layout, BoundingBox box, int hingeDepth) {
 		int face = layout.faceIndexAt((box.minX() + box.maxX()) / 2);
@@ -139,7 +133,7 @@ public final class WholeRooms {
 		return inWedge(layout, box) != inWedge(layout, folded);
 	}
 
-	/** Whether all of the box lies in the wedge of the face whose region holds it. */
+	/** 包围盒是否完全位于其所在区域对应面的楔形中。 */
 	public static boolean inWedge(SeamLayout layout, BoundingBox box) {
 		for (int y : new int[] {box.minY(), box.maxY()}) {
 			for (int x : new int[] {box.minX(), box.maxX()}) {

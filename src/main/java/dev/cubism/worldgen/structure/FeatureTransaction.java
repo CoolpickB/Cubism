@@ -14,17 +14,15 @@ import org.jspecify.annotations.Nullable;
 import java.util.function.BooleanSupplier;
 
 /**
- * Places a feature whole or not at all. Near the diagonal of a face, the wedge rule refuses the writes that fall into the
- * space of the next face. A feature cut there, such as an ice spike that loses its base or a dungeon that loses a wall,
- * would leave a sliver, so all of its writes are undone. A cut feature is one with a refused block next to a block that
- * it kept. A block that the feature read as the stone of another face, and so skipped without a write, counts as refused:
- * an iceberg under the sea is cut that way. A feature that loses only loose blocks, such as a flower at the side of a
- * patch, stays.
+ * 要么完整放置一个地物，要么完全不放置。在面的对角线附近，楔形规则会拒绝落入下一个面空间的写入。在那里被截断的地物（例如失去
+ * 底座的冰刺或失去一面墙的地牢）会留下碎片，因此它的所有写入都会被撤销。被截断的地物是指有一个被拒绝的方块紧邻它保留的方块。
+ * 地物读取为另一个面的石头、因而未写入就跳过的方块，也算作被拒绝：海底的冰山就是这样被截断的。只失去零散方块的地物（例如
+ * 花丛边缘的一朵花）会保留。
  */
 public final class FeatureTransaction {
 	/**
-	 * Only a feature that starts this close to the side of its wedge can reach past it. The side leans inward with depth,
-	 * so a feature that reaches far down, such as an iceberg under the sea, is cut from further away than its width.
+	 * 只有起点离其楔形边这么近的地物才可能越过它。楔形边随深度向内倾斜，因此向下延伸很远的地物（例如海底的冰山）会在比其宽度
+	 * 更远的距离就被截断。
 	 */
 	private static final int REACH = 64;
 	private static final ThreadLocal<@Nullable FeatureTransaction> OPEN = new ThreadLocal<>();
@@ -59,7 +57,7 @@ public final class FeatureTransaction {
 		return false;
 	}
 
-	/** Called by the region before a write. Returns the open transaction, so that the region can report the write. */
+	/** 由区域在写入前调用。返回打开的事务，以便区域能报告这次写入。 */
 	public static @Nullable FeatureTransaction open() {
 		return OPEN.get();
 	}

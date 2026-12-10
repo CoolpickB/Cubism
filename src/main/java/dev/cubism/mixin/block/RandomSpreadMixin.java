@@ -12,11 +12,11 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
 /**
- * Grass, mycelium and small mushrooms spread to a random position near them, then test the blocks above or below it.
- * Bone meal on grass walks the same way to place grass and flowers.
- * Past the wedge the position reads the block of the next face, but above and below there are sideways on that face,
- * so grass spread onto covered dirt and passed over open dirt. The position becomes the one on the next face, where
- * the test and the new block use that face's own up.
+ * 草方块、菌丝和小型蘑菇会扩散到附近的随机位置，然后检测该位置上方或下方的方块。
+ * 在草方块上使用骨粉也会以相同方式游走来放置草和花。
+ * 越过楔形后，该位置读取下一个面的方块，但上方和下方在那个面上是横向的，
+ * 因此草会扩散到被覆盖的泥土上，而跳过裸露的泥土。该位置会变为下一个面上的位置，
+ * 在那里检测和新方块都使用该面自己的上方。
  */
 @Mixin({SpreadingSnowyBlock.class, MushroomBlock.class, GrassBlock.class})
 public abstract class RandomSpreadMixin {

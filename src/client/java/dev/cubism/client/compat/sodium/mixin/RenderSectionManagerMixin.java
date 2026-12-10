@@ -16,10 +16,10 @@ import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 
 /**
- * Sodium draws a frame without occlusion culling when the camera moves more than 32 blocks in one frame, and returns to
- * culling below 20. It reads the step from the camera, whose storage position jumps from one face region to the next at
- * an edge. Each manager measures the step from the camera position in the frame of its own face, which moves
- * continuously across an edge. Thresholds are those of {@link AsyncCameraTimingControl}.
+ * 当相机在一帧内移动超过 32 个方块时，Sodium 会在不进行遮挡剔除的情况下绘制该帧，低于 20 时恢复
+ * 剔除。它从相机读取步长，而相机的存储坐标在棱处会从一个面区域跳到下一个面区域。
+ * 每个管理器都从相机在其自身面坐标系中的位置测量步长，该位置在跨越棱时连续
+ * 移动。阈值与 {@link AsyncCameraTimingControl} 的相同。
  */
 @Mixin(RenderSectionManager.class)
 public abstract class RenderSectionManagerMixin {
@@ -49,7 +49,7 @@ public abstract class RenderSectionManagerMixin {
 		return this.cubism$sync;
 	}
 
-	/** The render lists follow right after this call. {@link VisibleChunkCollectorMixin} measures them with this distance. */
+	/** 渲染列表紧随此调用之后。{@link VisibleChunkCollectorMixin} 用这个距离测量它们。 */
 	@WrapOperation(method = {"readRenderListFromTree", "renderOutOfGraph"}, at = @At(value = "INVOKE",
 		target = "Lnet/caffeinemc/mods/sodium/client/render/chunk/RenderSectionManager;getSearchDistance(Lnet/caffeinemc/mods/sodium/client/util/FogParameters;)F"))
 	private float cubism$keepSearchDistance(RenderSectionManager manager, FogParameters fog, Operation<Float> original) {

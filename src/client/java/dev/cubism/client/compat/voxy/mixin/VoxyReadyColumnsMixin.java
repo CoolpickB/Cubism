@@ -29,11 +29,11 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * Voxy has no level of detail yet for a chunk that loads inside the draw distance of Sodium, so it stores the chunk and
- * shows its level of detail, refining over some frames, until Sodium builds the chunk. The sections of such a chunk that
- * Sodium has not built yet hide the level of detail too, so the chunk shows only its blocks. Sodium does not visit these
- * sections when it lists what it draws, so they are found here. A chunk that loads past the draw distance, or that Voxy
- * stored on an earlier visit, already has a fine level of detail, so it keeps it until Sodium builds the chunk.
+ * 对于在 Sodium 绘制距离内加载的区块，Voxy 还没有细节层级，因此它会存储该区块并
+ * 显示其细节层级（在若干帧内逐步细化），直到 Sodium 构建该区块。这类区块中
+ * Sodium 尚未构建的区段也会隐藏细节层级，因此该区块只显示其方块。Sodium 在列出要绘制的内容时
+ * 不会访问这些区段，所以在这里找出它们。在绘制距离之外加载的区块，或 Voxy
+ * 在之前访问中存储过的区块，已经具有精细的细节层级，因此会保留它，直到 Sodium 构建该区块。
  */
 @Mixin(value = RenderSectionManager.class, remap = false)
 public abstract class VoxyReadyColumnsMixin {
@@ -45,7 +45,7 @@ public abstract class VoxyReadyColumnsMixin {
 	@Final
 	private SectionStorage renderSections;
 
-	/** The chunks that loaded inside the draw distance and still have sections to build. */
+	/** 在绘制距离内加载且仍有区段待构建的区块。 */
 	@Unique
 	private final LongOpenHashSet cubism$fresh = new LongOpenHashSet();
 
@@ -59,9 +59,9 @@ public abstract class VoxyReadyColumnsMixin {
 		if (system == null || system.visbleSectionStream == null || chunk == null || ClientConfig.voxyHide < 2) {
 			return;
 		}
-		// A chunk whose top section Voxy has stored, from an earlier visit, already shows a fine level of detail, which
-		// stays until Sodium builds the chunk. The column in the middle of a chunk at an edge can lie all past the
-		// diagonal, where storage holds only air, and such a chunk showed as nothing until Sodium built it.
+		// Voxy 已存储其顶部区段（来自之前访问）的区块已经显示精细的细节层级，
+		// 并会保留到 Sodium 构建该区块。棱处区块中间的柱可能完全位于
+		// 对角线之外，那里的存储只有空气，这样的区块在 Sodium 构建它之前什么都不显示。
 		int minY = this.level.getMinSectionY();
 		int top = this.level.getMaxSectionY();
 		while (top >= minY && chunk.getSection(top - minY).hasOnlyAir()) {
@@ -71,7 +71,7 @@ public abstract class VoxyReadyColumnsMixin {
 			return;
 		}
 		this.cubism$fresh.add(ChunkPos.pack(x, z));
-		// Voxy shows the chunk once it stores it, and the set is filled again only when Sodium next builds its list.
+		// Voxy 一旦存储该区块就会显示它，而该集合只在 Sodium 下次构建其列表时才会重新填充。
 		StreamedBoundStore store = VoxyFaces.active() ? VoxyFaces.store(system, SeamFaces.faceOfChunk(x)) : system.visbleSectionStream;
 		for (int y = minY; y <= this.level.getMaxSectionY(); y++) {
 			if (!chunk.getSection(y - minY).hasOnlyAir()) {
@@ -112,7 +112,7 @@ public abstract class VoxyReadyColumnsMixin {
 			long column = columns.nextLong();
 			int x = ChunkPos.getX(column);
 			int z = ChunkPos.getZ(column);
-			// The same cylinder test that Sodium does on each section before it draws it.
+			// 与 Sodium 在绘制每个区段之前进行的圆柱检测相同。
 			float dx = nearestToZero((x << 4) - camera.intX - 1, (x << 4) - camera.intX + 17) - camera.fracX;
 			float dz = nearestToZero((z << 4) - camera.intZ - 1, (z << 4) - camera.intZ + 17) - camera.fracZ;
 			LevelChunk chunk = this.level.getChunkSource().getChunk(x, z, ChunkStatus.FULL, false);

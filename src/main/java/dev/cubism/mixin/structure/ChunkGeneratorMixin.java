@@ -24,7 +24,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** {@link net.minecraft.server.level.ChunkMap} calls this right after it makes the RandomState of a level. */
+/** {@link net.minecraft.server.level.ChunkMap} 在创建某个 level 的 RandomState 之后立即调用此方法。 */
 @Mixin(ChunkGenerator.class)
 public abstract class ChunkGeneratorMixin {
 	@Inject(method = "createState", at = @At("HEAD"))
@@ -35,7 +35,7 @@ public abstract class ChunkGeneratorMixin {
 		CallbackInfoReturnable<ChunkGeneratorStructureState> cir
 	) {
 		if ((Object) this instanceof NoiseBasedChunkGenerator generator && SeamLayout.isNether(generator)) {
-			// The server makes the overworld first. A cube Nether beside a world without a cube gets the smallest cube.
+			// 服务器首先创建主世界。位于无立方体世界旁的立方体下界会得到最小的立方体。
 			SeamLayout overworld = SeamLayout.ofServerLevel(Level.OVERWORLD);
 			SeamLayout layout = SeamLayout.nether(overworld != null ? overworld : new SeamLayout(CubeSettings.DEFAULT.diameterChunks()));
 			((CubeSettings.Holder) (Object) generator).cubism$setLayout(layout);
@@ -60,7 +60,7 @@ public abstract class ChunkGeneratorMixin {
 		}
 	}
 
-	/** After the starts of a chunk, the starts of other faces that fold over an edge into it. */
+	/** 在某区块的结构起点之后，加上其他面中越过棱折叠进该区块的结构起点。 */
 	@Inject(method = "createStructures", at = @At("TAIL"))
 	private void cubism$foldStarts(
 		RegistryAccess registries,

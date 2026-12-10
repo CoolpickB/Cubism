@@ -11,7 +11,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Logs the stages of a world load to the {@link LoadTrace}. */
+/** 将世界加载的各个阶段记录到 {@link LoadTrace}。 */
 @Mixin(LevelLoadTracker.class)
 public abstract class LevelLoadTrackerMixin {
 	@Inject(method = "start", at = @At("HEAD"))

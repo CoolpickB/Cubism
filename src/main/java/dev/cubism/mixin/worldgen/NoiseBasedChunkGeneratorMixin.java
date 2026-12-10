@@ -66,9 +66,9 @@ import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 /**
- * Outside its wedge, a face region is first filled with the real cube terrain, so that surface rules, aquifers and
- * carvers near the wedge wall see the same neighbors as in the cube. When the terrain step is done, that space is
- * cleared, because it belongs to other faces.
+ * 在楔形之外，面区域首先用真实的立方体地形填充，这样楔形壁附近的表面规则、含水层和
+ * 雕刻器看到的相邻方块与立方体中相同。地形步骤完成后，该空间会被
+ * 清空，因为它属于其他面。
  */
 @Mixin(NoiseBasedChunkGenerator.class)
 public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Holder {
@@ -83,7 +83,7 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 	@Unique
 	private volatile @Nullable SeamLayout cubism$layout;
 
-	/** The noise column of the overworld cube, lowered under a deep core, or null to compute it again. */
+	/** 主世界立方体的噪声列，在深核心下方会降低；为 null 时重新计算。 */
 	@Unique
 	private volatile @Nullable NoiseSettings cubism$column;
 
@@ -93,13 +93,13 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 	@Unique
 	private static final int SEA_SURFACE_DEPTH = 8;
 
-	/** The width of an aquifer cell along the face. */
+	/** 含水层单元格沿面方向的宽度。 */
 	@Unique
 	private static final int AQUIFER_CELL_WIDTH = 16;
 
 	/**
-	 * The vanilla codec, with the cube settings as an optional field. The chunk generator registry takes the codec
-	 * from this field after the class is initialized, so the registry gets this one.
+	 * 原版编解码器，并带有作为可选字段的立方体设置。区块生成器注册表在类初始化之后
+	 * 从该字段获取编解码器，因此注册表得到的是这一个。
 	 */
 	@Inject(method = "<clinit>", at = @At("TAIL"))
 	private static void cubism$codecWithSettings(CallbackInfo ci) {
@@ -126,8 +126,8 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 	}
 
 	/**
-	 * Under a core deeper than the default column, terrain noise starts as low as the column of the world, which the
-	 * dimension type of its layers sets. The cube keeps its noise settings, by which the mod finds the cube.
+	 * 在比默认列更深的核心下方，地形噪声从世界列的最低处开始，该列由其层的
+	 * 维度类型设定。立方体保留其噪声设置，本模组据此识别立方体。
 	 */
 	@ModifyExpressionValue(
 		method = {"iterateNoiseColumn", "buildTerrain", "getGenDepth", "getMinY"},
@@ -146,7 +146,7 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 		return column;
 	}
 
-	/** A chunk fills its terrain from its {@link SeamLayout#generationFloor}. The noise under it was wasted work. */
+	/** 区块从其 {@link SeamLayout#generationFloor} 开始填充地形。其下方的噪声是白费的工作。 */
 	@ModifyExpressionValue(
 		method = "buildTerrain",
 		at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/levelgen/NoiseSettings;clampToHeightAccessor(Lnet/minecraft/world/level/LevelHeightAccessor;)Lnet/minecraft/world/level/levelgen/NoiseSettings;")
@@ -161,8 +161,8 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 	}
 
 	/**
-	 * Caves are carved with the aquifer of the terrain step, which holds only the part of the column that
-	 * {@link #cubism$fromWedgeFloor} fills. A cave under it would read past the aquifer, and that part is cleared anyway.
+	 * 洞穴使用地形步骤的含水层进行雕刻，该含水层只包含列中由
+	 * {@link #cubism$fromWedgeFloor} 填充的部分。其下方的洞穴会读到含水层之外，而那部分无论如何都会被清空。
 	 */
 	@WrapOperation(
 		method = "applyCarvingMask",
@@ -195,14 +195,14 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 	private Supplier<Aquifer.FluidPicker> globalFluidPicker;
 
 	/**
-	 * The vanilla sea is flat in each face frame. Next to an edge the rounded ground sinks under it, and the flat sea
-	 * stops at the diagonal as a wall of water. In a seam world, the sea level of a column follows the rounded cube.
-	 * The settings and the layout are known only when the first chunk generates, so the choice is made then.
+	 * 原版海洋在每个面的坐标系中是平的。在棱旁边，圆角化的地面沉到海面之下，平坦的海洋
+	 * 在对角线处止于一堵水墙。在接缝世界中，一列的海平面跟随圆角化的立方体。
+	 * 设置和布局只有在第一个区块生成时才知道，因此在那时做出选择。
 	 * <p>
-	 * Vanilla floods everything under storage Y -54 with lava, but the cube has its whole crust over the bedrock, so
-	 * that would be the whole deep. In the overworld, lava lies only as a sea over the bedrock cube, away from its edges.
-	 * Elsewhere the deep has the water rule of the sea, like the caves above -54 in vanilla. The rule reads the cube
-	 * position, so a position that two faces can see gets the same answer from both.
+	 * 原版把存储 Y -54 以下的一切都灌满熔岩，但立方体的整个地壳都在基岩之上，因此
+	 * 那将是整个深层。在主世界中，熔岩只作为基岩立方体之上的海存在，远离其棱。
+	 * 在其他地方，深层采用海洋的水规则，如同原版中 -54 以上的洞穴。该规则读取立方体
+	 * 坐标，因此两个面都能看到的位置从两者得到相同的结果。
 	 */
 	@Inject(method = "<init>", at = @At("TAIL"))
 	private void cubism$roundedSea(CallbackInfo ci) {
@@ -231,19 +231,19 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 		});
 	}
 
-	/** The edge of the lava sea wanders this far in and out along the face. */
+	/** 熔岩海的边缘沿面方向向内外游移的幅度。 */
 	@Unique
 	private static final float LAVA_SHORE_WOBBLE = 12.0F;
 
-	/** Blocks along the face per turn of the shore wobble. */
+	/** 岸线摆动每一周期沿面方向的方块数。 */
 	@Unique
 	private static final float LAVA_SHORE_WAVELENGTH = 96.0F;
 
-	/** The bank under the lava climbs from the floor to over the lava over this many blocks. */
+	/** 熔岩下方的岸坡在这么多格内从底面爬升到熔岩之上。 */
 	@Unique
 	private static final float LAVA_SHORE_RAMP_IN = 16.0F;
 
-	/** Past the shore, the bank goes down to the floor again over this many blocks, short of the edge of the cube. */
+	/** 越过岸线后，岸坡在这么多格内再次降到底面，在立方体的棱之前结束。 */
 	@Unique
 	private static final float LAVA_SHORE_RAMP_OUT = 20.0F;
 
@@ -251,8 +251,8 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 	private static final SimplexNoise LAVA_SHORE_NOISE = new SimplexNoise(RandomSource.create(0x1A7A5EAL));
 
 	/**
-	 * True for the cube position of a storage position that lies over the face of the bedrock cube up to
-	 * {@link CoreCavern#LAVA_SEA_HEIGHT}, inside the shore, see {@link #cubism$pastShore}.
+	 * 对于位于基岩立方体的面之上、高度不超过 {@link CoreCavern#LAVA_SEA_HEIGHT} 且在岸线之内的
+	 * 存储坐标所对应的立方体坐标，返回 true，见 {@link #cubism$pastShore}。
 	 */
 	@Unique
 	private static boolean cubism$inLavaSea(SeamLayout layout, int x, int y, int z) {
@@ -262,18 +262,18 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 		return cubism$top(cube, layout.centerY) - half <= CoreCavern.LAVA_SEA_HEIGHT && cubism$pastShore(cube, layout.centerY, half) <= 0.0F;
 	}
 
-	/** The distance of a cube position from the center along its largest axis. */
+	/** 立方体坐标沿其最大轴到中心的距离。 */
 	@Unique
 	private static int cubism$top(int[] cube, int centerY) {
 		return Math.max(Math.abs(cube[0]), Math.max(Math.abs(cube[1] - centerY), Math.abs(cube[2])));
 	}
 
 	/**
-	 * How far a cube position lies past the shore of the lava sea, toward the nearest edge of the face of the bedrock
-	 * cube. The nearest edge is across the larger of the two cube axes that are not the face axis. The shore lies about
-	 * {@link CoreCavern#LAVA_SEA_EDGE_MARGIN} in from the edges and wanders, so that it does not run as a straight line across an
-	 * open cave of a large cube. The wobble reads the position on the bedrock cube, so two faces that see one position
-	 * agree, and the height above the floor does not tilt the shore.
+	 * 立方体坐标越过熔岩海岸线多远，朝向基岩立方体的面的最近一条棱。最近的棱位于
+	 * 两个非面轴的立方体轴中较大的那一个方向上。岸线位于距棱约
+	 * {@link CoreCavern#LAVA_SEA_EDGE_MARGIN} 的内侧并会游移，这样它不会作为直线横穿
+	 * 大型立方体的开阔洞穴。摆动读取基岩立方体上的位置，因此看到同一位置的两个面
+	 * 结果一致，且底面以上的高度不会使岸线倾斜。
 	 */
 	@Unique
 	private static float cubism$pastShore(int[] cube, int centerY, int half) {
@@ -288,15 +288,15 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 	}
 
 	/**
-	 * The lava sea is decided once per aquifer cell, so it stopped on the cell lines near its edge, as straight walls of
-	 * lava with no bank in front of them. A bank of stone now rises under the lava to over its surface at the shore and
-	 * goes down again behind it, where open caves reach the floor of the core. Lava of a cell that reaches past the
-	 * shore turns to air. Returns null for the bank, air for cut lava, or the state of the aquifer.
+	 * 熔岩海按每个含水层单元格决定一次，因此它在其边缘附近止于单元格线，形成前方没有岸坡的
+	 * 笔直熔岩墙。现在一道石质岸坡在熔岩下方升起，在岸线处高出熔岩表面，
+	 * 并在其后再次下降，那里开阔的洞穴延伸到核心的底面。单元格中越过
+	 * 岸线的熔岩变为空气。对岸坡返回 null，对被切掉的熔岩返回空气，否则返回含水层的状态。
 	 */
 	@Unique
 	private static @Nullable BlockState cubism$lavaShore(SeamLayout layout, int x, int y, int z, @Nullable BlockState state) {
 		int half = layout.innerBedrockRadius + CoreCavern.BEDROCK_TOP;
-		// The face axis of the storage frame is Y, so a block higher than this lies over the band in every frame.
+		// 存储坐标系的面轴是 Y，因此高于此值的方块在每个坐标系中都位于该带之上。
 		if (y - layout.centerY > half + CoreCavern.LAVA_SEA_HEIGHT + 1 || half <= CoreCavern.LAVA_SEA_EDGE_MARGIN) {
 			return state;
 		}
@@ -316,13 +316,13 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 	}
 
 	/**
-	 * Where the sea bends over a rounded edge, its level drops from column to column, but the aquifer takes the level
-	 * once per aquifer cell. The sea was then flat over each cell, with cliffs of water and pockets of air between
-	 * cells, and the ice of a cold sea showed them as broken shelves. It also built a stone barrier between the water
-	 * of one cell and the air of the next, which stood as a ridge in the open sea. In the rounded band, the open space
-	 * near the sea surface takes the sea of its own column. A barrier near the sea also turns to sea up to one aquifer
-	 * cell in from the band: a cell centered past the edge has no sea, and with a small rounding its barrier stood on
-	 * the face, short of the band, as strips of land along the diagonal.
+	 * 在海洋越过圆角棱弯折的地方，其水位逐列下降，但含水层按每个含水层单元格取一次
+	 * 水位。于是海面在每个单元格上都是平的，单元格之间出现水的悬崖和空气囊，
+	 * 寒冷海洋的冰把它们显示为破碎的台阶。它还会在一个单元格的水与下一个单元格的空气之间
+	 * 建起石质屏障，在开阔海面中形成一道脊。在圆角带中，海面附近的开阔空间
+	 * 采用其自身所在列的海洋。海洋附近的屏障在距该带向内至多一个含水层单元格的范围内也变为海水：
+	 * 中心越过棱的单元格没有海洋，而在圆角较小时其屏障立在面上、在带之前，
+	 * 成为沿对角线的条状陆地。
 	 */
 	@WrapOperation(
 		method = "doFill",
@@ -354,19 +354,19 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 			Aquifer.FluidStatus sea = this.globalFluidPicker.get().computeFluid(x, y, z);
 			return Math.abs(y - sea.fluidLevel()) <= SEA_BARRIER_RANGE ? sea.at(y) : state;
 		}
-		// The aquifer cell at the edge reaches one cell in from the band, and its low level left air under the sea there.
+		// 棱处的含水层单元格从该带向内延伸一个单元格，其较低的水位曾在那里的海面下留下空气。
 		if (!layout.nearEdge(x, z, layout.edgeRounding() + AQUIFER_CELL_WIDTH)) {
 			return state;
 		}
 		Aquifer.FluidStatus sea = this.globalFluidPicker.get().computeFluid(x, y, z);
-		// Above the flat sea level and deeper than the surface layer, the aquifer keeps its own water and dry caves.
+		// 在平坦海平面之上且深于表层的地方，含水层保留其自身的水和干燥洞穴。
 		return y >= sea.fluidLevel() - SEA_SURFACE_DEPTH && y < generator.generatorSettings().value().seaLevel() ? sea.at(y) : state;
 	}
 
 	/**
-	 * Vanilla searches up to 2048 blocks from the origin for land, which leads into other face regions and the space
-	 * between wedges. Here the search stays near the center of the spawn face, away from the mountain rims of the
-	 * edges. The fitness is the vanilla one.
+	 * 原版会从原点起最远搜索 2048 格寻找陆地，这会进入其他面区域以及楔形之间的
+	 * 空间。这里的搜索保持在出生面中心附近，远离各棱的山脉边缘。
+	 * 适宜度采用原版的。
 	 */
 	@WrapOperation(
 		method = "getOrigin",
@@ -377,7 +377,7 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 		if (layout == null) {
 			return original.call(targets, samplers);
 		}
-		// Past Huge, the search stays near the face center: a Planetary face has a billion candidate columns.
+		// 超过 Huge 时，搜索保持在面中心附近：Planetary 面有十亿个候选列。
 		int limit = Math.min(layout.radius / 2, 1024);
 		int offset = layout.offsetX(CubeSettings.of((ChunkGenerator) (Object) this).spawnFaceIndex());
 		BlockPos best = new BlockPos(offset, 0, 0);
@@ -399,9 +399,9 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 	}
 
 	/**
-	 * Structures take their height from this column of the terrain density, before the space outside the wedge is
-	 * cleared. Past an edge that space holds the next face, which stands as a wall up to the top of the cube, and a
-	 * village placed on it floats in the sky of that face. The column reads air there, as the generated chunk does.
+	 * 结构从地形密度的这一列获取高度，这发生在楔形之外的空间被清空之前。在棱之外，
+	 * 该空间容纳的是下一个面，它像一堵墙一样立到立方体顶部，放在上面的村庄
+	 * 会漂浮在那个面的天空中。该列在那里读取为空气，与生成的区块一致。
 	 */
 	@WrapOperation(
 		method = "iterateNoiseColumn",
@@ -416,8 +416,8 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 	}
 
 	/**
-	 * A structure is laid out on the flat plane of its face, and the plane past an edge is folded onto the neighbor
-	 * face (see {@link SeamFold}). The ground of that part is the ground of the neighbor face at the folded column.
+	 * 结构在其所在面的平面上布局，棱之外的平面部分折叠到相邻面上
+	 * （见 {@link SeamFold}）。该部分的地面是相邻面在折叠后列上的地面。
 	 */
 	@WrapMethod(method = "iterateNoiseColumn")
 	private OptionalInt cubism$foldedColumn(
@@ -434,7 +434,7 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 		return original.call(heights, randomState, x, z, column, tester);
 	}
 
-	/** Space and the chunks past every face region have no terrain, see {@code SpaceChunksMixin}. */
+	/** 太空以及每个面区域之外的区块没有地形，见 {@code SpaceChunksMixin}。 */
 	@Inject(method = "buildTerrain", at = @At("HEAD"), cancellable = true)
 	private void cubism$noTerrainInEmptyChunks(
 		ChunkAccess chunk, Blender blender, RandomState randomState, StructureManager structureManager, BiomeManager biomeManager,
@@ -469,7 +469,7 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 		});
 	}
 
-	/** A flat cube skips the surface rules and the caves: {@link #fillFlat} sets every block. */
+	/** 平坦立方体跳过表面规则和洞穴：{@link #fillFlat} 会设置每个方块。 */
 	@Inject(method = {"buildSurface", "generateCarvers"}, at = @At("HEAD"), cancellable = true)
 	private void cubism$flatSkips(CallbackInfo ci) {
 		SeamLayout layout = SeamLayout.of((NoiseBasedChunkGenerator) (Object) this);
@@ -478,7 +478,7 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 		}
 	}
 
-	/** Sets every block of a flat cube by its depth, which also removes the water that the aquifer put above the ground. */
+	/** 按深度设置平坦立方体的每个方块，这也会移除含水层放在地面之上的水。 */
 	private static void fillFlat(ChunkAccess chunk, SeamLayout layout, FlatLayers flat) {
 		int minX = chunk.getPos().getMinBlockX();
 		int minZ = chunk.getPos().getMinBlockZ();
@@ -505,9 +505,9 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 	}
 
 	/**
-	 * The lowest storage Y of a column inside its wedge, or the top of the chunk. The wedge widens upward, so a column
-	 * is outside up to some height and inside above it. That height is about the distance from the face middle, and the
-	 * wedge test settles the ties of the diagonal.
+	 * 列中位于其楔形之内的最低存储 Y，否则为区块顶部。楔形向上变宽，因此一列在某个高度
+	 * 以下位于楔形之外，在其以上位于楔形之内。该高度约等于到面中线的距离，
+	 * 对角线上的平局由楔形测试裁决。
 	 */
 	private static int wedgeBottom(ChunkAccess chunk, SeamLayout layout, int x, int z) {
 		if (!layout.inRegion(x, z)) {

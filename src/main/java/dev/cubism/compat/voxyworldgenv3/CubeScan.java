@@ -9,18 +9,17 @@ import net.minecraft.world.level.Level;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Where Voxygen scans in a cube world. The chunks of the cube are the six face regions, which form one rectangle along
- * +X in storage. Voxygen scans a circle around the player's chunk, which in storage holds only the player's own face and
- * parts of its neighbors in the row. In a cube world the scan covers the whole rectangle instead, and skips the chunks
- * outside it. In space it is centered on the face under the player.
+ * Voxygen 在立方体世界中扫描的位置。立方体的区块是六个面区域，它们在存储中沿 +X 构成一个矩形。Voxygen 扫描
+ * 玩家所在区块周围的一个圆，在存储中它只包含玩家自己的面以及同一行中相邻面的部分。在立方体世界中，扫描改为覆盖
+ * 整个矩形，并跳过其外的区块。在太空中，它以玩家下方的面为中心。
  */
 public final class CubeScan {
 	private CubeScan() {
 	}
 
 	/**
-	 * The chunk that Voxygen scans around for a player. On a face, and in any other level, it is the player's own chunk.
-	 * In space it is the chunk of the face under the player, where the player's cube position is stored on its owner face.
+	 * Voxygen 为玩家扫描时所围绕的区块。在面上以及任何其他世界中，它是玩家自己所在的区块。
+	 * 在太空中，它是玩家下方面的区块，即玩家的立方体坐标在其所有者面上存储的位置。
 	 */
 	public static ChunkPos center(ServerPlayer player) {
 		ChunkPos own = player.chunkPosition();
@@ -34,7 +33,7 @@ public final class CubeScan {
 		return new ChunkPos(Math.floorDiv(cube[0], 16), Math.floorDiv(cube[2], 16));
 	}
 
-	/** True for a chunk of a cube level that is outside the six face regions. */
+	/** 对于立方体世界中位于六个面区域之外的区块为 true。 */
 	public static boolean outside(@Nullable ServerLevel level, int chunkX, int chunkZ) {
 		SeamLayout layout = level == null ? null : SeamLayout.of(level);
 		if (layout == null) {
@@ -48,16 +47,15 @@ public final class CubeScan {
 		return chunkX < minX || chunkX >= maxX || chunkZ < minZ || chunkZ >= minZ + side;
 	}
 
-	/** True when the server runs a cube world. Voxygen then loads chunks through the server, so it reads pre-generated chunks from the save. */
+	/** 当服务端运行立方体世界时为 true。此时 Voxygen 通过服务端加载区块，因此会从存档中读取预生成的区块。 */
 	public static boolean cubeServer() {
 		return SeamLayout.ofServerLevel(Level.OVERWORLD) != null;
 	}
 
 	/**
-	 * The scan radius in chunks for a level: in a cube level, at least the farthest chunk of the face rectangle from any
-	 * chunk in it, so that the scan reaches every face. Other levels, and cubes larger than pre-generation supports, keep
-	 * the radius of the Voxygen settings: Voxygen counts the chunks of its circle on the server thread every update, and
-	 * the whole-cube circle of a Colossal world holds about two billion chunks.
+	 * 某个世界的扫描半径（以区块计）：在立方体世界中，至少为面矩形中任意区块到其中最远区块的距离，使扫描能覆盖
+	 * 每个面。其他世界以及大于预生成所支持范围的立方体保持 Voxygen 设置中的半径：Voxygen 每次更新都会在服务端
+	 * 线程上统计其圆内的区块，而 Colossal 世界的整个立方体范围的圆包含约二十亿个区块。
 	 */
 	public static int radius(@Nullable ServerLevel level, int radius) {
 		SeamLayout layout = level == null ? null : SeamLayout.of(level);

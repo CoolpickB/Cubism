@@ -11,8 +11,8 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 
 /**
- * The vanilla terrain reads its light from the lightmaps of the faces, as the entities do. The tag goes in as the vertex
- * is written: the block model lighter adds the light emission before that, and it keeps only the light bits.
+ * 原版地形与实体一样，从各面的光照贴图中读取光照。标记在写入顶点时加入：方块模型光照器
+ * 在此之前加入发光亮度，并且它只保留光照位。
  */
 @Mixin(BufferBuilder.class)
 public abstract class BufferBuilderMixin implements SectionLightAccess {

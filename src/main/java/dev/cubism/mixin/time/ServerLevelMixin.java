@@ -25,13 +25,13 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(ServerLevel.class)
 public abstract class ServerLevelMixin {
-	/** The generator of a cube level has its layout from the chunk map, which the level makes in its constructor. */
+	/** 立方体 level 的生成器从区块映射获得其布局，而区块映射由 level 在其构造函数中创建。 */
 	@Inject(method = "<init>", at = @At("TAIL"))
 	private void cubism$registerCube(CallbackInfo ci) {
 		SeamLayout.registerServerLevel((ServerLevel) (Object) this);
 	}
 
-	/** An entity reads the darkness of its own face in its goals, such as a zombie that burns or a spider that turns calm. */
+	/** 实体在其目标中读取自身所在面的黑暗程度，例如会燃烧的僵尸或变得温顺的蜘蛛。 */
 	@WrapMethod(method = "tickNonPassenger")
 	private void cubism$tickAtLocalTime(Entity entity, Operation<Void> original) {
 		CubeTime.at((ServerLevel) (Object) this, entity.getX(), entity.getY(), entity.getZ(), () -> original.call(entity));
@@ -42,7 +42,7 @@ public abstract class ServerLevelMixin {
 		CubeTime.at((ServerLevel) (Object) this, chunk.getPos().getMiddleBlockX(), chunk.getMaxY(), chunk.getPos().getMiddleBlockZ(), () -> original.call(chunk, tickSpeed));
 	}
 
-	/** Sleepers wake at the dawn of their own face. With sleepers on more than one face, the first one decides. */
+	/** 睡觉的玩家在自己所在面的黎明醒来。若有多个面上都有睡觉的玩家，则由第一个决定。 */
 	@WrapOperation(method = "tick", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/clock/ServerClockManager;moveToTimeMarker(Lnet/minecraft/core/Holder;Lnet/minecraft/resources/ResourceKey;)Lnet/minecraft/world/clock/ServerClockManager$MoveResult;"))
 	private ServerClockManager.MoveResult cubism$wakeAtLocalDawn(
 		ServerClockManager clocks, Holder<WorldClock> clock, ResourceKey<ClockTimeMarker> marker, Operation<ServerClockManager.MoveResult> original
@@ -61,7 +61,7 @@ public abstract class ServerLevelMixin {
 		return ServerClockManager.MoveResult.MOVED;
 	}
 
-	// Players see the crack of a block across a seam, so the distance check uses the player moved into the region of the block.
+	// 玩家能看到接缝另一侧方块的破坏裂纹，因此距离检查使用移入该方块所在区域后的玩家位置。
 	@WrapOperation(method = "destroyBlockProgress", at = @At(value = "INVOKE", target = "Lnet/minecraft/server/level/ServerPlayer;getX()D"))
 	private double cubism$crackViewerX(ServerPlayer player, Operation<Double> original, @Local(argsOnly = true) BlockPos pos) {
 		return this.cubism$viewer(player, pos).x;
@@ -77,7 +77,7 @@ public abstract class ServerLevelMixin {
 		return this.cubism$viewer(player, pos).z;
 	}
 
-	// Particles and explosions reach players across a seam in the same way.
+	// 粒子和爆炸以同样的方式跨接缝到达玩家。
 	@WrapOperation(
 		method = "sendParticles(Lnet/minecraft/server/level/ServerPlayer;ZDDDLnet/minecraft/network/protocol/Packet;)Z",
 		at = @At(value = "INVOKE", target = "Lnet/minecraft/server/level/ServerPlayer;blockPosition()Lnet/minecraft/core/BlockPos;")

@@ -9,31 +9,30 @@ import org.lwjgl.BufferUtils;
 import org.lwjgl.opengl.GL46C;
 
 /**
- * Shader packs read the world through one frame per frame: the gbuffer and shadow model view matrices and the camera
- * position. A face drawn folded next to the camera face keeps its own up in its storage frame, but in the frame of the
- * camera face its ground faces sideways, and a pack lights it as a wall. While a folded face draws, the program of the
- * pack gets the matrices and camera position of that face, so its ground is up. View space does not change, so the sun,
- * the shadow lookup and the screen position stay the same. Only load this class when Iris is present.
+ * 光影包通过每帧一个坐标系来读取世界：gbuffer 和阴影的模型视图矩阵以及相机位置。紧挨相机面折叠绘制的面
+ * 在其存储坐标系中保留自己的上方，但在相机面的坐标系中它的地面朝向侧面，光影包会把它当作墙来照亮。
+ * 当折叠面绘制时，光影包的程序会获得该面的矩阵和相机位置，因此它的地面朝上。视图空间不变，所以太阳、
+ * 阴影查找和屏幕位置保持不变。仅在 Iris 存在时加载此类。
  */
 public final class IrisFaceUniforms {
 	private static final String[] MATRICES = {"gbufferModelView", "gbufferPreviousModelView", "shadowModelView"};
 	private static final String[] INVERSES = {"gbufferModelViewInverse", "shadowModelViewInverse"};
 	private static final String[] POSITIONS = {"cameraPosition", "previousCameraPosition"};
 
-	/** The motion {@code s_camera = R s_face + t} of the face that draws, or null outside a folded face. */
+	/** 正在绘制的面的运动 {@code s_camera = R s_face + t}；不在折叠面中时为 null。 */
 	private static int @Nullable [] motion;
-	/** The values of the camera face in each program that a folded face changed this draw, to put back afterwards. */
+	/** 本次绘制中折叠面修改过的每个程序里相机面的值，用于之后还原。 */
 	private static final Int2ObjectOpenHashMap<Saved> SAVED = new Int2ObjectOpenHashMap<>();
-	/** The program that Iris set up last, which stays bound until the pipeline changes. */
+	/** Iris 最后设置的程序，在管线改变之前一直保持绑定。 */
 	private static int lastProgram = -1;
 
 	private IrisFaceUniforms() {}
 
 	public static void beginFace(int[] faceMotion) {
 		motion = faceMotion;
-		// The backend binds a pipeline, and Iris sets up its program, only when the pipeline changes. Sodium draws the
-		// camera face first, and the translucent pass of every face uses the same pipeline, so no setup runs for the
-		// folded faces after it. The values go straight into the program that is bound and every one set up so far.
+		// 后端只在管线改变时才绑定管线，Iris 也只在那时设置其程序。Sodium 先绘制
+		// 相机面，而每个面的半透明通道使用同一管线，因此之后的折叠面不会再运行任何设置。
+		// 这些值直接写入当前绑定的程序以及迄今为止设置过的每个程序。
 		if (lastProgram >= 0) {
 			SAVED.computeIfAbsent(lastProgram, Saved::new);
 		}
@@ -51,7 +50,7 @@ public final class IrisFaceUniforms {
 		lastProgram = -1;
 	}
 
-	/** Iris sets up the program for every draw, so this runs after Iris has written the values of the camera face. */
+	/** Iris 为每次绘制设置程序，所以这会在 Iris 写入相机面的值之后运行。 */
 	public static void onSetup(int program) {
 		lastProgram = program;
 		int[] m = motion;
@@ -91,7 +90,7 @@ public final class IrisFaceUniforms {
 			} else {
 				this.normalMatrix = null;
 			}
-			// The patched pack lays out its voxel volumes in the frame of the camera face with it. Iris keeps it at the identity.
+			// 经过修补的光影包借助它在相机面的坐标系中布置其体素体积。Iris 将其保持为单位矩阵。
 			this.faceTurnAt = GL46C.glGetUniformLocation(program, "cubism_faceTurn");
 			for (int i = 0; i < POSITIONS.length; i++) {
 				this.positionAt[i] = GL46C.glGetUniformLocation(program, POSITIONS[i]);
@@ -113,7 +112,7 @@ public final class IrisFaceUniforms {
 		}
 
 		void apply(int[] m) {
-			// Columns of the turn are the columns of R, the same turn that folds the face into the camera face.
+			// 旋转的列就是 R 的列，即把该面折叠到相机面的同一个旋转。
 			Matrix4f turn = new Matrix4f(m[0], m[3], m[6], 0, m[1], m[4], m[7], 0, m[2], m[5], m[8], 0, 0, 0, 0, 1);
 			for (int i = 0; i < MATRICES.length; i++) {
 				if (this.matrices[i] != null) {
@@ -126,7 +125,7 @@ public final class IrisFaceUniforms {
 				}
 			}
 			if (this.normalMatrix != null) {
-				// The program takes the normal matrix from the camera face, as it does not read the matrix of the draw.
+				// 程序从相机面取法线矩阵，因为它不读取本次绘制的矩阵。
 				this.writeNormal(new Matrix3f(this.normalMatrix).mul(new Matrix3f(turn)));
 			}
 			if (this.faceTurnAt >= 0) {

@@ -9,7 +9,7 @@ import net.minecraft.world.entity.monster.breeze.Breeze;
 import net.minecraft.world.entity.monster.breeze.Shoot;
 import org.spongepowered.asm.mixin.Mixin;
 
-/** A breeze looks and shoots at a target across a seam where the target shows. The wind charge crosses the seam in flight. */
+/** 旋风人会在目标显示的位置看向并射击越过接缝的目标。风弹在飞行中越过接缝。 */
 @Mixin(Shoot.class)
 public abstract class BreezeShootMixin {
 	@WrapMethod(method = "tick(Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/world/entity/monster/breeze/Breeze;J)V")

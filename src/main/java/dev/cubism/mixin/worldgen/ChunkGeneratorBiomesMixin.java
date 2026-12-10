@@ -16,9 +16,9 @@ import org.spongepowered.asm.mixin.injection.At;
 @Mixin(ChunkGenerator.class)
 public abstract class ChunkGeneratorBiomesMixin {
 	/**
-	 * A chunk samples its biomes from its {@link SeamLayout#generationFloor}, and the cleared part under it takes the
-	 * biomes of the lowest sampled row. Past the flat square of a face, every height of a column reads the climate at
-	 * another surface point, and the climate under the floor was most of the biome work of the wide face regions.
+	 * 区块从其 {@link SeamLayout#generationFloor} 开始采样生物群系，其下方被清空的部分采用
+	 * 最低采样行的生物群系。在面的平面正方形之外，列的每个高度都读取另一个表面点的
+	 * 气候，而地面以下的气候曾占宽面区域生物群系计算的大部分工作量。
 	 */
 	@WrapOperation(
 		method = "doCreateBiomes",

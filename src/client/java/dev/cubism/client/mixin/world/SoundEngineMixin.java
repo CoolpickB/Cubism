@@ -22,8 +22,8 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * A sound of another face region plays where that region shows from the camera. The stored position is hundreds of
- * blocks away, out of hearing. A sound that moves, such as a minecart, is moved again on each tick.
+ * 其他面区域的声音在该区域从相机看去的显示位置播放。存储位置在数百个方块之外，听不到。
+ * 会移动的声音（例如矿车）每刻都会重新移动。
  */
 @Mixin(SoundEngine.class)
 public abstract class SoundEngineMixin {
@@ -41,8 +41,8 @@ public abstract class SoundEngineMixin {
 	}
 
 	/**
-	 * A sound that does not tick, such as a jukebox, is placed once when it starts. When the camera crosses into
-	 * another face region, the old placement is hundreds of blocks away, so every sound is placed again.
+	 * 不执行刻的声音（例如唱片机）在开始时只放置一次。当相机跨入另一个面区域时，
+	 * 旧的放置位置在数百个方块之外，因此每个声音都会重新放置。
 	 */
 	@Inject(method = "updateSource", at = @At("TAIL"))
 	private void cubism$replaceOnCrossing(Camera camera, CallbackInfo ci) {
@@ -60,7 +60,7 @@ public abstract class SoundEngineMixin {
 
 	@Unique
 	private static Vec3 cubism$heardAt(Vec3 position, SoundInstance instance) {
-		// A relative sound is placed relative to the listener, not in a region.
+		// 相对声音相对于听者放置，而不是在某个区域中。
 		int[] m = instance.isRelative() ? null : SeamClient.motionToCamera(position.x, position.z);
 		return m == null ? position : SeamInteraction.move(m, position);
 	}

@@ -6,7 +6,7 @@ import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Accessor;
 
-/** Sets the position fields without the section and chunk updates of {@link Entity#setPos}. */
+/** 设置位置字段，而不执行 {@link Entity#setPos} 中的区段和区块更新。 */
 @Mixin(Entity.class)
 public interface EntityAccessor {
 	@Accessor("position")

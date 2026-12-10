@@ -22,10 +22,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import java.time.Duration;
 
 /**
- * The answer of /locate in cube coordinates, to match the commands that take them (see {@link WorldCoordinatesMixin}), with
- * the distance over the surface. As in vanilla, the height of a structure shows as {@code ~}. On a side face the height
- * is along x or z, so the {@code ~} goes on the axis of the face of the structure. The click keeps the height of the
- * sender over the face.
+ * /locate 的回复使用立方体坐标，以便与接收立方体坐标的命令保持一致（见 {@link WorldCoordinatesMixin}），
+ * 并附带沿表面的距离。与原版一样，结构的高度显示为 {@code ~}。在侧面上，高度沿 x 或 z 轴，
+ * 因此 {@code ~} 放在结构所在面的轴上。点击时保留发送者在该面之上的高度。
  */
 @Mixin(LocateCommand.class)
 public abstract class LocateCommandMixin {

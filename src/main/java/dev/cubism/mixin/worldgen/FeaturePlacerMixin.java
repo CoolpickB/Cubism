@@ -25,8 +25,8 @@ public abstract class FeaturePlacerMixin {
 		Feature feature, WorldGenLevel level, ChunkGenerator generator, RandomSource random, BlockPos origin, Operation<Boolean> original
 	) {
 		SeamLayout layout = SeamLayout.of(level.getLevel());
-		// Snow and ice cover a whole chunk, one block per column: nothing of it can float.
-		// A flat cube has no features, as vanilla Superflat. Cold biomes still freeze and snow, and the core keeps its cavern.
+		// 雪和冰覆盖整个区块，每列一个方块：它们不会有任何部分悬空。
+		// 平坦立方体没有地物，与原版超平坦一样。寒冷的生物群系仍会结冰和积雪，核心仍保留其洞穴。
 		if (layout != null && layout.flat() != null && !(feature instanceof SnowAndFreezeFeature) && !(feature instanceof CoreCavern)) {
 			return false;
 		}

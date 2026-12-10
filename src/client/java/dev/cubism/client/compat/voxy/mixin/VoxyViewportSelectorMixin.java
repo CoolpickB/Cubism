@@ -9,7 +9,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** A viewport per face: Voxy keeps its occlusion and the sections seen last frame per viewport, and each face has its own camera. */
+/** 每个面一个视口：Voxy 按视口保存其遮挡信息和上一帧看到的区段，而每个面都有自己的相机。 */
 @Mixin(value = ViewportSelector.class, remap = false)
 public abstract class VoxyViewportSelectorMixin<T extends Viewport<?>> {
 	@Shadow

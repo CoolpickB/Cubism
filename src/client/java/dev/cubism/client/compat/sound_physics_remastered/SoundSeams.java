@@ -5,17 +5,16 @@ import net.minecraft.core.BlockPos;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Sound Physics traces its rays in the region of the camera, where the sounds of other faces play. Outside its wedge, a
- * face region holds only cleared air, so a ray that passed the diagonal went through the rock of the next face, and a
- * sound underground near an edge played as if in the open. The rays read those blocks from the face that owns them,
- * as collision does.
+ * Sound Physics 在相机所在的区域中追踪射线，其他面的声音也在这里播放。在其楔形之外，
+ * 面区域只包含被清空的空气，因此穿过对角线的射线会穿过下一个面的岩石，而棱附近
+ * 地下的声音会像在露天一样播放。射线像碰撞那样，从拥有这些方块的面读取它们。
  */
 public final class SoundSeams {
 	private SoundSeams() {}
 
 	/**
-	 * Where the block of a storage position is stored, or null when the position holds its own block. A position of
-	 * space reads the face under it, unless a block was placed there, which the caller checks.
+	 * 存储坐标处的方块实际存储在哪里；当该位置保存的就是它自己的方块时为 null。太空中的位置
+	 * 读取其下方的面，除非那里放置了方块，这由调用者检查。
 	 */
 	public static @Nullable BlockPos owner(SeamLayout layout, BlockPos pos) {
 		int x = pos.getX();

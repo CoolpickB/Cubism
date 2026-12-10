@@ -16,7 +16,7 @@ import org.spongepowered.asm.mixin.gen.Invoker;
 
 @Mixin(ChunkGenerator.class)
 public interface ChunkGeneratorInvoker {
-	/** The structure that a placement chunk generates, as the search of /locate checks each chunk. */
+	/** 某个放置区块所生成的结构，供 /locate 的搜索逐个区块检查。 */
 	@Invoker("getStructureGeneratingAt")
 	static @Nullable Pair<BlockPos, Holder<Structure>> cubism$structureGeneratingAt(
 		Set<Holder<Structure>> structures, LevelReader level, StructureManager structureManager, boolean createReference,

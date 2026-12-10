@@ -3,9 +3,9 @@ package dev.cubism.client.compat.sodium;
 import net.caffeinemc.mods.sodium.client.render.viewport.frustum.Frustum;
 
 /**
- * The frustum of the real camera, asked about boxes in the frame of a neighbor face. The boxes are relative to the
- * camera as it shows in that face, so the turn of the fold carries them to the frame of the real camera first.
- * The turn only swaps and negates axes, so a box stays a box.
+ * 真实相机的视锥体，用于检测相邻面坐标系中的包围盒。这些包围盒相对于该面中显示的
+ * 相机，因此先由折叠的旋转把它们带到真实相机的坐标系中。
+ * 该旋转只交换和取反坐标轴，所以包围盒仍然是包围盒。
  */
 public final class FoldedFrustum implements Frustum {
 	private final Frustum real;
@@ -42,7 +42,7 @@ public final class FoldedFrustum implements Frustum {
 		return real.intersectAab(Math.min(ax, bx), Math.min(ay, by), Math.min(az, bz), Math.max(ax, bx), Math.max(ay, by), Math.max(az, bz));
 	}
 
-	/** Sodium passes the center of the section, and pads the test itself. */
+	/** Sodium 传入区段的中心，并自行为检测加上边距。 */
 	@Override
 	public boolean testSection(float x, float y, float z) {
 		return real.testSection(x(x, y, z), y(x, y, z), z(x, y, z));

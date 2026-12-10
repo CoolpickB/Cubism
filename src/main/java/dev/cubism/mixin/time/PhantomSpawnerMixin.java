@@ -12,7 +12,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 
-/** Phantoms come for each player by the night on the face of that player, not by one night for the level. */
+/** 幻翼按每个玩家所在面的夜晚来找该玩家，而不是按整个 level 的同一个夜晚。 */
 @Mixin(PhantomSpawner.class)
 public abstract class PhantomSpawnerMixin {
 	@Unique

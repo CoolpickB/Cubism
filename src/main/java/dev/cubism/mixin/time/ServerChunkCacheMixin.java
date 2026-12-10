@@ -14,7 +14,7 @@ import org.spongepowered.asm.mixin.Shadow;
 
 import java.util.List;
 
-/** Monsters spawn by the darkness of the local time of their chunk. */
+/** 怪物按其区块本地时间的黑暗程度生成。 */
 @Mixin(ServerChunkCache.class)
 public abstract class ServerChunkCacheMixin {
 	@Shadow

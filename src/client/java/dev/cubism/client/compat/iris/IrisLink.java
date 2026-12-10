@@ -13,17 +13,17 @@ import net.irisshaders.iris.targets.WorldRenderTargets;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Iris swaps the render lists and the uniform buffer of the manager that Sodium holds into a shadow set while it renders
- * shadows. The managers of the other faces need the same swap, or the shadow pass would overwrite their lists.
- * Only load this class when Iris is present.
+ * Iris 在渲染阴影时，会把 Sodium 持有的管理器的渲染列表和 uniform 缓冲区换成一套阴影用的。
+ * 其他面的管理器也需要同样的交换，否则阴影通道会覆盖它们的列表。
+ * 仅在 Iris 存在时加载此类。
  */
 public final class IrisLink {
 	private IrisLink() {}
 
 	/**
-	 * The color buffer that the sky program of the pack writes, or null when no pack draws the world. Iris 1.12 draws a
-	 * pipeline in the world only with a program of the pack, which can neither place nor shade the planet, so the planet
-	 * draws into this buffer in a pass of its own with its own program.
+	 * 光影包的天空程序写入的颜色缓冲区；没有光影包绘制世界时为 null。Iris 1.12 只用光影包的程序
+	 * 在世界中绘制管线，而该程序既不能放置也不能着色行星，因此行星用自己的程序在单独的通道中
+	 * 绘制到此缓冲区。
 	 */
 	public static @Nullable GpuTextureView skyColor() {
 		if (!(Iris.getPipelineManager().getPipelineNullable() instanceof IrisRenderingPipeline iris) || !iris.shouldOverrideShaders()) {
@@ -42,7 +42,7 @@ public final class IrisLink {
 		return ShadowRenderingState.areShadowsCurrentlyBeingRendered();
 	}
 
-	/** Both calls of Iris do nothing when the manager is already in the wanted state. */
+	/** 当管理器已处于所需状态时，Iris 的这两个调用都不做任何事。 */
 	public static void setShadowScope(RenderSectionManager[] managers, UniformBufferManager[] uniforms, boolean shadow) {
 		for (int f = 0; f < managers.length; f++) {
 			if (managers[f] == null) {

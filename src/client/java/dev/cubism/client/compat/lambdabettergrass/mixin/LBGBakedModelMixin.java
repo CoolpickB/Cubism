@@ -11,10 +11,10 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
 /**
- * LambdaBetterGrass covers the side of a grass block with grass where the same block sits a step down in front of it,
- * so a slope looks whole. Over an edge of the cube the block under a grass block can belong to the next face, turned so
- * that its top faces out, in the plane of the side above it. That side then gets grass too, so the grass runs on around
- * the edge.
+ * LambdaBetterGrass 会在草方块前方低一格处有相同方块时，用草覆盖草方块的侧面，
+ * 使斜坡看起来完整。在立方体的棱上，草方块下方的方块可能属于下一个面，并被旋转成
+ * 顶部朝外、与其上方的侧面处于同一平面。于是那个侧面也会长草，草便绕过
+ * 棱延续下去。
  */
 @Mixin(targets = "dev.lambdaurora.lambdabettergrass.model.LBGBakedModel", remap = false)
 public abstract class LBGBakedModelMixin {
@@ -25,7 +25,7 @@ public abstract class LBGBakedModelMixin {
 		if (connects || layout == null || !layout.insideWedge(x, y, z) || layout.insideWedge(x, y - 1, z)) {
 			return connects;
 		}
-		// The next face is the one across the edge that the block is nearer to; at a corner, it is not one face.
+		// 下一个面是方块更靠近的那条棱对面的面；在角上则不止一个面。
 		int lx = x - layout.offsetX(layout.faceIndexAt(x));
 		if (Math.abs(lx) == Math.abs(z)) {
 			return false;

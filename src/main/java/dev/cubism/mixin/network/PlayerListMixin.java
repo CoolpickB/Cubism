@@ -9,7 +9,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** The client needs the shape of the cube wherever it gets a level, see {@link CubeNetworking#sendSeam}. */
+/** 客户端无论在何处获得 level，都需要立方体的形状，见 {@link CubeNetworking#sendSeam}。 */
 @Mixin(PlayerList.class)
 public abstract class PlayerListMixin {
 	@Inject(method = "sendLevelInfo", at = @At("TAIL"))

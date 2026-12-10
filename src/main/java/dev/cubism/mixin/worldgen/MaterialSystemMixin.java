@@ -18,19 +18,19 @@ import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 
 /**
- * The icebergs of a frozen ocean and the hoodoos of eroded badlands fill the air of a column from a height down to the
- * ground. The space outside the wedge is cleared before the surface is built, so past an edge they filled that air, and
- * the part above the diagonal stood in the sky with no ground under it. They now grow only on ground of their own face,
- * and only inside the wedge.
+ * 冰冻海洋的冰山和风蚀恶地的石柱会从某个高度向下填充一列的空气直到地面。
+ * 楔形之外的空间在构建表面之前就被清空，因此在棱之外它们填充了那片空气，而
+ * 对角线上方的部分立在天空中，下方没有地面。现在它们只在自己面的地面上生长，
+ * 并且只在楔形之内。
  *
- * <p>Their height also goes down to nothing toward an edge. Each face grows them up along its own up, so a shape that
- * reached the edge ended in a flat cut there, and a shape cannot bend over the edge: noise read on the cube surface
- * stretched a tall hoodoo into a wall over the edge. With the taper, a shape near an edge slopes down and ends whole on
- * its own face.
+ * <p>它们的高度也会朝棱逐渐降为零。每个面都沿自己的上方让它们向上生长，因此
+ * 延伸到棱的形状会在那里以平切口结束，而形状无法越过棱弯折：在立方体表面上读取的噪声
+ * 会把高大的石柱拉伸成越过棱的一堵墙。有了渐缩，靠近棱的形状会向下倾斜，并完整地结束于
+ * 自己的面上。
  */
 @Mixin(MaterialSystem.class)
 public abstract class MaterialSystemMixin {
-	/** Blocks in from an edge over which the height of an iceberg or a hoodoo goes from nothing to its vanilla value. */
+	/** 从棱向内的方块数，冰山或石柱的高度在此范围内从零增长到其原版值。 */
 	@Unique
 	private static final double TAPER = 16.0;
 
@@ -56,7 +56,7 @@ public abstract class MaterialSystemMixin {
 		cubism$inWedge(context, column, x, z, height, wedge -> original.call(system, minSurface, biome, wedge, pos, x, z, height));
 	}
 
-	/** The second Math.min of each extension is the height of the shape: over Y 64 for a hoodoo, over the sea for an iceberg. */
+	/** 每个扩展的第二个 Math.min 是形状的高度：石柱为 Y 64 之上的高度，冰山为海面之上的高度。 */
 	@WrapOperation(method = "erodedBadlandsExtension", at = @At(value = "INVOKE", target = "Ljava/lang/Math;min(DD)D", ordinal = 1))
 	private double cubism$taperHoodoo(
 		double a, double b, Operation<Double> original,
@@ -84,8 +84,8 @@ public abstract class MaterialSystemMixin {
 	}
 
 	/**
-	 * Runs an extension on the column with writes outside the wedge left out, and with the layout active for the taper.
-	 * Skips it when the top block of the column, one below {@code height}, is not in the wedge.
+	 * 在列上运行扩展，忽略楔形之外的写入，并为渐缩激活布局。
+	 * 当列的顶部方块（{@code height} 下方一格）不在楔形内时跳过。
 	 */
 	@Unique
 	private static void cubism$inWedge(WorldGenerationContext context, BlockColumn column, int x, int z, int height, Consumer<BlockColumn> extension) {

@@ -16,9 +16,9 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * Sounds, block events and level events reach the players in range. A player sees across a seam, so the range check
- * uses the player moved into the region of the event. The packet keeps the stored position, which the client moves
- * to where it shows.
+ * 声音、方块事件和 level 事件会到达范围内的玩家。玩家能跨接缝看到，因此范围检查
+ * 使用移入事件所在区域后的玩家位置。数据包保留存储的位置，由客户端将其移到
+ * 显示的位置。
  */
 @Mixin(PlayerList.class)
 public abstract class PlayerListMixin {

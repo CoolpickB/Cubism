@@ -16,15 +16,15 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * The wedge narrows downward, so below each block on the diagonal lies cleared space that belongs to the next face.
- * Gravel and sand there read the block of the next face as their support, and stay in place.
+ * 楔形向下收窄，因此对角线上每个方块的下方都是属于下一个面的被清空空间。
+ * 那里的沙砾和沙子会将下一个面的方块读取为支撑，从而保持在原位。
  */
 @Mixin(FallingBlock.class)
 public abstract class FallingBlockMixin {
 	/**
-	 * Block ticks run one chunk further out than entities. Sand that starts to fall there turns into an entity that the
-	 * server never moves, while the client lets it fall on its own: into the void, or into the cleared air past a
-	 * diagonal. The seam chunks have such an edge all along the seam. The block waits until its chunk runs entities.
+	 * 方块刻比实体多运行到外面一个区块。在那里开始下落的沙子会变成一个服务端从不移动的实体，
+	 * 而客户端会让它自行下落：落入虚空，或落入对角线之外被清空的空气中。接缝区块沿整条接缝都有这样的边缘。
+	 * 该方块会等到其区块运行实体时再下落。
 	 */
 	@Inject(method = "tick", at = @At("HEAD"), cancellable = true)
 	private void cubism$waitForEntityTicking(BlockState state, ServerLevel level, BlockPos pos, RandomSource random, CallbackInfo ci) {

@@ -12,16 +12,16 @@ import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Extra lines for the trace that {@code /cubetrace} starts: slow frames, the fall of the player near an edge, and
- * entities that are drawn somewhere odd. Nothing is written while no trace runs.
+ * 为 {@code /cubetrace} 启动的追踪添加额外的行：慢帧、玩家在棱附近的下落，以及
+ * 绘制在奇怪位置的实体。没有追踪运行时不写入任何内容。
  */
 public final class DebugTrace {
-	/** A frame this much longer than the average of the last frames is slow. */
+	/** 比最近若干帧的平均值长出这么多的帧被视为慢帧。 */
 	private static final double SLOW_FACTOR = 2.0;
 	private static final long SLOW_MIN_NANOS = 25_000_000L;
-	/** An entity whose old position is this far from its position is drawn between the two for one frame. */
+	/** 旧位置与当前位置相距这么远的实体，会在一帧内被绘制在两者之间。 */
 	private static final double ENTITY_JUMP = 6.0;
-	/** An entity this far past the diagonal of its own region stands in cleared air. */
+	/** 超出其自身区域对角线这么远的实体位于被清空的空气中。 */
 	private static final double PAST_DIAGONAL = 3.0;
 
 	private static double averageNanos;
@@ -37,7 +37,7 @@ public final class DebugTrace {
 		averageNanos = averageNanos == 0.0 ? nanos : averageNanos * 0.95 + nanos * 0.05;
 	}
 
-	/** One line per tick while the player falls or jumps. */
+	/** 玩家下落或跳跃时每刻一行。 */
 	public static void fall(LocalPlayer player) {
 		SeamLayout layout = SeamClient.layout;
 		if (!LoadTrace.active() || layout == null || player.onGround() || player.getAbilities().flying) {
@@ -50,14 +50,14 @@ public final class DebugTrace {
 			vec(player.position()), face(player.getX(), player.getZ()), vec(velocity), velocity.length(), pull == null ? "down" : vec(pull), player.isFallFlying()));
 	}
 
-	/** Logs an entity that is drawn between two far places, outside every region, or in the cleared air of its region. */
+	/** 记录被绘制在两个相距很远的位置之间、位于所有区域之外，或位于其区域被清空空气中的实体。 */
 	public static void entity(Entity entity, float partialTicks) {
 		SeamLayout layout = SeamClient.layout;
 		if (!LoadTrace.active() || layout == null) {
 			return;
 		}
 		Vec3 pos = entity.position();
-		// The renderer lerps from xOld. The extract loops set it for an entity that has not ticked yet.
+		// 渲染器从 xOld 开始插值。提取循环会为尚未执行刻的实体设置它。
 		Vec3 old = entity.tickCount == 0 ? pos : entity.oldPosition();
 		int face = face(pos.x, pos.z);
 		int oldFace = face(old.x, old.z);

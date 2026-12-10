@@ -20,9 +20,9 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * The mesher of Sodium reads blocks and light through its slice of the level. A section next to a seam reads the
- * blocks of the neighbor face as the vanilla mesher does, see {@code RenderSectionRegionMixin}, and shades the faces of
- * a block over a rounded edge by their direction to the surface, see {@link CubeShade}.
+ * Sodium 的网格生成器通过其关卡切片读取方块和光照。接缝旁的区段像原版网格生成器那样读取
+ * 相邻面的方块，参见 {@code RenderSectionRegionMixin}，并按方块各面相对表面的方向为圆角棱上
+ * 方块的各个面着色，参见 {@link CubeShade}。
  */
 @Mixin(value = LevelSlice.class, remap = false)
 public abstract class LevelSliceMixin implements ShadeSlice {
@@ -73,7 +73,7 @@ public abstract class LevelSliceMixin implements ShadeSlice {
 		}
 	}
 
-	/** The position of the real block, or null when the position is inside its wedge or in no region. */
+	/** 真实方块的位置；当该位置位于其楔形内部或不在任何区域中时为 null。 */
 	@Unique
 	private static @Nullable BlockPos cubism$ownerPos(int x, int y, int z) {
 		SeamLayout layout = SeamClient.layout;

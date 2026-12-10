@@ -21,11 +21,11 @@ uniform isamplerBuffer CloudFaces;
 
 layout(location = 0) out float vertexDistance;
 layout(location = 1) out vec4 vertexColor;
-// Cube world: the position in the frame of the face of the layer. W is the fade distance of the cube, or 0 outside it.
+// 立方体世界：该层所在面坐标系中的位置。W 为立方体的渐隐距离，在立方体外为 0。
 layout(location = 2) out vec4 cubeClip;
 
 /*
-// vertex function below should generate vec3s matching the indices in this array, but using less constants
+// 下方的顶点函数应生成与此数组中索引对应的 vec3，但使用更少的常量
 const vec3[] vertices = vec3[](
     // Bottom face
     vec3(1, 0, 0),
@@ -73,25 +73,25 @@ vec3 vertex(int index) {
 }
 
 const vec4[] faceColors = vec4[](
-    // Bottom face
+    // 底面
     vec4(0.7, 0.7, 0.7, 1.0),
-    // Top face
+    // 顶面
     vec4(1.0, 1.0, 1.0, 1.0),
-    // North face
+    // 北面
     vec4(0.8, 0.8, 0.8, 1.0),
-    // South face
+    // 南面
     vec4(0.8, 0.8, 0.8, 1.0),
-    // West face
+    // 西面
     vec4(0.9, 0.9, 0.9, 1.0),
-    // East face
+    // 东面
     vec4(0.9, 0.9, 0.9, 1.0)
 );
 
-// Cube world: the light of the sun at a point of the face frame, over the rounded cube whose core has half size ColorModulator.w.
+// 立方体世界：面坐标系中某点处的太阳光照，基于核心半边长为 ColorModulator.w 的圆角立方体。
 vec3 cubeDay(vec3 local) {
     vec3 cube = mat3(TextureMat) * local;
     vec3 beyond = cube - clamp(cube, -ColorModulator.w, ColorModulator.w);
-    // Deep under the surface a point is inside the core, and takes the direction from the center.
+    // 在地表深处，点位于核心内部，取从中心出发的方向。
     vec3 normal = normalize(dot(beyond, beyond) > 1.0e-6 ? beyond : cube);
     return mix(vec3(0.08, 0.09, 0.13), vec3(1.0), smoothstep(-0.15, 0.35, dot(normal, TextureMat[3].xyz)));
 }
@@ -115,9 +115,8 @@ void main() {
     cubeClip = vec4(ModelOffset + pos, ColorModulator.x < 0.0 ? ColorModulator.y : 0.0);
     vertexDistance = fog_spherical_distance(pos);
     vertexColor = (useTopColor ? faceColors[1] : faceColors[direction]) * CloudColor;
-    // Cube world: the day and night of the cloud follow the sun at its place on the rounded cube. On the ground the
-    // color of the camera keeps its tint and weather, and turns by the sun at the cloud against the sun at the camera,
-    // so a cloud over another face is as bright as its local time. From orbit the sun alone lights it.
+    // 立方体世界：云的昼夜遵循其在圆角立方体上所处位置的太阳。在地面上，相机的颜色保留其色调和天气，
+    // 并按云处的太阳相对于相机处的太阳进行转换，因此另一个面上方的云亮度与其本地时间一致。从轨道上看则只由太阳照亮。
     if (ColorModulator.x < 0.0) {
         vec3 day = cubeDay(cubeClip.xyz);
         vec3 ground = min(vertexColor.rgb * day / cubeDay(ModelOffset), vec3(1.0));

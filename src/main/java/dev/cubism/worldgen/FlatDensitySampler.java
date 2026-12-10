@@ -6,7 +6,7 @@ import net.minecraft.world.level.levelgen.densityfunction.DensitySampler;
 import net.minecraft.world.level.levelgen.densityfunction.DensityVolume;
 import net.minecraft.world.level.levelgen.densityfunction.SamplerContext;
 
-/** The terrain density of a flat cube: the depth under the cube surface, so the ground is solid up to the surface. */
+/** 平坦立方体的地形密度：立方体表面以下的深度，所以地面一直到表面都是实心的。 */
 public record FlatDensitySampler(SeamLayout layout) implements DensitySampler {
 	@Override
 	public float sampleValue(SamplerContext context, int x, int y, int z) {

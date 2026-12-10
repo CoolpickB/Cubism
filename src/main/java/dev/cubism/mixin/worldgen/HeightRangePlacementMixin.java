@@ -16,8 +16,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import java.util.function.Consumer;
 
 /**
- * A height range that the layers of the cube stretch gets more placements, and a squeezed one fewer, so that ores and
- * the other features in it keep their vanilla density.
+ * 被立方体的层拉伸的高度范围会获得更多放置次数，被压缩的则更少，这样其中的矿石和
+ * 其他地物能保持其原版密度。
  */
 @Mixin(HeightRangePlacement.class)
 public abstract class HeightRangePlacementMixin {
@@ -28,7 +28,7 @@ public abstract class HeightRangePlacementMixin {
 	@Inject(method = "modify", at = @At("HEAD"), cancellable = true)
 	private void cubism$keepDensity(PlacementContext context, RandomSource random, BlockPos origin, Consumer<BlockPos> output, CallbackInfo ci) {
 		float stretch = VanillaHeights.stretch(this.height, context);
-		// The vanilla layers stretch nothing, and the random sequence of the chunk then stays as in vanilla.
+		// 原版的层不拉伸任何东西，此时区块的随机序列保持与原版相同。
 		if (stretch == 1.0F) {
 			return;
 		}

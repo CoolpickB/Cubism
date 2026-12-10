@@ -31,11 +31,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(LivingEntity.class)
 public abstract class LivingEntityMixin extends Entity {
-	/** Edge gravity starts only this far from the ground along the pull, in blocks. */
+	/** 只有沿引力方向距地面这么远（以方块计）时，棱引力才开始生效。 */
 	@Unique private static final double EDGE_GRAVITY_GROUND_GAP = 3.0;
-	/** Vertical push per tick of jump or sneak in zero pull, as in water. */
+	/** 零引力下每刻跳跃或潜行产生的竖直推力，与在水中一样。 */
 	@Unique private static final double SPACE_SWIM_RISE = 0.04;
-	/** The face region where the entity last stood or flew, or -1 before the first air tick. */
+	/** 实体上一次站立或飞行时所在的面区域，在第一个空中刻之前为 -1。 */
 	@Unique private int cubism$fallStartFace = -1;
 
 	@Shadow protected boolean jumping;
@@ -44,13 +44,13 @@ public abstract class LivingEntityMixin extends Entity {
 		super(type, level);
 	}
 
-	// The friction of the ground past the wedge is the friction of the block across the seam (see SeamContact).
+	// 楔形之外地面的摩擦力就是接缝另一侧方块的摩擦力（见 SeamContact）。
 	@WrapOperation(method = "travelInAir", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/Level;getBlockState(Lnet/minecraft/core/BlockPos;)Lnet/minecraft/world/level/block/state/BlockState;"))
 	private BlockState cubism$frictionAcrossSeam(Level level, BlockPos pos, Operation<BlockState> original) {
 		return SeamContact.acting(level, pos, original.call(level, pos));
 	}
 
-	/** A mob sees a target across a seam along the ray that the seam rendering shows, through the blocks of both faces. */
+	/** 生物沿接缝渲染所显示的射线，穿过两个面的方块，看到接缝另一侧的目标。 */
 	@Inject(
 		method = "hasLineOfSight(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/world/level/ClipContext$Block;Lnet/minecraft/world/level/ClipContext$Fluid;D)Z",
 		at = @At("HEAD"),
@@ -69,14 +69,14 @@ public abstract class LivingEntityMixin extends Entity {
 		);
 	}
 
-	// The knockback points away from where the attacker shows, also when it is stored in another face region.
+	// 击退方向背离攻击者显示的位置，即使攻击者存储在另一个面区域中也是如此。
 	@ModifyExpressionValue(method = "dealDefaultKnockback", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/damagesource/DamageSource;getSourcePosition()Lnet/minecraft/world/phys/Vec3;"))
 	private @Nullable Vec3 cubism$sourceInOwnRegion(@Nullable Vec3 source) {
 		SeamLayout layout = source == null ? null : SeamLayout.of(this.level());
 		return layout == null ? source : SeamInteraction.intoRegionOf(layout, source, this.getX(), this.getZ());
 	}
 
-	// The extra knockback follows the look of the attacker, a direction of its own region.
+	// 额外击退跟随攻击者的视线方向，这是其自身区域中的方向。
 	@WrapOperation(method = "causeExtraKnockback", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/LivingEntity;knockback(DDDLnet/minecraft/world/damagesource/DamageSource;FZ)V"))
 	private void cubism$extraKnockbackAcrossSeam(
 		LivingEntity target, double power, double xd, double zd, DamageSource source, float damage, boolean comesFromEffect, Operation<Void> original
@@ -88,11 +88,10 @@ public abstract class LivingEntityMixin extends Entity {
 	}
 
 	/**
-	 * Vanilla pulls straight down in the frame of the face. Over an edge the pull turns to {@code CubeGravity.airGravity},
-	 * applied with the same drag as the vanilla pull. Only with no ground close along the pull: the rounded edge is a
-	 * stair of blocks, and a pull during each short drop from one step to the next would slide the entity down the
-	 * stair. Past the diagonal, the ground of the next face lies along the pull, not straight down. A fall that stays
-	 * on the face it started from keeps the vanilla pull, also near an edge.
+	 * 原版在面的坐标系中竖直向下施加引力。在棱上方，引力转为 {@code CubeGravity.airGravity}，
+	 * 并以与原版引力相同的阻力施加。仅在沿引力方向附近没有地面时如此：圆角的棱是由方块组成的阶梯，
+	 * 而在每次从一级台阶落到下一级的短暂下落中施加引力，会使实体沿阶梯滑下。越过对角线后，
+	 * 下一个面的地面位于引力方向上，而不是正下方。停留在其起始面上的坠落保持原版引力，即使在棱附近也是如此。
 	 */
 	@Inject(method = "travelInAir", at = @At("TAIL"))
 	private void cubism$edgeGravity(Vec3 input, CallbackInfo ci) {
@@ -100,17 +99,17 @@ public abstract class LivingEntityMixin extends Entity {
 		if (layout == null) {
 			return;
 		}
-		// In space the frame of the region is the cube frame, and the vanilla pull goes to the bottom of the UP face.
-		// It is replaced with the pull of space, which is zero past the exosphere, so a body floats there.
+		// 在太空中，区域的坐标系就是立方体坐标系，原版引力指向 UP 面的底部。
+		// 它被替换为太空的引力，在外逸层之外为零，因此物体会在那里漂浮。
 		Vec3 space = SeamCrossing.spacePull(layout, this);
 		if (space != null) {
 			if (!this.isNoGravity() && !((LivingEntity) (Object) this).hasEffect(MobEffects.LEVITATION) && !((Object) this instanceof Player player && player.getAbilities().flying)) {
 				double gravity = this.getEffectiveGravity();
 				this.setDeltaMovement(this.getDeltaMovement().add(gravity * space.x * 0.91, gravity * (space.y + 1.0) * 0.98, gravity * space.z * 0.91));
 			}
-			// With no pull left a body has nothing to push against, so jump rises and sneak sinks, as when swimming. Up is
-			// where the view shows up: away from the cube center, as the camera frame of the planet.
-			// The push grows as the pull fades, so there is no switch between falling and swimming.
+			// 没有引力时，物体没有可以借力的东西，因此跳跃会上升、潜行会下沉，就像游泳时一样。上方
+			// 就是视图中显示的上方：远离立方体中心，与行星的相机坐标系一致。
+			// 推力随引力减弱而增强，因此坠落和游泳之间没有突变。
 			double authority = 1.0 - Math.min(1.0, space.length());
 			if (authority > 0.02 && (Object) this instanceof Player swimmer && !swimmer.getAbilities().flying && this.jumping != swimmer.isShiftKeyDown()) {
 				Vec3 center = this.getBoundingBox().getCenter();

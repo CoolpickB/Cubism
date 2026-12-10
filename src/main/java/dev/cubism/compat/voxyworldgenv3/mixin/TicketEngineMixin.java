@@ -23,14 +23,13 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * The ticket engine walks every face of a cube level, nearest first over the surface (see {@link CubeWalk}). Until the
- * order of a cube is sorted it walks its own circle around the player in storage, widened to the whole face rectangle,
- * where the chunks outside the rectangle count as done, so that each one costs one step of the scan budget and no
- * generation.
+ * 票据引擎遍历立方体世界的每个面，沿表面由近及远（见 {@link CubeWalk}）。在立方体的顺序排好之前，它在存储中
+ * 围绕玩家遍历自己的圆，并扩大到整个面矩形，矩形之外的区块视为已完成，因此每个这样的区块只消耗扫描预算中的
+ * 一步，而不进行生成。
  */
 @Mixin(value = TicketEngine.class, remap = false)
 public abstract class TicketEngineMixin {
-	/** The target that {@code dispatch} is walking for. {@code nextCandidate} gets only its private Dim and Walk. */
+	/** {@code dispatch} 正在为其遍历的目标。{@code nextCandidate} 只能得到其私有的 Dim 和 Walk。 */
 	@Unique
 	private @Nullable Target cubism$target;
 	@Unique
@@ -53,7 +52,7 @@ public abstract class TicketEngineMixin {
 		return CubeScan.outside(this.cubism$level, ChunkPos.getX(chunk), ChunkPos.getZ(chunk)) || original.call(ledger, chunk);
 	}
 
-	/** The cube order of the walk of each target, by its id, as Voxygen keeps its walks. Voxygen walks on the server thread only. */
+	/** 每个目标遍历的立方体顺序，按其 id 存储，与 Voxygen 保存其遍历的方式相同。Voxygen 只在服务端线程上遍历。 */
 	@Unique
 	private final Map<UUID, CubeWalk> cubism$walks = new HashMap<>();
 
@@ -67,7 +66,7 @@ public abstract class TicketEngineMixin {
 		return walk.follow(layout, cursor.centerX(), cursor.centerZ(), radius) ? walk.next() : original.call(cursor, radius);
 	}
 
-	/** Voxygen starts its walk again once it is done and the player moved, so it must see when the cube order is done. */
+	/** Voxygen 在完成遍历且玩家移动后会重新开始遍历，因此它必须能看到立方体顺序何时完成。 */
 	@WrapOperation(method = "dispatch", at = @At(value = "INVOKE", target = "Lcom/ethan/voxyworldgenv3/engine/scan/RingCursor;isDone()Z"))
 	private boolean cubism$walkDone(RingCursor cursor, Operation<Boolean> original) {
 		CubeWalk walk = this.cubism$target == null ? null : this.cubism$walks.get(this.cubism$target.id());
@@ -75,8 +74,8 @@ public abstract class TicketEngineMixin {
 	}
 
 	/**
-	 * Voxygen counts the chunks left in a square around the player in storage, which holds other chunks than the walk:
-	 * parts of the faces next to the player's face in storage, and the empty storage between them.
+	 * Voxygen 统计存储中玩家周围正方形内剩余的区块，该正方形包含的区块与遍历的不同：
+	 * 存储中与玩家所在面相邻的面的部分，以及它们之间的空白存储。
 	 */
 	@WrapOperation(method = "countRemaining", at = @At(value = "INVOKE", target = "Lcom/ethan/voxyworldgenv3/engine/scan/ScanMath;countMissing(Lcom/ethan/voxyworldgenv3/engine/Target;Lcom/ethan/voxyworldgenv3/ledger/Ledger;I)I"))
 	private int cubism$countWalk(Target target, Ledger ledger, int radius, Operation<Integer> original) {

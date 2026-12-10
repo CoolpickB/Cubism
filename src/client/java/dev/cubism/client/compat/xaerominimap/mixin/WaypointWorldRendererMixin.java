@@ -10,8 +10,8 @@ import xaero.common.minimap.waypoints.Waypoint;
 import xaero.hud.minimap.waypoint.render.world.WaypointWorldRenderer;
 
 /**
- * The distance label and the distance limits of the in-world marker read the waypoint position again. A waypoint on
- * another face gets the shown position here too, so the label gives the straight distance to where the marker is.
+ * 世界内标记的距离标签和距离限制会再次读取路径点位置。另一个面上的
+ * 路径点在这里也获得显示位置，因此标签给出的是到标记所在处的直线距离。
  */
 @Mixin(value = WaypointWorldRenderer.class, remap = false)
 public abstract class WaypointWorldRendererMixin {
@@ -35,7 +35,7 @@ public abstract class WaypointWorldRendererMixin {
 		return shown != null ? shown.getY() : original.call(waypoint);
 	}
 
-	/** Without a height, Xaero measures at the height of the viewer, which is a sideways axis on another face. */
+	/** 没有高度时，Xaero 在观察者的高度进行测量，而在另一个面上这是一条侧向轴。 */
 	@WrapOperation(method = RENDER_ELEMENT, at = @At(value = "INVOKE", target = "Lxaero/common/minimap/waypoints/Waypoint;isYIncluded()Z"))
 	private boolean cubism$shownHasHeight(Waypoint waypoint, Operation<Boolean> original) {
 		return XaeroWaypoints.shown(waypoint) != null || original.call(waypoint);

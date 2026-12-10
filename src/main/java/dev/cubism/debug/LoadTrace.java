@@ -27,14 +27,14 @@ import java.util.Locale;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * A timeline of one world load, from the click on Create World until some time after the loading screen closes. It
- * goes to its own file, {@code logs/cubism-load-<time>.log}, with the time since the start on each line. The client
- * and the server both write to it: events when they happen, and samples once a second.
+ * 一次世界加载的时间线，从点击“创建世界”开始，直到加载界面关闭后的一段时间。它写入单独的文件
+ * {@code logs/cubism-load-<time>.log}，每行带有自开始以来的时间。客户端和服务端都会写入：
+ * 事件发生时写入事件，每秒写入一次采样。
  */
 public final class LoadTrace {
 	private static final Logger LOGGER = LoggerFactory.getLogger("cubism");
 	private static final long SERVER_SAMPLE_MS = 1000L;
-	/** A server tick this long or longer is logged as an event of its own. */
+	/** 持续这么长或更长的服务端刻会作为单独的事件记录。 */
 	private static final long SLOW_TICK_MS = 100L;
 
 	public static final AtomicInteger LOADS = new AtomicInteger();
@@ -46,29 +46,29 @@ public final class LoadTrace {
 
 	private static volatile @Nullable PrintWriter out;
 	private static long startNanos;
-	/** When the trace closes, by {@link Util#getMillis}, or 0 while it runs on. */
+	/** 跟踪关闭的时间（按 {@link Util#getMillis}），跟踪仍在运行时为 0。 */
 	private static volatile long endAt;
 
-	/** A server tick that runs this long gets the stack of the server thread in the trace, and again every interval after. */
+	/** 运行这么长的服务端刻会在跟踪中记录服务端线程的堆栈，之后每隔一个间隔再记录一次。 */
 	private static final long STACK_AFTER_MS = 1000L;
 	private static final long STACK_INTERVAL_MS = 2000L;
 	private static final int STACK_DEPTH = 40;
-	/** A client frame that runs this long gets the stack of the render thread in the trace, at most {@link #MAX_FRAME_STACKS} times. */
+	/** 运行这么长的客户端帧会在跟踪中记录渲染线程的堆栈，最多 {@link #MAX_FRAME_STACKS} 次。 */
 	private static final long FRAME_STACK_MS = 80L;
 	private static final int MAX_FRAME_STACKS = 300;
 
 	private static long lastServerSample;
-	/** Start of the server tick that runs, or end of the last tick while the server thread is between ticks, by {@link Util#getNanos}. */
+	/** 正在运行的服务端刻的开始时间，或服务端线程处于两刻之间时上一刻的结束时间（按 {@link Util#getNanos}）。 */
 	private static volatile long tickStart;
 	/**
-	 * True while the server thread is between ticks. Between ticks it runs queued tasks, such as chunk tasks, until the
-	 * next tick is due. A long stop there is not in any tick time.
+	 * 服务端线程处于两刻之间时为 true。在两刻之间它会运行排队的任务（例如区块任务），直到下一刻到期。
+	 * 在那里的长时间停顿不计入任何刻的时间。
 	 */
 	private static volatile boolean betweenTicks;
 	private static volatile @Nullable Thread serverThread;
 	private static @Nullable Thread watchdog;
 	private static volatile @Nullable Thread renderThread;
-	/** Start of the client frame that runs, by {@link Util#getNanos}, or 0 before the first frame. */
+	/** 正在运行的客户端帧的开始时间（按 {@link Util#getNanos}），第一帧之前为 0。 */
 	private static volatile long frameStart;
 	private static int frameStacks;
 	private static int ticks;
@@ -76,8 +76,8 @@ public final class LoadTrace {
 	private static long maxTickNanos;
 
 	/**
-	 * Off unless the client option {@code traceLoads} or the JVM flag {@code -Dcubism.loadTrace=true} turns it on, as
-	 * each load writes a file and starts a watchdog thread.
+	 * 默认关闭，除非客户端选项 {@code traceLoads} 或 JVM 参数 {@code -Dcubism.loadTrace=true} 将其开启，
+	 * 因为每次加载都会写入一个文件并启动一个看门狗线程。
 	 */
 	public static boolean enabled = Boolean.getBoolean("cubism.loadTrace");
 
@@ -88,7 +88,7 @@ public final class LoadTrace {
 		return out != null;
 	}
 
-	/** Starts a new trace file. A trace that still runs ends first. */
+	/** 开始一个新的跟踪文件。仍在运行的跟踪会先结束。 */
 	public static synchronized void begin(String why) {
 		if (!enabled) {
 			return;
@@ -116,7 +116,7 @@ public final class LoadTrace {
 		event("trace start: " + why);
 	}
 
-	/** Starts a trace unless one runs. */
+	/** 如果没有正在运行的跟踪，则开始一个。 */
 	public static synchronized void beginIfIdle(String why) {
 		if (out == null) {
 			begin(why);
@@ -131,12 +131,12 @@ public final class LoadTrace {
 		}
 	}
 
-	/** Lets the trace run this much longer, then ends it. */
+	/** 让跟踪再运行这么长时间，然后结束它。 */
 	public static void endAfter(long ms) {
 		endAt = Util.getMillis() + ms;
 	}
 
-	/** Ends the trace when its time from {@link #endAfter} is over. */
+	/** 当来自 {@link #endAfter} 的时间用完时结束跟踪。 */
 	public static void checkEnd() {
 		if (endAt != 0L && Util.getMillis() >= endAt) {
 			end("time is over");
@@ -150,7 +150,7 @@ public final class LoadTrace {
 		}
 	}
 
-	/** Called when a server tick starts. A watchdog thread logs where a long tick spends its time. */
+	/** 服务端刻开始时调用。看门狗线程会记录长刻把时间花在了哪里。 */
 	public static synchronized void serverTickStart() {
 		if (out == null) {
 			return;
@@ -165,7 +165,7 @@ public final class LoadTrace {
 		}
 	}
 
-	/** Called at the start of every client frame. The watchdog logs where a long frame spends its time. */
+	/** 在每个客户端帧开始时调用。看门狗会记录长帧把时间花在了哪里。 */
 	public static void clientFrameStart() {
 		renderThread = Thread.currentThread();
 		frameStart = Util.getNanos();
@@ -226,7 +226,7 @@ public final class LoadTrace {
 		event(stack.toString());
 	}
 
-	/** Records one server tick. Ticks before the first player joins come only from the pre-generation loops. */
+	/** 记录一个服务端刻。第一个玩家加入之前的刻只来自预生成循环。 */
 	public static void serverTick(ServerLevel level, long nanos) {
 		betweenTicks = true;
 		tickStart = Util.getNanos();
@@ -242,7 +242,7 @@ public final class LoadTrace {
 		serverSample(level, "running", null);
 	}
 
-	/** Writes a server sample when the last one is a second old. */
+	/** 当上一次采样已过去一秒时写入一次服务端采样。 */
 	public static void serverSample(ServerLevel level, String phase, @Nullable String extra) {
 		if (out == null) {
 			return;
@@ -298,7 +298,7 @@ public final class LoadTrace {
 		event(line.toString());
 	}
 
-	/** Counts by status, from {@link ChunkStatus#getIndex} plus one, with 0 for none. Statuses with no count are left out. */
+	/** 按状态计数，索引为 {@link ChunkStatus#getIndex} 加一，0 表示无状态。没有计数的状态会被省略。 */
 	public static String histogram(int[] counts) {
 		List<ChunkStatus> statuses = ChunkStatus.getStatusList();
 		StringBuilder line = new StringBuilder("[");
@@ -313,7 +313,7 @@ public final class LoadTrace {
 		return line.append(']').toString();
 	}
 
-	/** Heap in use, and the total count and time of garbage collections since the JVM started. */
+	/** 已使用的堆内存，以及自 JVM 启动以来垃圾回收的总次数和总时间。 */
 	public static String memory() {
 		Runtime runtime = Runtime.getRuntime();
 		long collections = 0L;

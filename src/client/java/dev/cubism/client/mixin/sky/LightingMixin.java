@@ -12,9 +12,8 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * Vanilla lights entities and held items from two directions fixed in the level, both mostly from above. A crossing
- * turns the frame of the level by 90 degrees under the camera, which flipped that shading at once. On the cube the
- * lights turn with the up that the camera shows, see {@link SeamClient#lightFrame}.
+ * 原版从关卡中固定的两个方向照亮实体和手持物品，二者大多来自上方。跨越会在相机下方把关卡坐标系
+ * 旋转 90 度，使这种明暗立即翻转。在立方体上，光源随相机所显示的上方旋转，参见 {@link SeamClient#lightFrame}。
  */
 @Mixin(Lighting.class)
 public abstract class LightingMixin {

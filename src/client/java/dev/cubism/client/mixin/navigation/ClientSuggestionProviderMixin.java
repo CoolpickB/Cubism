@@ -18,7 +18,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** Tab completion of coordinates fills in the block that is looked at in cube coordinates, which is what the commands take. */
+/** 坐标的 Tab 补全以立方体坐标填入所看向的方块，这正是命令所接收的坐标。 */
 @Mixin(ClientSuggestionProvider.class)
 public abstract class ClientSuggestionProviderMixin {
 	@Inject(method = "getRelevantCoordinates", at = @At("RETURN"), cancellable = true)

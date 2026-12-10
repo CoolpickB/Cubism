@@ -15,8 +15,8 @@ import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 
 /**
- * Every biome of a level comes through the two resolvers of its biome source: the one for a whole chunk and the one
- * for single positions, which structures and {@code /locate} use. Both go through the face rules of the cube.
+ * level 的每个生物群系都经由其生物群系源的两个解析器得到：一个用于整个区块，另一个
+ * 用于单个位置（供结构和 {@code /locate} 使用）。两者都经过立方体的面规则。
  */
 @Mixin(MultiNoiseBiomeSource.class)
 public abstract class MultiNoiseBiomeSourceMixin implements CubeClimate.Source {

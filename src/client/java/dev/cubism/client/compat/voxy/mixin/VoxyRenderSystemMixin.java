@@ -14,7 +14,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Each face that Voxy draws masks out the sections that Sodium draws on that face, and loads around its own camera. */
+/** Voxy 绘制的每个面都会屏蔽掉 Sodium 在该面上绘制的区段，并围绕自己的相机加载。 */
 @Mixin(value = VoxyRenderSystem.class, remap = false)
 public abstract class VoxyRenderSystemMixin {
 	@ModifyArg(

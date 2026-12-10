@@ -36,7 +36,7 @@ public abstract class PlayerMixin extends LivingEntity {
 		GravityLock.tickBoots((Player) (Object) this);
 	}
 
-	/** A block across a seam is stored in another face region, but the player reaches it where it shows. */
+	/** 越过接缝的方块存储在另一个面区域中，但玩家可以在其显示的位置触及它。 */
 	@Inject(method = "isWithinBlockInteractionRange", at = @At("RETURN"), cancellable = true)
 	private void cubism$reachAcrossSeams(BlockPos pos, double buffer, CallbackInfoReturnable<Boolean> cir) {
 		SeamLayout layout = cir.getReturnValueZ() ? null : SeamLayout.of(this.level());
@@ -48,8 +48,8 @@ public abstract class PlayerMixin extends LivingEntity {
 	}
 
 	/**
-	 * An entity across a seam is stored in another face region, but the player reaches it where it shows. The call
-	 * again with the shown box runs this check once more, where the box is already in the region of the player.
+	 * 越过接缝的实体存储在另一个面区域中，但玩家可以在其显示的位置触及它。使用显示的包围盒再次调用时，
+	 * 会再运行一次此检查，此时包围盒已经位于玩家所在的区域中。
 	 */
 	@Inject(method = "isWithinEntityInteractionRange(Lnet/minecraft/world/phys/AABB;D)Z", at = @At("RETURN"), cancellable = true)
 	private void cubism$entityReachAcrossSeams(AABB box, double buffer, CallbackInfoReturnable<Boolean> cir) {
@@ -67,7 +67,7 @@ public abstract class PlayerMixin extends LivingEntity {
 		}
 	}
 
-	/** The box moved into the region of the player, or null when it is there already. */
+	/** 移入玩家所在区域的包围盒；当它已经在那里时为 null。 */
 	@Unique
 	private @Nullable AABB cubism$shownBox(AABB box) {
 		SeamLayout layout = SeamLayout.of(this.level());
@@ -85,7 +85,7 @@ public abstract class PlayerMixin extends LivingEntity {
 		original.call(target, power, direction.x, direction.z, source, damage, comesFromEffect);
 	}
 
-	// A sweep also hits the entities that show next to the target across a seam.
+	// 横扫也会击中显示在接缝另一侧、目标旁边的实体。
 	@WrapOperation(method = "doSweepAttack", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/Level;getEntitiesOfClass(Ljava/lang/Class;Lnet/minecraft/world/phys/AABB;)Ljava/util/List;"))
 	private <T> List<T> cubism$sweepAcrossSeams(Level level, Class<T> type, AABB box, Operation<List<T>> original) {
 		SeamLayout layout = SeamLayout.of(level);
@@ -93,14 +93,14 @@ public abstract class PlayerMixin extends LivingEntity {
 		return layout == null ? original.call(level, type, box) : SeamInteraction.acrossSeams(layout, center.x, center.z, box, area -> original.call(level, type, area));
 	}
 
-	// A player picks up items and XP that show next to it across a seam.
+	// 玩家会拾取显示在接缝另一侧、自己旁边的物品和经验。
 	@WrapOperation(method = "aiStep", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/Level;getEntities(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/world/phys/AABB;)Ljava/util/List;"))
 	private List<Entity> cubism$pickUpAcrossSeams(Level level, Entity except, AABB box, Operation<List<Entity>> original) {
 		SeamLayout layout = SeamLayout.of(level);
 		return layout == null ? original.call(level, except, box) : SeamInteraction.acrossSeams(layout, this.getX(), this.getZ(), box, area -> original.call(level, except, area));
 	}
 
-	// The sweep pushes along the look of the player, a direction of the player region.
+	// 横扫沿玩家的视线方向推动，这是玩家所在区域中的方向。
 	@WrapOperation(method = "doSweepAttack", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/LivingEntity;knockback(DDDLnet/minecraft/world/damagesource/DamageSource;F)V"))
 	private void cubism$sweepKnockbackAcrossSeam(LivingEntity target, double power, double xd, double zd, DamageSource source, float damage, Operation<Void> original) {
 		SeamLayout layout = SeamLayout.of(this.level());

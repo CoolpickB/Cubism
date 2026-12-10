@@ -7,7 +7,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** Puts the model view matrix of the last frame, which Iris keeps, in the frame of the face that the camera crosses into. */
+/** 把 Iris 保存的上一帧模型视图矩阵放入相机跨入的那个面的坐标系中。 */
 @Mixin(targets = "net.irisshaders.iris.uniforms.MatrixUniforms$Previous", remap = false)
 public abstract class IrisCrossingMatrixMixin {
 	@Inject(method = "get()Lorg/joml/Matrix4fc;", at = @At("RETURN"), cancellable = true)

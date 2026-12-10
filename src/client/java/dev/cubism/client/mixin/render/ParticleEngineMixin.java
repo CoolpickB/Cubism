@@ -22,11 +22,10 @@ import java.util.Map;
 import java.util.Queue;
 
 /**
- * A particle of another face region, such as from a block broken across a seam, starts where that region shows from
- * the camera. Particles that follow an entity, such as an item that a player picks up, still take the stored position
- * of the entity. The particles are kept in the frame of the camera region, so when the camera moves to another region,
- * all of them move with it. Otherwise smoke that lives for a long time, as from a campfire, stays in the frame of the old
- * region and shows in the sky.
+ * 其他面区域的粒子（例如在接缝另一侧破坏方块产生的粒子）从该区域在相机中显示的位置开始。
+ * 跟随实体的粒子（例如玩家拾取的物品）仍使用实体的存储位置。粒子保存在相机所在区域的坐标系中，
+ * 因此当相机移到另一个区域时，所有粒子随之移动。否则长时间存在的烟雾（如营火的烟）
+ * 会停留在旧区域的坐标系中并显示在天空中。
  */
 @Mixin(ParticleEngine.class)
 public abstract class ParticleEngineMixin {

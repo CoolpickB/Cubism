@@ -19,23 +19,23 @@ import org.joml.Matrix3f;
 import java.util.function.Supplier;
 
 /**
- * One sun for the whole cube. The cube turns once a day about its diagonal (1, 1, 1) under a fixed sun, so every face
- * gets the same day, shifted in time: noon on UP is 4000 ticks after noon on WEST, and DOWN has midnight then. Each
- * face samples the vanilla timelines at its own local time, so the sky, light, mobs and beds follow the local sun.
- * The sun of a face rises and sets at the vanilla times, but stands 54.7 degrees high at noon, not overhead.
+ * 整个立方体共用一个太阳。立方体在固定的太阳下每天绕其对角线 (1, 1, 1) 旋转一周，所以每个面都有同样的一天，
+ * 只是时间错开：UP 的正午比 WEST 的正午晚 4000 刻，而此时 DOWN 是午夜。每个面按其自身的本地时间采样原版
+ * 时间线，因此天空、光照、生物和床都跟随本地太阳。面上的太阳在原版时间升起和落下，但正午时高度为 54.7 度，
+ * 而不在头顶正上方。
  */
 public final class CubeTime {
 	public static final int DAY_TICKS = 24000;
 	private static final int NOON = 6000;
 	/**
-	 * Over this many blocks before an edge, the local time blends toward the time of the neighbor face. It is half way
-	 * at the diagonal, where the camera crosses, so the sky has no step there.
+	 * 在棱之前的这么多个方块内，本地时间向相邻面的时间混合。在对角线（摄像机穿越处）恰好过半，
+	 * 因此天空在那里没有跳变。
 	 */
 	public static final int EDGE_BLEND = 32;
-	/** Local times closer than this share one sky darkening value per tick. */
+	/** 相差小于此值的本地时间每刻共用一个天空变暗值。 */
 	private static final int DARKEN_STEP = 20;
 
-	// The sun moves from U toward V in the plane normal to the axis. U is where the sun stands at noon on UP.
+	// 太阳在垂直于轴的平面内从 U 向 V 移动。U 是 UP 正午时太阳所在的位置。
 	private static final double[] AXIS = {1.0 / Math.sqrt(3.0), 1.0 / Math.sqrt(3.0), 1.0 / Math.sqrt(3.0)};
 	private static final double[] U = {-1.0 / Math.sqrt(6.0), 2.0 / Math.sqrt(6.0), -1.0 / Math.sqrt(6.0)};
 	private static final double[] V = {-1.0 / Math.sqrt(2.0), 0.0, 1.0 / Math.sqrt(2.0)};
@@ -43,8 +43,7 @@ public final class CubeTime {
 	private CubeTime() {}
 
 	/**
-	 * Ticks to add to the clock for the local time at a storage position. The time follows the direction of the rounded
-	 * cube surface under the position, which is the face normal except near the edges.
+	 * 存储坐标处本地时间需加到时钟上的刻数。时间跟随该位置下方圆角立方体表面的方向，除棱附近外即为面法线。
 	 */
 	public static int offsetTicks(SeamLayout layout, double x, double y, double z) {
 		int face = layout.regionOfX(Mth.floor(x));
@@ -59,14 +58,14 @@ public final class CubeTime {
 	}
 
 	/**
-	 * The direction of the rounded cube surface under a position, in the storage frame of the position's face. It is not
-	 * normalized. The sun is above the horizon of a position exactly when it is on this side of the plane normal to it.
+	 * 某位置下方圆角立方体表面的方向，处于该位置所在面的存储坐标系中。它未经归一化。当且仅当太阳位于与其
+	 * 垂直的平面的这一侧时，太阳在该位置的地平线之上。
 	 */
 	public static double[] surfaceNormal(SeamLayout layout, double x, double y, double z) {
 		int face = layout.regionOfX(Mth.floor(x));
 		double inner = layout.radius - EDGE_BLEND;
-		// The center of the cube is the center of a block, as in SeamLayout.crossingFace. From the block corner, the two
-		// faces of an edge would put it half a block apart, a step of about 25 ticks at each crossing.
+		// 立方体的中心是一个方块的中心，与 SeamLayout.crossingFace 中一样。若从方块角算起，一条棱的两个
+		// 面会使其相差半个方块，在每次穿越时产生约 25 刻的跳变。
 		double ex = beyond(x - layout.offsetX(face) - 0.5, inner);
 		double ey = beyond(y - layout.centerY - 0.5, inner);
 		double ez = beyond(z - 0.5, inner);
@@ -81,8 +80,7 @@ public final class CubeTime {
 	}
 
 	/**
-	 * The rotation from the sky frame of vanilla, where the sun is at +Y, into the storage frame of a face. The stars
-	 * keep their place relative to the sun, and the moon is opposite to it.
+	 * 从原版天空坐标系（太阳位于 +Y）到某个面的存储坐标系的旋转。星星保持其相对太阳的位置，月亮与太阳相对。
 	 */
 	public static Matrix3f celestial(SeamLayout layout, int face, double ticks) {
 		double[] sun = sunDirection(ticks);
@@ -90,7 +88,7 @@ public final class CubeTime {
 		side[0] = sun[1] * AXIS[2] - sun[2] * AXIS[1];
 		side[1] = sun[2] * AXIS[0] - sun[0] * AXIS[2];
 		side[2] = sun[0] * AXIS[1] - sun[1] * AXIS[0];
-		// A cube direction goes into the face frame with the transpose of the face rotation.
+		// 立方体方向通过面旋转的转置进入面坐标系。
 		int[] m = layout.rotation(face);
 		Matrix3f result = new Matrix3f();
 		for (int row = 0; row < 3; row++) {
@@ -101,7 +99,7 @@ public final class CubeTime {
 		return result;
 	}
 
-	/** The direction from the cube toward the sun at a clock time, in cube coordinates. */
+	/** 某时钟时间下从立方体指向太阳的方向，以立方体坐标表示。 */
 	public static double[] sunDirection(double ticks) {
 		double angle = (ticks - NOON) / DAY_TICKS * 2.0 * Math.PI;
 		double[] sun = new double[3];
@@ -111,14 +109,13 @@ public final class CubeTime {
 		return sun;
 	}
 
-	/** Ticks until the next local morning at a position, when sleepers wake. */
+	/** 距某位置下一个本地早晨（睡觉者醒来时）的刻数。 */
 	public static int ticksToMorning(SeamLayout layout, long clockTicks, Vec3 pos) {
 		return Math.floorMod(-(clockTicks + offsetTicks(layout, pos.x, pos.y, pos.z)), DAY_TICKS);
 	}
 
 	/**
-	 * Replaces the timeline layers of vanilla in the cube level with layers that sample the local time. Returns false
-	 * for any other level, which keeps the vanilla layers.
+	 * 将立方体 level 中的原版时间线层替换为采样本地时间的层。对任何其他 level 返回 false，并保留原版层。
 	 */
 	public static boolean addDynamicLayers(EnvironmentAttributeSystem.Builder builder, Level level) {
 		if (!CubismMod.isCubeOverworld(level.dimensionTypeRegistration())) {
@@ -145,21 +142,21 @@ public final class CubeTime {
 	) {
 		AttributeTrackSamplerAccessor<V, A> track = (AttributeTrackSamplerAccessor<V, A>) (Object) timeline.createTrackSampler(attribute, clocks);
 		if (attribute == EnvironmentAttributes.MOON_PHASE) {
-			// The moon is one body over the whole cube. With the local time its phase changed where the local day number
-			// did, at a crossing of faces, so it takes the clock of the world.
+			// 月亮是整个立方体上的同一个天体。若用本地时间，它的月相会在本地天数变化的地方（即面的交界处）
+			// 改变，所以它采用世界的时钟。
 			builder.addTimeBasedLayer(attribute, (base, cacheTickId) ->
 				track.cubism$modifier().apply(base, track.cubism$argumentSampler().sample(clocks.getInstance(track.cubism$clock()).totalTicks())));
 		} else if (attribute.isPositional()) {
 			builder.addPositionalLayer(attribute, (base, pos, interpolator) ->
 				track.cubism$modifier().apply(base, track.cubism$argumentSampler().sample(state.ticks(clocks.getInstance(track.cubism$clock()).totalTicks(), state.offsetAt(pos)))));
 		} else {
-			// No position: the time of the entity or chunk that ticks, which State.darken sets.
+			// 没有位置：使用正在执行刻的实体或区块的时间，由 State.darken 设置。
 			builder.addTimeBasedLayer(attribute, (base, cacheTickId) ->
 				track.cubism$modifier().apply(base, track.cubism$argumentSampler().sample(state.ticks(clocks.getInstance(track.cubism$clock()).totalTicks(), state.sampleOffset))));
 		}
 	}
 
-	/** Runs an action with the sky darkening of the level at the local time of a position. */
+	/** 以某位置本地时间下 level 的天空变暗值运行一个操作。 */
 	public static void at(Level level, double x, double y, double z, Runnable action) {
 		at(level, x, y, z, () -> {
 			action.run();
@@ -168,9 +165,8 @@ public final class CubeTime {
 	}
 
 	/**
-	 * Runs an action with the sky darkening of the level at the local time of a position. Vanilla reads one darkening
-	 * value for the whole level in many places without a position, such as {@code isBrightOutside} in mob goals, so
-	 * the level holds the local value while the entity, chunk or block entity ticks.
+	 * 以某位置本地时间下 level 的天空变暗值运行一个操作。原版在许多没有位置的地方为整个 level 读取同一个变暗值，
+	 * 例如生物目标中的 {@code isBrightOutside}，所以在实体、区块或方块实体执行刻期间，level 持有本地值。
 	 */
 	public static <T> T at(Level level, double x, double y, double z, Supplier<T> action) {
 		CubeTimeLevel access = (CubeTimeLevel) level;
@@ -188,7 +184,7 @@ public final class CubeTime {
 		}
 	}
 
-	/** The sky darkening at the local time of a position, as {@link Level#getSkyDarken} gives it in vanilla. */
+	/** 某位置本地时间下的天空变暗值，与原版中 {@link Level#getSkyDarken} 给出的一致。 */
 	public static int darkenAt(Level level, double x, double y, double z) {
 		State state = ((CubeTimeLevel) level).cubism$cubeTime();
 		SeamLayout layout = state == null ? null : SeamLayout.of(level);
@@ -197,11 +193,11 @@ public final class CubeTime {
 
 	public static final class State {
 		private final Level level;
-		/** Added to the clock by the layers of attributes that have no position. Zero outside {@link #darken}. */
+		/** 由没有位置的属性层加到时钟上的值。在 {@link #darken} 之外为零。 */
 		private int sampleOffset;
 		private final Int2IntOpenHashMap darkenByOffset = new Int2IntOpenHashMap();
 		private long darkenTick = Long.MIN_VALUE;
-		/** When set, every layer samples this local time, for any position. Set only inside {@link #sampleAt}. */
+		/** 设置后，每个层对任何位置都采样此本地时间。只在 {@link #sampleAt} 内设置。 */
 		private long forcedTicks;
 		private boolean forced;
 
@@ -218,7 +214,7 @@ public final class CubeTime {
 			return this.forced ? this.forcedTicks : clockTicks + offset;
 		}
 
-		/** Reads attribute values as they are at one local time of day, wherever they are sampled. */
+		/** 读取属性值在一天中某个本地时间时的取值，无论在何处采样。 */
 		public <T> T sampleAt(long ticks, Supplier<T> action) {
 			EnvironmentAttributeSystem attributes = this.level.environmentAttributes();
 			this.forcedTicks = ticks;
@@ -239,7 +235,7 @@ public final class CubeTime {
 			}
 			int key = Math.floorMod(Math.round(offset / (float) DARKEN_STEP) * DARKEN_STEP, DAY_TICKS);
 			return this.darkenByOffset.computeIfAbsent(key, k -> {
-				// The level caches attribute values for the tick, so the cache is cleared around the sample.
+				// level 会为当前刻缓存属性值，所以在采样前后清除缓存。
 				EnvironmentAttributeSystem attributes = this.level.environmentAttributes();
 				this.sampleOffset = k;
 				attributes.invalidateTickCache();

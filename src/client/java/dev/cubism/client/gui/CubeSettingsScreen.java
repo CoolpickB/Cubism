@@ -22,7 +22,7 @@ import java.util.function.Consumer;
 import java.util.function.IntConsumer;
 import java.util.function.IntFunction;
 
-/** Pre-generation, extra item sources and edge rounding of the cube, and the lines that make a server generate it. The size is set on the Customize screen. Done gives the new settings to the Customize screen. */
+/** 立方体的预生成、额外物品来源和棱的圆角，以及让服务器生成它的配置行。尺寸在自定义界面中设置。点击完成会把新设置交给自定义界面。 */
 final class CubeSettingsScreen extends Screen {
 	private static final int WIDTH = 310;
 
@@ -96,7 +96,7 @@ final class CubeSettingsScreen extends Screen {
 		};
 	}
 
-	/** The lines of server.properties that make a dedicated server generate this cube. */
+	/** 让专用服务器生成此立方体的 server.properties 配置行。 */
 	private void copyServerSettings() {
 		JsonElement settings = CubeSettings.CODEC.encodeStart(JsonOps.INSTANCE, this.settings).getOrThrow();
 		this.minecraft.keyboardHandler.setClipboard("level-type=cubism:cube\nlevel-seed=" + this.seed + "\ngenerator-settings=" + settings + "\n");

@@ -22,12 +22,11 @@ import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 
 /**
- * The cube world takes its seed in the Customize screen, so the World tab hides its seed box for the cube, and the
- * rows under it move up into its place.
+ * 立方体世界在自定义界面中设置种子，因此对立方体而言，“世界”标签页隐藏其种子框，其下各行上移占据该位置。
  */
 @Mixin(targets = "net.minecraft.client.gui.screens.worldselection.CreateWorldScreen$WorldTab")
 public abstract class WorldTabMixin extends GridLayoutTab {
-	/** The row spacing of the World tab. */
+	/** “世界”标签页的行间距。 */
 	@Unique private static final int ROW_SPACING = 8;
 
 	@Shadow @Final CreateWorldScreen this$0;

@@ -15,8 +15,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * A selection in a cube level starts as the whole cube, so that {@code /chunky start} generates every face. The
- * default selection of Chunky, a square of radius 500 around storage 0, 0, holds only the middle of the first face.
+ * 立方体世界中的选区初始为整个立方体，因此 {@code /chunky start} 会生成每个面。Chunky 的默认选区是以存储坐标
+ * 0, 0 为中心、半径 500 的正方形，只包含第一个面的中间部分。
  */
 @Mixin(value = Selection.Builder.class, remap = false)
 public abstract class SelectionBuilderMixin {
@@ -43,7 +43,7 @@ public abstract class SelectionBuilderMixin {
 		}
 	}
 
-	/** Chunky keeps the shape on {@code worldborder}, and its own border is a square. The cube border is a rectangle. */
+	/** Chunky 在 {@code worldborder} 上保持形状，而它自己的边界是正方形。立方体边界是矩形。 */
 	@Inject(method = "worldborder", at = @At("RETURN"))
 	private void cubism$cubeShape(CallbackInfoReturnable<Selection.Builder> cir) {
 		if (this.world.getWorldBorder() instanceof CubeBorder border) {
@@ -51,7 +51,7 @@ public abstract class SelectionBuilderMixin {
 		}
 	}
 
-	/** A selection that the player did not change follows a new world: to its whole cube, if it is a cube level. */
+	/** 玩家未更改的选区会跟随新世界：如果是立方体世界，就设为其整个立方体。 */
 	@WrapMethod(method = "world")
 	private Selection.Builder cubism$followWorld(World next, Operation<Selection.Builder> original) {
 		boolean unchanged = this.isDefault() || this.isWholeCube();

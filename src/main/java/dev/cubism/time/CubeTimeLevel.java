@@ -2,9 +2,9 @@ package dev.cubism.time;
 
 import org.jspecify.annotations.Nullable;
 
-/** Added to {@link net.minecraft.world.level.Level} for {@link CubeTime}. */
+/** 为 {@link CubeTime} 添加到 {@link net.minecraft.world.level.Level} 上。 */
 public interface CubeTimeLevel {
-	/** Null in any level but the cube. */
+	/** 除立方体外的任何 level 中均为 null。 */
 	CubeTime.@Nullable State cubism$cubeTime();
 
 	void cubism$setCubeTime(CubeTime.State state);

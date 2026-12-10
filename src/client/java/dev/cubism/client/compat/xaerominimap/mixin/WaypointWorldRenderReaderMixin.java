@@ -10,7 +10,7 @@ import xaero.common.minimap.waypoints.Waypoint;
 import xaero.hud.minimap.waypoint.render.world.WaypointWorldRenderContext;
 import xaero.hud.minimap.waypoint.render.world.WaypointWorldRenderReader;
 
-/** Puts the in-world marker of a waypoint on another face where that face shows, see {@link XaeroWaypoints#shown}. */
+/** 把另一个面上路径点的世界内标记放在该面显示的位置，参见 {@link XaeroWaypoints#shown}。 */
 @Mixin(value = WaypointWorldRenderReader.class, remap = false)
 public abstract class WaypointWorldRenderReaderMixin {
 	private static final String WAYPOINT_CONTEXT = "(Lxaero/common/minimap/waypoints/Waypoint;Lxaero/hud/minimap/waypoint/render/world/WaypointWorldRenderContext;F)D";

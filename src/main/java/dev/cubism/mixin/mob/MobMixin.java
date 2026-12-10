@@ -9,8 +9,8 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
 /**
- * A mob hits a target across a seam where the target shows. Despawning needs no change here: it reads the nearest
- * player and its distance through the seam-aware distances of {@link EntityMixin}.
+ * 生物在目标显示的位置攻击越过接缝的目标。消失在这里无需更改：它通过 {@link EntityMixin}
+ * 中感知接缝的距离读取最近的玩家及其距离。
  */
 @Mixin(Mob.class)
 public abstract class MobMixin {

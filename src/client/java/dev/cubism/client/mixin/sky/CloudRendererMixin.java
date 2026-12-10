@@ -24,10 +24,10 @@ public abstract class CloudRendererMixin {
 		if (placement == null) {
 			return original.call(uniforms, modelView);
 		}
-		// A negative color modulator tells the cloud shader to cut the layer at the wedge of its face, and to fade it out
-		// at the distance in Y. The shader lights each cloud by the sun at its place on the cube, as the planet is lit,
-		// with the rounded core of half size w: on the ground against the sun at the camera, from orbit (z) alone. The
-		// texture matrix turns the face frame into the cube frame, and its column 3 is the direction toward the sun.
+		// 负的颜色调制值告诉云着色器在其所在面的楔形处裁切云层，并在 Y 方向的距离上
+		// 使其淡出。着色器按每片云在立方体上所处位置的太阳来照亮它，与行星的光照方式相同，
+		// 使用半尺寸为 w 的圆角核心：在地面上以相机处的太阳为准，在轨道上仅以 (z) 为准。
+		// 纹理矩阵把面坐标系变换为立方体坐标系，其第 3 列是朝向太阳的方向。
 		SeamLayout layout = SeamClient.layout;
 		Matrix4f toCube = new Matrix4f();
 		float inner = 0.0F;
@@ -45,7 +45,7 @@ public abstract class CloudRendererMixin {
 		return uniforms.writeTransform(new Matrix4f(modelView).mul(placement.rotation()), cube, placement.cameraInFace(), toCube);
 	}
 
-	/** The OIT passes copy the main depth before the clouds. Only the first layer copies it, or it erases the others. */
+	/** OIT 通道在绘制云之前复制主深度。只有第一层复制它，否则会擦除其他层。 */
 	@WrapOperation(method = "renderOit", at = @At(value = "INVOKE", target = "Lcom/mojang/renderpearl/api/commands/RenderPass;draw(IIII)V"))
 	private void cubism$copyDepthOnce(RenderPass renderPass, int vertices, int instances, int firstVertex, int firstInstance, Operation<Void> original) {
 		if (CubeClouds.copiesDepth(this)) {

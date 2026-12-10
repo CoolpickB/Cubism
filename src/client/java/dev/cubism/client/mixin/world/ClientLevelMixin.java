@@ -26,10 +26,9 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * The ambient block tick plays the sounds and particles of blocks near the camera, such as flowing water, lava, fire
- * and torches. It picks positions around the camera in its own region, where the blocks of the next face are cleared
- * air outside the wedge. A position there now goes to the block that it stands for, and the sounds and particles of
- * that block move to where it shows, see {@link SoundEngineMixin} and {@link ParticleEngineMixin}.
+ * 环境方块刻会播放相机附近方块的声音和粒子，例如流水、熔岩、火和火把。它在自己区域中的相机周围
+ * 选取位置，而在那里，相邻面的方块在楔形之外是被清除的空气。现在那里的位置会转到它所代表的方块，
+ * 该方块的声音和粒子会移到其显示位置，参见 {@link SoundEngineMixin} 和 {@link ParticleEngineMixin}。
  */
 @Mixin(ClientLevel.class)
 public abstract class ClientLevelMixin {
@@ -45,17 +44,16 @@ public abstract class ClientLevelMixin {
 		return original.call(pos, x, y, z);
 	}
 
-	/** Lightning lights the sky under the weather. Over the air it fades with the rain, see {@link LevelRainMixin}. */
+	/** 闪电照亮天气之下的天空。在大气之上，它随雨一起淡出，参见 {@link LevelRainMixin}。 */
 	@ModifyReturnValue(method = "getSkyFlashTime", at = @At("RETURN"))
 	private int cubism$flashUnderAir(int time) {
 		return time <= 0 || !CubeSky.active() ? time : Math.round(time * (1.0F - CubeSky.fogClear()));
 	}
 
 	/**
-	 * The client ticks the entities of every chunk it has, and the server ticks the chunks of other faces only within
-	 * the smaller of the view and the simulation distance across the seam, see ChunkMapMixin. A projectile out there
-	 * stands still on the server, and the client flew it on: a loyal trident came back as a copy that could not cross
-	 * the seam or be picked up.
+	 * 客户端会对其拥有的每个区块中的实体执行刻，而服务端只在跨接缝方向上视距和模拟距离中较小者的范围内
+	 * 对其他面的区块执行刻，参见 ChunkMapMixin。那之外的弹射物在服务端静止不动，而客户端却让它继续飞行：
+	 * 带有忠诚的三叉戟会以一个无法跨越接缝、也无法被拾取的副本形式飞回。
 	 */
 	@Inject(method = "tickNonPassenger", at = @At("HEAD"), cancellable = true)
 	private void cubism$holdUnsimulatedProjectile(Entity entity, CallbackInfo ci) {
@@ -64,7 +62,7 @@ public abstract class ClientLevelMixin {
 		if (layout == null || player == null || !(entity instanceof Projectile)) {
 			return;
 		}
-		// Unchanged on the face of the player, where vanilla decides.
+		// 在玩家所在的面上保持不变，由原版决定。
 		Vec3 at = entity.position();
 		Vec3 shown = SeamInteraction.intoRegionOf(layout, at, player.getX(), player.getZ());
 		if (shown != at && new ChunkPos(Mth.floor(shown.x) >> 4, Mth.floor(shown.z) >> 4).getChessboardDistance(player.chunkPosition())
@@ -73,7 +71,7 @@ public abstract class ClientLevelMixin {
 		}
 	}
 
-	/** After the interpolation of the tick, see {@link CrossingCarts#coast} and {@link CrossingCarts#crossWhenThere}. */
+	/** 在刻的插值之后，参见 {@link CrossingCarts#coast} 和 {@link CrossingCarts#crossWhenThere}。 */
 	@Inject(method = "tickNonPassenger", require = 1, at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;commonTick()V", shift = At.Shift.AFTER))
 	private void cubism$coastCrossingCart(Entity entity, CallbackInfo ci) {
 		if (entity instanceof AbstractMinecart cart) {
@@ -84,7 +82,7 @@ public abstract class ClientLevelMixin {
 
 	@Shadow private int serverSimulationDistance;
 
-	/** An entity that dies on another face is in range where it shows, not where it is stored, so it falls over and turns red. */
+	/** 在另一个面上死亡的实体按其显示位置而非存储位置判定是否在范围内，因此它会倒下并变红。 */
 	@ModifyReturnValue(method = "shouldTickDeath", at = @At("RETURN"))
 	private boolean cubism$deathAcrossSeam(boolean inRange, @Local(argsOnly = true) Entity entity) {
 		SeamLayout layout = SeamClient.layout;

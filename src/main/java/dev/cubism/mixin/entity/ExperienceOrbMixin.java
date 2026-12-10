@@ -18,9 +18,8 @@ public abstract class ExperienceOrbMixin extends Entity {
 	}
 
 	/**
-	 * An orb finds a player of another face region by the distance across the seam, then pulls toward the stored
-	 * position of the player, thousands of blocks away. The pull grows with the square of that distance, and the orb
-	 * moves so far in one tick that its collision check loads chunks for seconds.
+	 * 经验球按越过接缝的距离找到另一个面区域中的玩家，然后向该玩家的存储坐标（在数千个方块之外）牵引。
+	 * 牵引力随该距离的平方增长，经验球一刻内移动得太远，以至于它的碰撞检测会加载区块长达数秒。
 	 */
 	@ModifyVariable(method = "followNearbyPlayer", at = @At(value = "STORE", ordinal = 0))
 	private Vec3 cubism$pullAcrossSeam(Vec3 delta) {

@@ -11,9 +11,9 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 
 /**
- * An entity on another face is stored hundreds of blocks from the player, but it shows across the seam next to the
- * player. Its tracking distance is measured to the player position moved into the region of the entity. Vanilla
- * still requires that the player tracks the chunk of the entity, which holds only for chunks seen across seams.
+ * 另一个面上的实体被存储在距玩家数百格之外，但它在接缝另一侧显示在玩家旁边。
+ * 其追踪距离按移入该实体所在区域后的玩家位置来测量。原版仍然要求
+ * 玩家追踪该实体所在的区块，这只对跨接缝可见的区块成立。
  */
 @Mixin(targets = "net.minecraft.server.level.ChunkMap$TrackedEntity")
 public abstract class ChunkMapTrackedEntityMixin {

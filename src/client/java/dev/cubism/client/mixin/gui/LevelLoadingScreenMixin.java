@@ -23,12 +23,12 @@ import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * While a new cube world of this game pre-generates, the loading screen draws the cube in place of the square map
- * around the spawn. The progress comes from the integrated server, so a world on another server keeps the vanilla map.
+ * 本游戏中新的立方体世界预生成时，加载界面绘制立方体，以代替出生点周围的方形地图。进度来自集成服务器，
+ * 因此其他服务器上的世界保留原版地图。
  */
 @Mixin(LevelLoadingScreen.class)
 public abstract class LevelLoadingScreenMixin {
-	/** How far up the title and the progress bar move, because the cube is taller than the vanilla map. */
+	/** 标题和进度条上移的距离，因为立方体比原版地图更高。 */
 	@Unique
 	private int cubism$textShift;
 
@@ -94,8 +94,7 @@ public abstract class LevelLoadingScreenMixin {
 	}
 
 	/**
-	 * The vanilla tracker counts the chunks of the spawn area from the start of their stage. Pre-generation comes
-	 * before that stage, so it has its own share of the bar.
+	 * 原版追踪器从出生区域各区块所处阶段开始时计数。预生成在该阶段之前进行，因此在进度条中占有自己的一份。
 	 */
 	@ModifyArg(method = "extractRenderState", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/screens/LevelLoadingScreen;drawProgressBar(Lnet/minecraft/client/gui/GuiGraphicsExtractor;IIIIF)V"), index = 5)
 	private float cubism$addPregenProgress(float vanilla) {
@@ -113,8 +112,8 @@ public abstract class LevelLoadingScreenMixin {
 	}
 
 	/**
-	 * The pre-generation of a new cube world in this game, or null. Portal travel loads another dimension, or the
-	 * overworld around a portal, and a world without pre-generation loads only the spawn area: those keep the vanilla map.
+	 * 本游戏中新立方体世界的预生成，或 null。传送门旅行会加载另一个维度，或传送门周围的主世界，而没有预生成的
+	 * 世界只加载出生区域：这些情况保留原版地图。
 	 */
 	@Unique
 	private CubePregen.@Nullable Progress cubism$pregen() {

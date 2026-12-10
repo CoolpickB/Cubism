@@ -14,8 +14,8 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
 /**
- * Entity Culling traces from the camera to each entity and block entity through the stored blocks. One of another face
- * region is stored far from where it shows, so the trace says nothing about whether it is hidden. Such one is not culled.
+ * Entity Culling 会穿过存储的方块从相机向每个实体和方块实体进行追踪。另一个面区域中的实体存储在远离其
+ * 显示位置的地方，因此追踪无法说明它是否被遮挡。这类实体不会被剔除。
  */
 @Mixin(value = CullTask.class, remap = false)
 public abstract class CullTaskMixin {

@@ -16,9 +16,8 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
 /**
- * Buckets, boats and lily pads aim with their own ray. Vanilla builds it from the angles of the player in world axes,
- * so on another face it pointed away from the crosshair. The ray now follows the view of the player in its frame and
- * reads across seams, as the crosshair does.
+ * 桶、船和睡莲用它们自己的射线瞄准。原版根据玩家在世界坐标轴中的角度构建该射线，
+ * 因此在另一个面上它会偏离准星。现在该射线跟随玩家在其坐标系中的视角，并像准星一样越过接缝读取。
  */
 @Mixin(Item.class)
 public abstract class ItemMixin {
@@ -35,8 +34,8 @@ public abstract class ItemMixin {
 	@WrapOperation(method = "getPlayerPOVHitResult", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/Level;clip(Lnet/minecraft/world/level/ClipContext;)Lnet/minecraft/world/phys/BlockHitResult;"))
 	private static BlockHitResult cubism$clipAcrossSeams(Level level, ClipContext context, Operation<BlockHitResult> original) {
 		SeamLayout layout = SeamLayout.of(level);
-		// A block of another face goes to its owner position, with its face in the owner frame, as the crosshair does.
-		// The item puts its fluid or boat beside that face, and beside the stored position it went to the wrong block.
+		// 另一个面的方块会转到其所有者坐标，其朝向面也处于所有者坐标系中，与准星的处理一致。
+		// 物品会把流体或船放在该面旁边，而若放在存储坐标旁边，就会落到错误的方块上。
 		return layout == null ? original.call(level, context) : (BlockHitResult) SeamInteraction.toOwner(layout, SeamInteraction.clip(level, layout, context));
 	}
 }

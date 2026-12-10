@@ -21,21 +21,18 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * The biome choice of a cube with face biome sets or the climate with poles. Vanilla picks the biome whose climate
- * parameters are nearest to the noise at a position. A face with a set picks only from its set, so the shapes of the
- * biomes still follow the noise.
+ * 带有面生物群系集合或带极地气候的立方体的生物群系选择。原版选取气候参数与某位置噪声最接近的生物群系。
+ * 带集合的面只从其集合中选取，所以生物群系的形状仍跟随噪声。
  *
- * <p>The terrain does not change, so the water of the face stays: where vanilla picks an ocean, a river or a beach,
- * the face keeps water of a temperature that suits its set, or the water biomes of its set if it has any. Cave biomes
- * stay as vanilla picks them.
+ * <p>地形不变，所以面上的水保留：在原版选择海洋、河流或沙滩之处，面保留适合其集合温度的水，若集合中有水域
+ * 生物群系则使用它们。洞穴生物群系保持原版的选择。
  *
- * <p>A flat cube has no water, so there a face picks only from its set, water and land alike.
+ * <p>平坦立方体没有水，所以在那里面只从其集合中选取，水域和陆地都一样。
  */
 public final class CubeClimate {
 	/**
-	 * The temperature shift of the climate with poles, in the units of the climate noise, at the equator and at the
-	 * poles. The sun turns about the (1, 1, 1) diagonal, so the poles are two opposite corners of the cube and the
-	 * equator runs through the middles of six edges.
+	 * 极地气候在赤道和两极处的温度偏移，以气候噪声的单位表示。太阳绕 (1, 1, 1) 对角线旋转，所以两极是立方体的
+	 * 两个相对的角，赤道穿过六条棱的中点。
 	 */
 	private static final float EQUATOR_SHIFT = 0.45F;
 	private static final float POLE_SHIFT = -0.75F;
@@ -48,7 +45,7 @@ public final class CubeClimate {
 	private final boolean poles;
 	private final boolean flat;
 	private final @Nullable FaceRule[] faces;
-	/** The kind of each water biome. Water changes only to water of the same kind, so an ocean does not become a shore. */
+	/** 每个水域生物群系的种类。水只会变为同种类的水，所以海洋不会变成岸边。 */
 	private final Map<Holder<Biome>, Water> water = new HashMap<>();
 	private final Set<Holder<Biome>> caves = new HashSet<>();
 
@@ -73,7 +70,7 @@ public final class CubeClimate {
 		}
 	}
 
-	/** The rules of the settings, or null when the cube picks its biomes as vanilla does. */
+	/** 设置中的规则；立方体按原版方式选择生物群系时为 null。 */
 	public static @Nullable CubeClimate of(CubeSettings settings, Climate.ParameterList<Holder<Biome>> biomes, SeamLayout layout) {
 		if (settings.climate() == CubeSettings.ClimateMode.EVEN && settings.faceBiomes().values().stream().allMatch(List::isEmpty)) {
 			return null;
@@ -81,7 +78,7 @@ public final class CubeClimate {
 		return new CubeClimate(biomes, layout, settings);
 	}
 
-	/** Biomes that only the cave layers have, which a face set does not change. */
+	/** 只有洞穴层才有的生物群系，面集合不会改变它们。 */
 	public static Set<Holder<Biome>> caveBiomes(Climate.ParameterList<Holder<Biome>> biomes) {
 		Set<Holder<Biome>> surface = new HashSet<>();
 		Set<Holder<Biome>> caves = new HashSet<>();
@@ -92,7 +89,7 @@ public final class CubeClimate {
 		return caves;
 	}
 
-	/** The biome at a quart position of the level, where vanilla would pick it for {@code target}. */
+	/** level 中某四分位置处的生物群系，即原版为 {@code target} 选择它的位置。 */
 	public Holder<Biome> atStorage(int quartX, int quartY, int quartZ, Climate.TargetPoint target) {
 		int x = QuartPos.toBlock(quartX) + 2;
 		int z = QuartPos.toBlock(quartZ) + 2;
@@ -101,7 +98,7 @@ public final class CubeClimate {
 		return this.atCube(cube[0], cube[1], cube[2], target);
 	}
 
-	/** The biome at a cube position, with Y counted as in the level, where vanilla would pick it for {@code target}. */
+	/** 某立方体坐标处的生物群系（Y 按 level 中的方式计数），即原版为 {@code target} 选择它的位置。 */
 	public Holder<Biome> atCube(int x, int y, int z, Climate.TargetPoint target) {
 		if (this.poles) {
 			target = this.poles(x, y - this.layout.centerY, z, target);
@@ -123,15 +120,15 @@ public final class CubeClimate {
 	}
 
 	private Climate.TargetPoint poles(int x, int y, int z, Climate.TargetPoint target) {
-		// The latitude of the surface point over the position, as the climate noise reads it. The direction of the
-		// position itself moves toward a corner with depth, so a temperate river froze far under its own surface.
+		// 该位置上方地表点的纬度，按气候噪声的读取方式。位置本身的方向会随深度向角偏移，
+		// 因而温带河流曾在其自身表面以下很深处结冰。
 		double[] surface = new double[3];
 		CubePlanetMath.roundedCubeSurfacePoint(x, y, z, this.layout.radius, this.layout.edgeRounding(), surface);
 		double length = Math.sqrt(surface[0] * surface[0] + surface[1] * surface[1] + surface[2] * surface[2]);
 		if (length == 0.0) {
 			return target;
 		}
-		// The sine of the latitude: 0 on the equator, 1 at a pole.
+		// 纬度的正弦：赤道上为 0，极点处为 1。
 		float pole = (float) (Math.abs(surface[0] + surface[1] + surface[2]) * INV_SQRT_3 / length);
 		float shift = EQUATOR_SHIFT + (POLE_SHIFT - EQUATOR_SHIFT) * pole;
 		return new Climate.TargetPoint(
@@ -161,7 +158,7 @@ public final class CubeClimate {
 		Map<Water, Climate.ParameterList<Holder<Biome>>> water = new EnumMap<>(Water.class);
 		Set<Holder<Biome>> waterBiomes = new HashSet<>();
 		for (Water kind : Water.values()) {
-			// Water biomes of the set come first. A kind that the set lacks takes the water that suits its land.
+			// 集合中的水域生物群系优先。集合缺少的种类取适合其陆地的水。
 			List<Pair<Climate.ParameterPoint, Holder<Biome>>> entries = this.ofKind(chosenWater, kind);
 			if (entries.isEmpty() && !land.isEmpty()) {
 				entries = this.suited(kind, minTemperature, maxTemperature);
@@ -181,8 +178,8 @@ public final class CubeClimate {
 	}
 
 	/**
-	 * The water of a kind with the temperatures of the land of the set, so frozen oceans lie beside ice and warm oceans
-	 * beside desert. When no water of the kind has those temperatures, the water of the nearest temperature.
+	 * 某种类中具有集合陆地温度的水，使冰冻海洋位于冰原旁、暖水海洋位于沙漠旁。若该种类没有具有这些温度的水，
+	 * 则取温度最接近的水。
 	 */
 	private List<Pair<Climate.ParameterPoint, Holder<Biome>>> suited(Water kind, long min, long max) {
 		List<Pair<Climate.ParameterPoint, Holder<Biome>>> water = this.ofKind(this.all.values(), kind);
@@ -194,7 +191,7 @@ public final class CubeClimate {
 		return water.stream().filter(entry -> gap(entry.getFirst().temperature(), min, max) == best).toList();
 	}
 
-	/** How far a range lies outside [min, max]: 0 when the two share more than an end point. */
+	/** 某范围在 [min, max] 之外的距离：两者共享的不只是一个端点时为 0。 */
 	private static long gap(Climate.Parameter range, long min, long max) {
 		if (range.max() > min && range.min() < max) {
 			return 0;
@@ -206,7 +203,7 @@ public final class CubeClimate {
 		return entries.stream().filter(entry -> this.water.get(entry.getSecond()) == kind).toList();
 	}
 
-	/** Vanilla gives each surface biome a point at depth 0 and one at depth 1. Cave biomes have ranges between. */
+	/** 原版为每个地表生物群系在深度 0 和深度 1 各给一个点。洞穴生物群系的范围介于两者之间。 */
 	private static boolean isSurface(Climate.ParameterPoint point) {
 		Climate.Parameter depth = point.depth();
 		return depth.min() == depth.max() && (depth.min() == SURFACE_DEPTH || depth.min() == SURFACE_DEEP_DEPTH);
@@ -235,18 +232,18 @@ public final class CubeClimate {
 	}
 
 	/**
-	 * The biomes of one face. A set without land biomes leaves the land of the face as vanilla picks it.
+	 * 一个面的生物群系。没有陆地生物群系的集合让该面的陆地保持原版的选择。
 	 *
-	 * @param landList null when the land of the face is not limited
-	 * @param water the water biomes that each kind of water may change to. A kind without a list stays as vanilla picks it
-	 * @param exact every surface biome of the set, which a flat face picks from
+	 * @param landList 面的陆地不受限制时为 null
+	 * @param water 每种水可以变成的水域生物群系。没有列表的种类保持原版的选择
+	 * @param exact 集合中的每个地表生物群系，平坦面从中选取
 	 */
 	private record FaceRule(
 		Set<Holder<Biome>> land, Climate.@Nullable ParameterList<Holder<Biome>> landList, Set<Holder<Biome>> waterBiomes,
 		Map<Water, Climate.ParameterList<Holder<Biome>>> water, Climate.@Nullable ParameterList<Holder<Biome>> exact
 	) {}
 
-	/** Implemented on the multi-noise biome source by a mixin, which then picks biomes through the rules. */
+	/** 由 mixin 实现在多噪声生物群系源上，之后它通过这些规则选择生物群系。 */
 	public interface Source {
 		@Nullable CubeClimate cubism$climate();
 

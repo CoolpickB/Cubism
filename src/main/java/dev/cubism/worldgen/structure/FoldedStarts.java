@@ -46,13 +46,12 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Predicate;
 
 /**
- * Lets a jigsaw structure (a village, an outpost, an ancient city), a mineshaft or a Nether fortress cross an edge of the cube. The structure is laid
- * out on the flat plane of its face. The part past the edge goes to the neighbor face as a copy of the start, folded
- * over the edge (see {@link SeamFold}). The copy is a start in a chunk of the neighbor face, so the references, the
- * terrain adaptation and the placement of vanilla find it like any other start, and it is saved with that chunk.
+ * 让拼图结构（村庄、前哨站、远古城市）、废弃矿井或下界要塞跨过立方体的棱。结构在其面的平坦平面上布局。越过棱的部分作为起点的
+ * 副本进入相邻面，沿棱折叠过去（见 {@link SeamFold}）。该副本是相邻面某个区块中的起点，因此原版的引用、地形适配和放置都会像对待
+ * 其他起点一样找到它，并且它随该区块一起保存。
  */
 public final class FoldedStarts {
-	/** How far a structure reaches from the chunk where it starts: eight chunks, the range of the references. */
+	/** 结构从其起始区块延伸的最远距离：八个区块，即引用的范围。 */
 	private static final int REACH = 8 * 16;
 	private static final Set<StructurePieceType> MINESHAFT_PIECES = Set.of(
 		StructurePieceType.MINE_SHAFT_CORRIDOR, StructurePieceType.MINE_SHAFT_CROSSING, StructurePieceType.MINE_SHAFT_ROOM, StructurePieceType.MINE_SHAFT_STAIRS
@@ -62,7 +61,7 @@ public final class FoldedStarts {
 	private FoldedStarts() {
 	}
 
-	/** Adds to a chunk the folded copies of the starts of other faces whose folded part is centered in that chunk. */
+	/** 向一个区块添加其他面的起点的折叠副本，这些副本的折叠部分以该区块为中心。 */
 	public static void addTo(
 		ChunkGenerator generator, RegistryAccess registries, ChunkGeneratorStructureState state, StructureManager manager,
 		ChunkAccess host, StructureTemplateManager templates, ResourceKey<Level> level
@@ -95,12 +94,11 @@ public final class FoldedStarts {
 		ChunkAccess host, StructureTemplateManager templates, ResourceKey<Level> level, SeamLayout layout,
 		SeamFold.Fold fold, BoundingBox strip, BlockPos flat
 	) {
-		// A Nether fortress or bastion starts out to the middle of the cave, past the radius of the floor.
+		// 下界要塞或堡垒遗迹的起点向外到达洞穴中部，超出地面的半径。
 		int r = StructureMargins.faceReach(layout);
 		int offset = layout.offsetX(fold.from);
-		// An underground structure folds about a hinge at its depth (see SeamFold.Fold#atDepth), so the flat place of this chunk
-		// moves along the edge normal by twice the depth. The window spans all depths down to the bottom of the cube, or
-		// in the Nether all heights up to the roof.
+		// 地下结构绕其深度处的铰链折叠（见 SeamFold.Fold#atDepth），因此此区块的平坦位置沿棱法线移动两倍深度。
+		// 窗口覆盖直到立方体底部的所有深度，在下界则覆盖直到顶板的所有高度。
 		int deepest = layout.nether ? -layout.openHeight : Math.min(r, layout.surfaceY - host.getMinY());
 		BlockPos hostMiddle = new BlockPos(host.getPos().getMiddleBlockX(), 0, host.getPos().getMiddleBlockZ());
 		BlockPos deepFlat = fold.atDepth(deepest).inverse(hostMiddle);
@@ -110,8 +108,8 @@ public final class FoldedStarts {
 		int maxChunkZ = Math.floorDiv(Math.max(flat.getZ(), deepFlat.getZ()) + REACH, 16);
 		for (int chunkX = minChunkX; chunkX <= maxChunkX; chunkX++) {
 			for (int chunkZ = minChunkZ; chunkZ <= maxChunkZ; chunkZ++) {
-				// A jigsaw structure starts at the corner of its chunk with the lowest x and z, and that position
-				// lies in the square of its face. The corner can be on the edge row while the chunk reaches past it.
+				// 拼图结构从其区块中 x 和 z 最小的角开始，该位置位于其面的正方形内。
+				// 该角可能位于棱行上，而区块延伸到棱之外。
 				int cornerX = chunkX * 16 - offset;
 				int cornerZ = chunkZ * 16;
 				if (cornerX < -r || cornerX >= r || cornerZ < -r || cornerZ >= r) {
@@ -127,7 +125,7 @@ public final class FoldedStarts {
 		}
 	}
 
-	/** The copy of a start folded over an edge, or null when no piece reaches the strip or the copy is centered in another chunk. */
+	/** 沿棱折叠的起点副本；当没有结构部件到达该条带，或副本以另一个区块为中心时为 null。 */
 	private static StructureStart copy(
 		StructureStart source, SeamLayout layout, SeamFold.Fold edgeFold, BoundingBox strip, ChunkPos host, RegistryAccess registries,
 		StructureTemplateManager templates
@@ -137,8 +135,8 @@ public final class FoldedStarts {
 		List<StructurePiece> pieces = new ArrayList<>();
 		BoundingBox visible = null;
 		for (StructurePiece piece : source.getPieces()) {
-			// A Nether fortress climbs and drops by tens of blocks, so in the Nether each piece folds about the diagonal
-			// near its own height. One hinge for all would put the pieces far below or above it off the next face.
+			// 下界要塞会上下起伏数十格，因此在下界每个部件都绕其自身高度附近的对角线折叠。
+			// 若所有部件共用一个铰链，远低于或远高于它的部件就会偏离下一个面。
 			SeamFold.Fold fold = layout.nether ? edgeFold.atDepth(nearest(hinges, layout.hingeDepth(piece.getBoundingBox().getCenter().getY()))) : startFold;
 			BoundingBox folded = fold.apply(piece.getBoundingBox());
 			if (!folded.intersects(strip) || layout.nether && !reachesWedge(layout, folded)) {
@@ -171,14 +169,12 @@ public final class FoldedStarts {
 		return copy;
 	}
 
-	/** Hinges within this many blocks of each other belong to one floor of a fortress. */
+	/** 彼此相距在这么多格以内的铰链属于要塞的同一层。 */
 	private static final int FLOOR_GAP = 6;
 
 	/**
-	 * The hinges of the floors where a Nether start crosses the diagonal, one per floor. Pieces of one floor differ in
-	 * height, a room from a corridor by a few blocks, and each block of hinge moves a folded piece by two blocks. So
-	 * every piece takes the hinge of the floor nearest to its height, and the pieces of a floor stay together on the
-	 * next face. A floor gets the hinge of its lowest crossing piece.
+	 * 下界起点跨过对角线处各层的铰链，每层一个。同一层的部件高度不同，房间与走廊相差几格，而铰链每移动一格，折叠后的部件就移动两格。
+	 * 因此每个部件都取离其高度最近那一层的铰链，同一层的部件在下一个面上保持在一起。一层取其最低的跨越部件的铰链。
 	 */
 	private static List<Integer> crossingHinges(StructureStart source, SeamLayout layout, SeamFold.Fold edgeFold, BoundingBox strip) {
 		List<Integer> crossing = new ArrayList<>();
@@ -189,7 +185,7 @@ public final class FoldedStarts {
 				crossing.add(hinge);
 			}
 		}
-		// The hinge in the Nether is minus the height, so the largest hinge is the lowest piece.
+		// 下界中的铰链是负的高度，因此最大的铰链对应最低的部件。
 		crossing.sort(Collections.reverseOrder());
 		List<Integer> floors = new ArrayList<>();
 		for (int hinge : crossing) {
@@ -200,7 +196,7 @@ public final class FoldedStarts {
 		return floors;
 	}
 
-	/** The hinge of {@code hinges} nearest to {@code own}, or {@code own} when there is none. */
+	/** {@code hinges} 中离 {@code own} 最近的铰链；没有时为 {@code own}。 */
 	private static int nearest(List<Integer> hinges, int own) {
 		int best = own;
 		int bestDistance = Integer.MAX_VALUE;
@@ -217,7 +213,7 @@ public final class FoldedStarts {
 		PoolElementStructurePieceAccessor access = (PoolElementStructurePieceAccessor) piece;
 		BlockPos position = fold.apply(piece.getPosition());
 		var rotation = piece.getRotation().getRotated(fold.rotation());
-		// The box of the source piece, not one from the element: the layout moves a piece in Y after it makes the box.
+		// 使用源部件的包围盒，而不是来自元素的包围盒：布局在生成包围盒之后会在 Y 方向移动部件。
 		BoundingBox box = fold.apply(piece.getBoundingBox());
 		PoolElementStructurePiece copy = new PoolElementStructurePiece(
 			templates, piece.getElement(), position, piece.getGroundLevelDelta(), rotation, box, access.cubism$liquidSettings()
@@ -230,14 +226,13 @@ public final class FoldedStarts {
 	}
 
 	/**
-	 * A mineshaft or fortress piece keeps its place and shape in its save tag: the box, the facing, and for a mineshaft
-	 * crossing its direction and for a mineshaft room the boxes of its entrances. The copy is the piece loaded from that
-	 * tag with all of them folded.
+	 * 废弃矿井或要塞部件在其保存标签中记录自己的位置和形状：包围盒、朝向，对于矿井交叉口还有其方向，对于矿井房间还有其入口的包围盒。
+	 * 副本是从该标签加载、并将以上各项全部折叠后的部件。
 	 */
 	private static StructurePiece taggedCopyOf(
 		StructurePiece piece, BoundingBox folded, SeamFold.Fold fold, RegistryAccess registries, StructureTemplateManager templates
 	) {
-		// Mineshaft and fortress pieces do not read from the resource manager.
+		// 废弃矿井和要塞部件不从资源管理器读取。
 		StructurePieceSerializationContext context = new StructurePieceSerializationContext(null, registries, templates);
 		CompoundTag tag = piece.createTag(context);
 		tag.store("BB", BoundingBox.CODEC, folded);
@@ -252,9 +247,8 @@ public final class FoldedStarts {
 	}
 
 	/**
-	 * Whether some of the box lies in the wedge of the face whose region holds it. The strip of a Nether fold is as deep
-	 * as the cave, so most pieces of a fortress fold into it outside the wedge. Kept, they would draw nothing and would
-	 * move the center of the copy away from the pieces that draw.
+	 * 包围盒是否有一部分位于其所在区域对应面的楔形内。下界折叠的条带与洞穴一样深，因此要塞的大多数部件会在楔形之外折叠进去。
+	 * 若保留它们，它们不会绘制任何东西，还会把副本的中心从实际绘制的部件处移开。
 	 */
 	private static boolean reachesWedge(SeamLayout layout, BoundingBox box) {
 		int offset = layout.offsetX(layout.faceIndexAt((box.minX() + box.maxX()) / 2));
@@ -275,9 +269,8 @@ public final class FoldedStarts {
 	}
 
 	/**
-	 * The jigsaw starts that vanilla makes for a chunk, as {@link ChunkGenerator#createStructures} chooses them. A start
-	 * depends on the seed and the position only, so the result is the start that the chunk makes when it generates.
-	 * Saved starts are kept for the folds of the neighbors of the chunk.
+	 * 原版为一个区块生成的拼图起点，按 {@link ChunkGenerator#createStructures} 的方式选择。起点只取决于种子和位置，因此结果就是
+	 * 该区块生成时会产生的起点。已保存的起点会保留，用于该区块相邻区块的折叠。
 	 */
 	private static List<StructureStart> startsOf(
 		ChunkGenerator generator, RegistryAccess registries, ChunkGeneratorStructureState state, StructureTemplateManager templates,
@@ -299,9 +292,8 @@ public final class FoldedStarts {
 	}
 
 	/**
-	 * The valid start that a structure set makes in a chunk, chosen as {@link ChunkGenerator#createStructures} chooses it:
-	 * the options are tried by weight until one generates. Returns null when the chunk is no placement chunk of the set or
-	 * no option generates.
+	 * 一个结构集在区块中生成的有效起点，按 {@link ChunkGenerator#createStructures} 的方式选择：按权重依次尝试各选项，直到有一个
+	 * 生成成功。当该区块不是该结构集的放置区块，或没有选项生成成功时返回 null。
 	 */
 	public static @Nullable StructureStart startOf(
 		Holder<StructureSet> set, ChunkGenerator generator, RegistryAccess registries, ChunkGeneratorStructureState state,

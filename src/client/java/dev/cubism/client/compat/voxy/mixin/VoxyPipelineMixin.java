@@ -17,9 +17,9 @@ import org.spongepowered.asm.mixin.injection.ModifyArg;
 import me.cortex.voxy.client.core.rendering.post.FullscreenBlit;
 
 /**
- * Each face marks where the terrain stands from the depth before any face of Voxy drew, see {@link VoxyFaces#terrainDepth}.
- * Only the first face updates the geometry, and the later faces draw only the lists they build after it, see
- * {@link VoxyFaces#laterFace}.
+ * 每个面根据 Voxy 任何面绘制之前的深度标记地形所在的位置，参见 {@link VoxyFaces#terrainDepth}。
+ * 只有第一个面更新几何体，之后的面只绘制在它之后构建的列表，参见
+ * {@link VoxyFaces#laterFace}。
  */
 @Mixin(value = AbstractRenderPipeline.class, remap = false)
 public abstract class VoxyPipelineMixin {
@@ -57,8 +57,8 @@ public abstract class VoxyPipelineMixin {
 	}
 
 	/**
-	 * The second pass draws only the water of each face, see {@link VoxyFaces#holdWater}, over the depth and stencil that
-	 * the first pass left. The stencil marks where Voxy draws, as the setup leaves it.
+	 * 第二个通道只绘制每个面的水，参见 {@link VoxyFaces#holdWater}，绘制在第一个通道留下的
+	 * 深度和模板之上。模板标记 Voxy 绘制的位置，与设置阶段留下的一致。
 	 */
 	@WrapOperation(
 		method = "runPipeline",
@@ -105,7 +105,7 @@ public abstract class VoxyPipelineMixin {
 		}
 	}
 
-	/** The finish copies the translucent depth into the depth of the frame, so it waits for the water. */
+	/** 收尾阶段把半透明深度复制到帧的深度中，因此它要等待水。 */
 	@WrapOperation(
 		method = "runPipeline",
 		at = @At(value = "INVOKE", target = "Lme/cortex/voxy/client/core/AbstractRenderPipeline;finish(Lme/cortex/voxy/client/core/rendering/Viewport;IIII)V")
@@ -117,7 +117,7 @@ public abstract class VoxyPipelineMixin {
 		}
 	}
 
-	/** The new list already holds what the temporal pass adds. */
+	/** 新列表已经包含时间性通道所添加的内容。 */
 	@WrapOperation(
 		method = "runPipeline",
 		at = @At(value = "INVOKE", target = "Lme/cortex/voxy/client/core/rendering/section/backend/AbstractSectionRenderer;renderTemporal(Lme/cortex/voxy/client/core/rendering/Viewport;)V")
@@ -129,11 +129,11 @@ public abstract class VoxyPipelineMixin {
 	}
 
 	/**
-	 * With a shader pack, Voxy draws its levels of detail straight into the buffers of the pack and keeps their depth in
-	 * its own buffer, which the pack reads later in the frame to find them. Each draw cleared that depth, so the pack
-	 * found only the levels of detail of the last face and drew sky over the others. A later face keeps the depth of the
-	 * earlier faces. All faces share the screen and the projection, so its depth tests against them as the faces do in
-	 * the frame.
+	 * 使用光影包时，Voxy 把其细节层级直接绘制到光影包的缓冲区中，并把它们的深度保存在
+	 * 自己的缓冲区中，光影包在帧的稍后阶段读取它来找到它们。每次绘制都会清除该深度，因此光影包
+	 * 只能找到最后一个面的细节层级，并在其他面上绘制天空。之后的面会保留先前各面的
+	 * 深度。所有面共享屏幕和投影，因此它的深度与它们进行测试，就像各面在帧中
+	 * 所做的那样。
 	 */
 	@WrapOperation(
 		method = "initDepthStencil",
@@ -145,7 +145,7 @@ public abstract class VoxyPipelineMixin {
 		}
 	}
 
-	/** The terrain of the other faces hides the levels of detail only where it is in front, see {@link VoxyFaces#bindTerrainFace}. */
+	/** 其他面的地形只在位于前方时才遮挡细节层级，参见 {@link VoxyFaces#bindTerrainFace}。 */
 	@WrapOperation(
 		method = "initDepthStencil",
 		at = @At(value = "INVOKE", target = "Lme/cortex/voxy/client/core/rendering/post/FullscreenBlit;blit()V")

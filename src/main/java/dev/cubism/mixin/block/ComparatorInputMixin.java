@@ -14,8 +14,8 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
 /**
- * A comparator measures a container or an item frame across a seam at the position of the face that owns it, from
- * the turned side. The cleared position has no block entity and no frame.
+ * 比较器从旋转后的一侧，在拥有该坐标的面的位置上测量越过接缝的容器或物品展示框。
+ * 被清空的位置没有方块实体，也没有展示框。
  */
 @Mixin(ComparatorBlock.class)
 public abstract class ComparatorInputMixin {

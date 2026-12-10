@@ -18,9 +18,9 @@ import net.minecraft.world.level.block.state.BlockBehaviour;
 
 import java.util.function.Function;
 
-/** The blocks of the core cavern, see {@link CoreCavern}. */
+/** 核心洞穴的方块，见 {@link CoreCavern}。 */
 public final class CoreBlocks {
-	/** Acts as bedrock in every way except that it grows heavy cores. */
+	/** 在各方面都表现为基岩，只是会长出沉重核心。 */
 	public static final Block BUDDING_BEDROCK = block("budding_bedrock", BlockBehaviour.Properties.ofFullCopy(Blocks.BEDROCK).randomTicks(), BuddingBedrockBlock::new);
 	public static final Item BUDDING_BEDROCK_ITEM = item(BUDDING_BEDROCK);
 

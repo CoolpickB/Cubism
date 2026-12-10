@@ -39,7 +39,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Builds the seam terrain draws next to the vanilla terrain draw, and runs them wherever vanilla runs its own. */
+/** 在原版地形绘制旁构建接缝地形绘制，并在原版运行自身绘制的每个地方运行它们。 */
 @Mixin(LevelRenderer.class)
 public abstract class LevelRendererMixin {
 	@Shadow @Final private LevelRenderState levelRenderState;
@@ -72,7 +72,7 @@ public abstract class LevelRendererMixin {
 		ChunkSectionsToRender draws, ChunkSectionLayerGroup group, RenderPass pass, GpuSampler sampler, GpuTextureView atlas, boolean wireframe,
 		Operation<Void> original
 	) {
-		// The other faces draw their water before the camera face, which is nearest, so that its water does not hide theirs.
+		// 其他面在相机所在面之前绘制它们的水，相机所在面最近，这样它的水不会遮住其他面的水。
 		boolean translucent = group == ChunkSectionLayerGroup.TRANSLUCENT;
 		if (!translucent) {
 			original.call(draws, group, pass, sampler, atlas, wireframe);
@@ -99,7 +99,7 @@ public abstract class LevelRendererMixin {
 	) {
 		original.call(draws, sampler, stage, params, atlas, lightmap);
 		GpuBuffer vanilla = RenderSystem.getGlobalSettingsUniform();
-		// Each stage opens a pass of its own, which binds the global uniforms of RenderSystem.
+		// 每个阶段各自打开一个通道，该通道绑定 RenderSystem 的全局 uniform。
 		try {
 			for (SeamRenderer.SeamDraw seam : SeamRenderer.frameDraws) {
 				RenderSystem.setGlobalSettingsUniform(seam.globals());
@@ -115,7 +115,7 @@ public abstract class LevelRendererMixin {
 		SeamRenderer.reset();
 	}
 
-	/** A targeted block across a seam is stored in another face region. Its outline goes where the block shows. */
+	/** 跨接缝的目标方块存储在另一个面区域中。其轮廓绘制在方块显示的位置。 */
 	@WrapOperation(method = "submitBlockOutline", at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/vertex/PoseStack;translate(DDD)V"))
 	private void cubism$outlineAcrossSeam(
 		PoseStack poseStack, double x, double y, double z, Operation<Void> original, @Local(argsOnly = true) LevelRenderState levelRenderState
@@ -183,7 +183,7 @@ public abstract class LevelRendererMixin {
 		poseStack.pushPose();
 		SeamRenderer.applyMotion(poseStack, motion, camera.pos, true);
 		SeamRenderer.keepOwnLight(poseStack, state.x, state.y + state.boundingBoxHeight / 2.0, state.z);
-		// Name tags and sprites turn to face the camera inside the moved pose, so they get the camera turned back.
+		// 名称标签和精灵图在移动后的姿态中转向面对相机，因此给它们传入转回后的相机。
 		Quaternionf orientation = new Quaternionf(camera.orientation);
 		camera.orientation.set(SeamRenderer.motionRotation(motion).conjugate().mul(orientation));
 		original.call(dispatcher, state, camera, state.x, state.y, state.z, poseStack, output);
@@ -191,7 +191,7 @@ public abstract class LevelRendererMixin {
 		poseStack.popPose();
 	}
 
-	/** In the cube, one cloud layer per face, which fold over the edges, in place of the one flat layer of vanilla. */
+	/** 在立方体中，每个面一层云，在棱上折叠，取代原版的单一平面云层。 */
 	@WrapOperation(method = "prepareTranslucents", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/CloudRenderer;prepare(ILnet/minecraft/client/CloudStatus;FILnet/minecraft/world/phys/Vec3;JF)V"))
 	private void cubism$prepareCubeClouds(
 		CloudRenderer renderer, int color, CloudStatus status, float bottomY, int range, Vec3 camera, long gameTime, float partialTicks, Operation<Void> original

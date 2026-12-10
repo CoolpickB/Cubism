@@ -10,7 +10,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** A level of Steadfast that forces a face shows the face, "Steadfast (Up)", not a level number. */
+/** 强制指定面的 Steadfast 等级显示该面，如 "Steadfast (Up)"，而不是等级数字。 */
 @Mixin(EffectsInInventory.class)
 public abstract class EffectsInInventoryMixin {
 	@Inject(method = "getEffectName", at = @At("HEAD"), cancellable = true)

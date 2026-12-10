@@ -24,12 +24,12 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
 /**
- * The strongholds of a cube world are one on each of a few faces (see {@link StrongholdPositions}). The eye of ender reads
- * the same positions. Fortresses and bastions of a cube Nether are placed the same way.
+ * 立方体世界的要塞分布在少数几个面上，每个面一个（见 {@link StrongholdPositions}）。末影之眼读取
+ * 相同的位置。立方体下界的下界要塞和堡垒遗迹也按同样方式放置。
  */
 @Mixin(ChunkGeneratorStructureState.class)
 public abstract class ChunkGeneratorStructureStateMixin {
-	/** Made once, so that each split set keeps one placement, which is the key of its ring positions. */
+	/** 只创建一次，使每个拆分后的集合保留一个放置方式，该放置方式是其环位置的键。 */
 	@Shadow
 	@Final
 	private BiomeSource biomeSource;
@@ -54,7 +54,7 @@ public abstract class ChunkGeneratorStructureStateMixin {
 		return CompletableFuture.completedFuture(StrongholdPositions.positions(layout, state.getLevelSeed()));
 	}
 
-	/** The structure sets of a cube Nether, with fortresses and bastions placed per face, see {@link NetherComplexes}. */
+	/** 立方体下界的结构集合，其中下界要塞和堡垒遗迹按面放置，见 {@link NetherComplexes}。 */
 	@ModifyReturnValue(method = "possibleStructureSets", at = @At("RETURN"))
 	private List<Holder<StructureSet>> cubism$netherComplexes(List<Holder<StructureSet>> sets) {
 		List<Holder<StructureSet>> split = this.cubism$netherSets;

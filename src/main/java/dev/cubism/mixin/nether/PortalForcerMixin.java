@@ -11,8 +11,8 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 
 /**
- * Outside its wedge, a face region is cleared air that stands for other faces. A new portal must not stand there, or
- * it would hang in the air of the next face. Every block of the portal and its frame space must be inside the wedge.
+ * 在楔形之外，面区域是代表其他面的被清空空气。新的传送门不能建在那里，否则它会悬在
+ * 下一个面的空中。传送门及其框架空间的每个方块都必须位于楔形之内。
  */
 @Mixin(PortalForcer.class)
 public abstract class PortalForcerMixin {

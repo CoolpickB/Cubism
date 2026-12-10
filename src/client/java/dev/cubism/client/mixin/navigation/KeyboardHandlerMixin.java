@@ -13,7 +13,7 @@ import org.spongepowered.asm.mixin.injection.ModifyArg;
 
 import java.util.Locale;
 
-/** F3 + C copies the position as cube coordinates, which is what the commands take (see the server's WorldCoordinatesMixin). */
+/** F3 + C 以立方体坐标复制位置，这正是命令所接收的坐标（参见服务端的 WorldCoordinatesMixin）。 */
 @Mixin(KeyboardHandler.class)
 public abstract class KeyboardHandlerMixin {
 	@ModifyArg(

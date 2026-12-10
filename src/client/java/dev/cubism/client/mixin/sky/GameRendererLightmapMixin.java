@@ -11,7 +11,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** Sodium and Voxy ask for the lightmap each time they draw a face, so each face can have its own. Vanilla gets the lightmaps of all faces, see {@link FaceLightmaps#view}. */
+/** Sodium 和 Voxy 每次绘制一个面时都会请求光照贴图，因此每个面可以有自己的光照贴图。原版获得所有面的光照贴图，参见 {@link FaceLightmaps#view}。 */
 @Mixin(GameRenderer.class)
 public abstract class GameRendererLightmapMixin {
 	@Shadow @Final private Lightmap lightmap;

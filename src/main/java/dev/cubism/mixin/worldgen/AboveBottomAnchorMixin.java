@@ -11,8 +11,8 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * Anchors above the bottom count from the top of the core, so that diamonds and the other deepest ores stay over the core
- * at their vanilla depth, however deep the core is.
+ * 高于底部的锚点从核心顶部开始计数，这样无论核心多深，钻石和其他最深层的矿石
+ * 都会以其原版深度保持在核心之上。
  */
 @Mixin(targets = "net.minecraft.world.level.levelgen.VerticalAnchor$AboveBottom")
 public abstract class AboveBottomAnchorMixin {

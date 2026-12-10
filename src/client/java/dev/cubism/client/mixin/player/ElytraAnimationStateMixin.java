@@ -11,9 +11,8 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
 /**
- * The wings spread by how steep the glide is. In the face frame a level glide over an edge dives before the diagonal
- * and climbs after it, so the wings would snap open at the crossing. The local player measures the glide in the air
- * frame instead.
+ * 鞘翅按滑翔的陡峭程度展开。在面坐标系中，跨越棱的水平滑翔会在对角线之前俯冲、之后爬升，
+ * 因此鞘翅会在跨越时猛然张开。本地玩家改为在空中坐标系中测量滑翔。
  */
 @Mixin(ElytraAnimationState.class)
 public abstract class ElytraAnimationStateMixin {

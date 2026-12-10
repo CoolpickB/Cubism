@@ -12,8 +12,8 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
 /**
- * A mount that the local player steers turns to the screen heading. Near an edge the view frame tilts the camera, and
- * a look far down swings the yaw of the face from tick to tick, so the mount went in circles on the spot.
+ * 由本地玩家操控的坐骑转向屏幕朝向。靠近棱时视图坐标系会倾斜相机，而向下看得很远时，面的偏航角
+ * 会在每刻之间摆动，因此坐骑曾在原地转圈。
  */
 @Mixin({AbstractHorse.class, HappyGhast.class, AbstractNautilus.class})
 public abstract class RiddenRotationMixin {

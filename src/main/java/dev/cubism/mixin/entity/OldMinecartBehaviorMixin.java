@@ -17,7 +17,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyConstant;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Rail slopes pull along the turned gravity over a rounded edge (SeamCrossing.slopePull) in place of the storage down. */
+/** 在圆角的棱上方，铁轨斜坡沿旋转后的重力方向牵引（SeamCrossing.slopePull），而不是沿存储下方。 */
 @Mixin(OldMinecartBehavior.class)
 public abstract class OldMinecartBehaviorMixin extends MinecartBehavior {
 	@Unique private static final double SLIDE_SPEED = 0.0078125;
@@ -32,9 +32,8 @@ public abstract class OldMinecartBehaviorMixin extends MinecartBehavior {
 	}
 
 	/**
-	 * Vanilla also speeds a cart up by the drop of its storage height after a move. The rails across a cut corner drop
-	 * toward the seam in the storage of both faces, so a cart sped up toward the seam and slowed down away from it,
-	 * against the slope of {@link SeamCrossing#slopePull}.
+	 * 原版还会在移动后根据存储高度的下降量为矿车加速。越过切角的铁轨在两个面的存储中都朝接缝方向下降，
+	 * 因此矿车朝接缝方向会加速、远离接缝方向会减速，这与 {@link SeamCrossing#slopePull} 的斜坡方向相反。
 	 */
 	@ModifyConstant(method = "moveAlongTrack", require = 1, constant = @Constant(doubleValue = 0.05))
 	private double cubism$noStraightDrop(double rate) {
@@ -51,7 +50,7 @@ public abstract class OldMinecartBehaviorMixin extends MinecartBehavior {
 		return layout.gravity.airGravity(center.x, center.y, center.z) != null;
 	}
 
-	/** Before vanilla reads the speed: it keeps the speed in a local and sets it back after the slope. */
+	/** 在原版读取速度之前：它将速度保存在局部变量中，并在斜坡处理后恢复。 */
 	@Inject(method = "moveAlongTrack", at = @At("HEAD"))
 	private void cubism$turnedSlide(ServerLevel level, CallbackInfo ci) {
 		BlockState state = level.getBlockState(this.minecart.getCurrentBlockPosOrRailBelow());

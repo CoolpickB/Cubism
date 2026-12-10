@@ -17,9 +17,8 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * A powered rail takes power along a line of up to 8 rails. A rail across an edge cannot turn 90 degrees and read as
- * air, so the line stopped at the edge. Past the wedge, the line goes on at the owner of the cell vanilla looks at,
- * when a powered rail there points at the edge, in the direction away from the edge.
+ * 动力铁轨沿最多 8 条铁轨的直线获取能量。越过棱的铁轨无法旋转 90 度，读取为空气，因此这条线会在棱处中断。
+ * 越过楔形后，当原版查看的格子的所有者处有一条指向棱的动力铁轨时，这条线会在那里沿远离棱的方向继续。
  */
 @Mixin(PoweredRailBlock.class)
 public abstract class PoweredRailMixin {
@@ -39,7 +38,7 @@ public abstract class PoweredRailMixin {
 			return;
 		}
 		Vec3 away = SeamCrossing.awayFromEdge(layout, layout.faceIndexAt(pos.getX()), layout.faceIndexAt(owner.getX()));
-		// Vanilla searches forward toward +Z on a north-south rail and toward -X on an east-west rail.
+		// 原版在南北向铁轨上向 +Z 方向搜索，在东西向铁轨上向 -X 方向搜索。
 		boolean forwardAway = Math.abs(away.z) > 0.5 ? away.z > 0.0 : away.x < 0.0;
 		cir.setReturnValue(level.hasNeighborSignal(owner) || this.findPoweredRailSignal(level, owner, state, forwardAway, searchDepth + 1));
 	}

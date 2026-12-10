@@ -81,35 +81,34 @@ import java.util.function.BooleanSupplier;
 import java.util.function.IntConsumer;
 
 /**
- * Customizes a new cube world, laid out like the Superflat screen. The middle shows the biomes of the seed on a cube
- * that turns. The left list has every biome and the right list every structure: the seed has the white ones and lacks
- * the gray ones. A search tries random seeds until one has everything that is checked. A preset checks a set of
- * biomes and structures and starts a search. Done writes the seed and the {@link CubeSettings} into the world.
+ * 自定义新的立方体世界，布局类似超平坦界面。中间在一个转动的立方体上显示该种子的生物群系。左侧列表包含所有
+ * 生物群系，右侧列表包含所有结构：种子拥有的显示为白色，缺少的显示为灰色。搜索会尝试随机种子，直到找到拥有
+ * 所有勾选项的种子。预设会勾选一组生物群系和结构并开始搜索。完成会把种子和 {@link CubeSettings} 写入世界。
  */
 public class CustomizeCubismScreen extends Screen {
 	private static final Logger LOGGER = LogUtils.getLogger();
-	/** Cells along each face edge for the preview, and for the quick test of each seed in a search. */
+	/** 预览中以及搜索时快速测试每个种子时，每条面棱上的格子数。 */
 	private static final int PREVIEW_CELLS = 64;
 	private static final int SEARCH_CELLS = 24;
 	private static final int GAP = 4;
 	private static final int PATTERN_WIDTH = 82;
 	private static final int ARROW_WIDTH = 14;
 	private static final int SEARCH_WIDTH = 52;
-	/** Searches pick seeds below this, so that they fit in the seed box: at most 7 digits. */
+	/** 搜索选取小于此值的种子，以便放进种子框：最多 7 位数字。 */
 	private static final int SEARCH_SEED_BOUND = 10_000_000;
 	private static final int HISTORY_SIZE = 50;
-	/** A search leaves two cores to the game, and no more than 8 threads work on it. */
+	/** 搜索给游戏留两个核心，且最多 8 个线程参与。 */
 	private static final int SEARCH_THREADS = Math.max(1, Math.min(8, Runtime.getRuntime().availableProcessors() - 2));
-	/** A rate shows after this many seeds, before that it is noise. */
+	/** 试过这么多种子之后才显示比率，在此之前只是噪声。 */
 	private static final int MIN_RATE_SAMPLES = 20;
 	/**
-	 * An item holds a search back after this many seeds had all the other items and none had this one. A wrong red only
-	 * lasts until a seed has everything, and then the search ends.
+	 * 当这么多种子都拥有其他所有项却没有一个拥有此项时，该项被视为拖住搜索。错误的红色只会持续到某个种子拥有
+	 * 全部项，之后搜索结束。
 	 */
 	private static final int MIN_BLOCK_SAMPLES = 10;
-	/** A typed seed loads after this many ticks without a key. */
+	/** 输入的种子在这么多刻没有按键后加载。 */
 	private static final int TYPING_PAUSE_TICKS = 20;
-	/** How long a new map waits for its structures. A slower scan, as with the structures of many mods, shows the map first. */
+	/** 新地图等待其结构的时间。扫描较慢时（例如有许多模组的结构），先显示地图。 */
 	private static final long MAP_WAIT_MILLIS = 1000;
 	private static final float SIDE_SHARE = 0.32F;
 	private static final Identifier COMPASS_ICON = Identifier.withDefaultNamespace("textures/item/compass_16.png");
@@ -164,16 +163,16 @@ public class CustomizeCubismScreen extends Screen {
 	private final Holder<NoiseGeneratorSettings> noiseSettingsHolder;
 	private final RegistryAccess registries;
 	private final LevelHeightAccessor heights;
-	/** The templates for the generator check, made when the first check needs them. */
+	/** 生成器检查所用的模板，在第一次检查需要时创建。 */
 	private @Nullable StructureTemplateManager templates;
 	private final WorldDataConfiguration packs;
 	private final MultiNoiseBiomeSource biomeSource;
 	private final List<Holder<StructureSet>> structureCandidates;
 	private final Set<Holder<Biome>> requiredBiomes = new HashSet<>();
 	private final Set<ResourceKey<StructureSet>> requiredStructures = new HashSet<>();
-	/** Each sampling or search gets the next number. A task stops when the number moves on. */
+	/** 每次采样或搜索取得下一个编号。编号前进时任务停止。 */
 	private final AtomicInteger task = new AtomicInteger();
-	/** The seeds that the screen showed, oldest first, as the player typed them. {@link #historyAt} is the one that shows now. */
+	/** 界面显示过的种子，从旧到新，按玩家输入的顺序。{@link #historyAt} 为当前显示的那个。 */
 	private final List<String> history = new ArrayList<>();
 	private int historyAt;
 
@@ -187,7 +186,7 @@ public class CustomizeCubismScreen extends Screen {
 	private ClimateSlider landSlider;
 	private Button terrainButton;
 	private final BandButton[] bandButtons = new BandButton[3];
-	/** The face whose biomes the list edits, or null. */
+	/** 列表正在编辑其生物群系的面，或 null。 */
 	private @Nullable Direction editedFace;
 	private final Set<Holder<Biome>> editedBiomes = new HashSet<>();
 	private Set<Holder<Biome>> caveBiomes = Set.of();
@@ -195,16 +194,16 @@ public class CustomizeCubismScreen extends Screen {
 	private IconToggle layers;
 	private AbstractSliderButton sizeSlider;
 	private boolean searching;
-	/** The biome that the cube highlights, which the player picked with its mark in the list. */
+	/** 立方体高亮的生物群系，由玩家在列表中点击其标记选中。 */
 	private @Nullable Holder<Biome> highlighted;
-	/** The structure whose places the cube shows as pins, which the player picked with its mark in the list. */
+	/** 立方体以图钉显示其位置的结构，由玩家在列表中点击其标记选中。 */
 	private @Nullable ResourceKey<StructureSet> pinned;
 	private @Nullable Found pinnedFound;
 	private List<Vector3f> pins = List.of();
-	/** The counts of the latest search. The lists show its rates until the checked items change. */
+	/** 最近一次搜索的计数。在勾选项改变之前，列表显示其比率。 */
 	private volatile @Nullable SearchStats stats;
 	private @Nullable Found found;
-	/** The seed and settings of {@link #found}. */
+	/** {@link #found} 的种子和设置。 */
 	private long foundSeed;
 	private @Nullable CubeSettings foundSettings;
 
@@ -216,19 +215,19 @@ public class CustomizeCubismScreen extends Screen {
 	private FilterList<Holder<Biome>> biomeList;
 	private FilterList<ResourceKey<StructureSet>> structureList;
 	private boolean settingSeedText;
-	/** True while a typed seed waits for the pause to end. */
+	/** 输入的种子在等待暂停结束期间为真。 */
 	private boolean typedPending;
 	private int typingPause;
 
-	/** What a sampling of a seed found. */
+	/** 对一个种子采样所得的结果。 */
 	private static final class Found {
 		final CubeBiomeMap map;
 		final Set<Holder<Biome>> biomes;
-		/** Null until the structure scan ends. A slow scan shows the map before it. */
+		/** 结构扫描结束前为 null。扫描较慢时会先显示地图。 */
 		volatile @Nullable Set<ResourceKey<StructureSet>> structures;
-		/** The task that scans the structures. When the task number moves on first, the structures never come. */
+		/** 扫描结构的任务。若任务编号先前进，结构就不会到来。 */
 		final int task;
-		/** The places of each structure that the player pinned on this seed. A list grows while its scan runs. */
+		/** 玩家在此种子上用图钉标出的每种结构的位置。扫描进行时列表会增长。 */
 		final Map<ResourceKey<StructureSet>, List<Vector3f>> pins = new ConcurrentHashMap<>();
 
 		Found(CubeBiomeMap map, Set<Holder<Biome>> biomes, int task) {
@@ -253,9 +252,9 @@ public class CustomizeCubismScreen extends Screen {
 		this.heights = LevelHeightAccessor.create(dimension.minY(), dimension.height());
 		this.biomeSource = (MultiNoiseBiomeSource) generator.getBiomeSource();
 		this.structureCandidates = CubeStructureMap.candidates(this.structureSets, this.biomeSource);
-		// An empty seed field gives the world the random seed that the options already hold.
+		// 种子字段为空时，世界使用选项中已有的随机种子。
 		String text = parent.getUiState().getSeed();
-		// A seed that fits the box, so that the player can read and type it. The random seed of the options does not.
+		// 一个能放进框内的种子，使玩家能读出并输入它。选项中的随机种子放不进去。
 		this.seed = text.isBlank() ? ThreadLocalRandom.current().nextInt(SEARCH_SEED_BOUND) : context.options().seed();
 		this.seedText = text.isBlank() ? Long.toString(this.seed) : text;
 	}
@@ -364,7 +363,7 @@ public class CustomizeCubismScreen extends Screen {
 		bottomButtons.addChild(Button.builder(CommonComponents.GUI_CANCEL, button -> this.onClose()).build());
 		this.layout.visitWidgets(this::addRenderableWidget);
 		this.repositionElements();
-		// The box scrolls to the cursor when the text is set. Start at the left now that the box has its width.
+		// 设置文本时框会滚动到光标处。既然框已有宽度，就从左侧开始。
 		this.seedBox.moveCursorToStart(false);
 
 		this.refresh();
@@ -372,13 +371,13 @@ public class CustomizeCubismScreen extends Screen {
 
 	@Override
 	public void added() {
-		// Back from the Cube Settings or Presets screen. The first time, init comes after this and refreshes.
+		// 从立方体设置或预设界面返回。第一次时，init 在此之后执行并刷新。
 		if (this.preview != null) {
 			this.refresh();
 		}
 	}
 
-	/** Samples the seed again if the map is out of date, or if its structure scan was stopped before it ended. */
+	/** 若地图已过时，或其结构扫描在结束前被停止，则重新对种子采样。 */
 	private void refresh() {
 		this.refreshClimateButton();
 		this.showFound();
@@ -431,7 +430,7 @@ public class CustomizeCubismScreen extends Screen {
 	@Override
 	public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float a) {
 		super.extractBackground(graphics, mouseX, mouseY, a);
-		// The lists draw their own background and separators. This is the same for the middle column.
+		// 列表自己绘制背景和分隔线。中间一列也是如此。
 		int side = Math.round(this.width * SIDE_SHARE);
 		int top = this.layout.getHeaderHeight();
 		int height = this.layout.getContentHeight();
@@ -463,7 +462,7 @@ public class CustomizeCubismScreen extends Screen {
 		this.refreshSearchButton();
 	}
 
-	/** Loads the seed that the player typed, now instead of after the pause. */
+	/** 立即加载玩家输入的种子，而不是等暂停之后。 */
 	private void loadTypedSeed() {
 		if (!this.typedPending) {
 			return;
@@ -474,7 +473,7 @@ public class CustomizeCubismScreen extends Screen {
 		this.sample();
 	}
 
-	/** The filters and the climate on the screen, as a preset without a name. */
+	/** 界面上的过滤条件和气候，作为一个没有名称的预设。 */
 	private Preset currentPreset() {
 		Set<Identifier> biomes = new HashSet<>();
 		this.requiredBiomes.forEach(biome -> biome.unwrapKey().ifPresent(key -> biomes.add(key.identifier())));
@@ -486,7 +485,7 @@ public class CustomizeCubismScreen extends Screen {
 	}
 
 	private void usePreset(Preset preset) {
-		// A preset replaces the whole climate: what it does not set goes back to the default.
+		// 预设会替换整个气候：它未设置的部分恢复为默认值。
 		this.settings = this.settings.withTemperature(preset.temperature).withHumidity(preset.humidity).withLand(preset.land)
 			.withClimate(preset.climate).withFaceBiomes(preset.faceBiomes);
 		this.editFace(null);
@@ -507,7 +506,7 @@ public class CustomizeCubismScreen extends Screen {
 		}
 	}
 
-	/** Makes the seed the newest entry of the history, and drops the entries after the one that shows. */
+	/** 把该种子设为历史中最新的一项，并丢弃当前显示项之后的条目。 */
 	private void remember(String text) {
 		if (text.isBlank() || this.historyAt < this.history.size() && this.history.get(this.historyAt).equals(text)) {
 			return;
@@ -557,9 +556,8 @@ public class CustomizeCubismScreen extends Screen {
 	}
 
 	/**
-	 * Tries random seeds on several threads until one has everything that is required. With nothing required, the first
-	 * seed it tries is the one. The search also keeps the seed that has the most of the required items: Stop leaves the
-	 * screen on that seed.
+	 * 在多个线程上尝试随机种子，直到某个种子拥有所有必需项。没有必需项时，尝试的第一个种子即是。搜索还会保留
+	 * 拥有最多必需项的种子：点击停止会让界面停在该种子上。
 	 */
 	private void startSearch() {
 		this.typedPending = false;
@@ -581,7 +579,7 @@ public class CustomizeCubismScreen extends Screen {
 		}
 	}
 
-	/** One thread of a search. {@code stop} ends the search, {@code halt} also ends it when another thread found the seed. */
+	/** 搜索的一个线程。{@code stop} 结束搜索，{@code halt} 还会在另一线程找到种子时结束它。 */
 	private void searchSeeds(
 		SearchStats stats, Set<Holder<Biome>> wantedBiomes, Set<ResourceKey<StructureSet>> wantedStructures, CubeSettings settings,
 		BooleanSupplier stop, BooleanSupplier halt
@@ -599,8 +597,8 @@ public class CustomizeCubismScreen extends Screen {
 			missingBiomes.removeAll(quick.present);
 			SearchStats.count(stats.biomeCounts(), wantedBiomes, missingBiomes);
 			int score = wantedBiomes.size() - missingBiomes.size();
-			// The structures cost much more than the biomes. A seed that cannot beat the best so far is not worth them.
-			// The generator decides if a structure generates, so the hits and the score count only what it makes.
+			// 结构的开销比生物群系大得多。无法超过当前最佳的种子不值得为它检查结构。
+			// 由生成器决定结构是否生成，因此命中和得分只计算它实际生成的。
 			StructureVerifier verifier = null;
 			if (!wantedStructures.isEmpty() && score + wantedStructures.size() > stats.best().get().score()) {
 				verifier = this.verifier(settings, seed);
@@ -608,7 +606,7 @@ public class CustomizeCubismScreen extends Screen {
 				stats.structuresChecked().incrementAndGet();
 				Set<ResourceKey<StructureSet>> missingStructures = new HashSet<>(wantedStructures);
 				missingStructures.removeAll(structures);
-				// A seed with all the biomes always gets this check, so only those seeds can tell if a structure holds the search back.
+				// 拥有全部生物群系的种子总会接受此检查，因此只有这些种子能判断某个结构是否拖住了搜索。
 				SearchStats.count(stats.structureCounts(), wantedStructures, missingBiomes.isEmpty() ? missingStructures : null);
 				score += structures.size();
 			}
@@ -623,7 +621,7 @@ public class CustomizeCubismScreen extends Screen {
 			if (full == null) {
 				return;
 			}
-			// Both maps are samples of the same world, so a biome in either one is in the world.
+			// 两张地图都是同一世界的采样，因此出现在任一张中的生物群系都存在于世界中。
 			Set<Holder<Biome>> biomes = new HashSet<>(full.present);
 			biomes.addAll(quick.present);
 			Found result = new Found(full, biomes, this.task.get());
@@ -637,7 +635,7 @@ public class CustomizeCubismScreen extends Screen {
 		}
 	}
 
-	/** Puts a seed in the seed box and the history. The caller samples it. */
+	/** 把种子放入种子框和历史记录。由调用者对其采样。 */
 	private void showSeed(long seed) {
 		this.seed = seed;
 		this.seedText = Long.toString(seed);
@@ -648,7 +646,7 @@ public class CustomizeCubismScreen extends Screen {
 		this.remember(this.seedText);
 	}
 
-	/** After Stop: the screen shows the seed with the most required items that the search saw, if it had any. */
+	/** 点击停止后：若搜索见过拥有必需项的种子，界面显示其中必需项最多的那个。 */
 	private void settleOnBest() {
 		SearchStats stats = this.stats;
 		SearchStats.Best best = stats == null ? null : stats.best().get();
@@ -656,7 +654,7 @@ public class CustomizeCubismScreen extends Screen {
 			this.showSeed(best.seed());
 			this.sample();
 		} else {
-			// The search may have cut off the sampling of the shown seed.
+			// 搜索可能中断了对当前显示种子的采样。
 			this.refresh();
 		}
 	}
@@ -667,7 +665,7 @@ public class CustomizeCubismScreen extends Screen {
 		this.structureList.setRates(null, item -> false);
 	}
 
-	/** Samples the shown seed for the preview. The screen keeps showing the last map, its counts and its marks until the new ones come. */
+	/** 对当前显示的种子采样以供预览。在新结果到来前，界面继续显示上一张地图及其计数和标记。 */
 	private void sample() {
 		int id = this.task.incrementAndGet();
 		BooleanSupplier stop = () -> this.task.get() != id;
@@ -685,8 +683,8 @@ public class CustomizeCubismScreen extends Screen {
 	}
 
 	/**
-	 * Scans the structures of a map, then runs {@code show} on the render thread. A scan that takes longer than
-	 * {@link #MAP_WAIT_MILLIS} runs {@code show} first, and the structures come when the scan ends.
+	 * 扫描一张地图的结构，然后在渲染线程上运行 {@code show}。扫描耗时超过 {@link #MAP_WAIT_MILLIS} 时，
+	 * 先运行 {@code show}，结构在扫描结束时到来。
 	 */
 	private void scanAndShow(
 		Found found, CubeBiomeMap.Sampler sampler, CubeSettings settings, @Nullable StructureVerifier verifier, BooleanSupplier stop, Runnable show
@@ -703,7 +701,7 @@ public class CustomizeCubismScreen extends Screen {
 			LOGGER.error("The structure scan failed", e);
 			structures = Set.of();
 		}
-		// A stopped scan found only part of the structures. The screen scans again when it refreshes.
+		// 被停止的扫描只找到部分结构。界面刷新时会重新扫描。
 		if (stop.getAsBoolean()) {
 			return;
 		}
@@ -727,7 +725,7 @@ public class CustomizeCubismScreen extends Screen {
 		return CubeStructureMap.find(sampler, settings, this.structureSets, this.biomeSource, this.structureCandidates, wanted, verifier, map, stop);
 	}
 
-	/** The generator check for a seed, or null when the templates of structures cannot load: the map then shows where structures can start. */
+	/** 种子的生成器检查；结构模板无法加载时为 null：此时地图显示结构可以起始的位置。 */
 	private @Nullable StructureVerifier verifier(CubeSettings settings, long seed) {
 		try {
 			synchronized (this) {
@@ -761,14 +759,14 @@ public class CustomizeCubismScreen extends Screen {
 		this.showFound();
 	}
 
-	/** A click on the mark of a biome highlights it on the cube, and a second click ends that. */
+	/** 点击生物群系的标记会在立方体上高亮它，再次点击则取消。 */
 	private void highlight(Holder<Biome> biome) {
 		this.highlighted = this.highlighted == biome ? null : biome;
 		this.preview.pause();
 		this.showFound();
 	}
 
-	/** A click on the mark of a structure pins its places on the cube, and a second click ends that. */
+	/** 点击结构的标记会在立方体上用图钉标出其位置，再次点击则取消。 */
 	private void pin(ResourceKey<StructureSet> key) {
 		if (this.pinned == key || this.found == null) {
 			this.pinned = null;
@@ -781,8 +779,8 @@ public class CustomizeCubismScreen extends Screen {
 	}
 
 	/**
-	 * Finds the places of the pinned structure on the shown seed. The cube shows each pin when its place is found. The
-	 * places stay with the seed, so that a second click shows them without a new scan.
+	 * 在当前显示的种子上查找被标记结构的位置。每找到一个位置，立方体就显示对应的图钉。这些位置随种子保留，
+	 * 因此再次点击时无需重新扫描即可显示。
 	 */
 	private void loadPins() {
 		ResourceKey<StructureSet> key = this.pinned;
@@ -812,7 +810,7 @@ public class CustomizeCubismScreen extends Screen {
 						this.showPins(points, key, found, stop);
 					});
 			}
-			// A stopped scan has only part of the places, so the next click scans again.
+			// 被停止的扫描只有部分位置，因此下一次点击会重新扫描。
 			if (stop.getAsBoolean()) {
 				found.pins.remove(key, points);
 			}
@@ -829,16 +827,15 @@ public class CustomizeCubismScreen extends Screen {
 	}
 
 	/**
-	 * A slider over the sizes on offer. A new size also takes the pre-generation that suits it, as the old size button of
-	 * the Cube Settings screen did.
+	 * 在可选尺寸之间滑动的滑块。新尺寸还会采用适合它的预生成设置，与立方体设置界面旧的尺寸按钮一样。
 	 */
-	/** The sizes on offer, closer together at the small end, where a few chunks change a cube more. */
+	/** 可选的尺寸，在小尺寸一端更密集，因为在那里几个区块对立方体的影响更大。 */
 	private static final int[] SIZES = {7, 12, 24, 32, 48, 80, 128, 256, 512, 4096, 62500};
 	private static final String[] SIZE_NAMES = {
 		"pocket_edition", "dwarf_planet", "tiny", "small", "medium", "large", "huge", "giant", "colossal", "absurd", "basically_infinite"
 	};
 
-	/** The sizes on offer, and the size of the world if a world preset gave it another one. */
+	/** 可选的尺寸，以及世界预设给出的另一个尺寸（若有）。 */
 	private static List<Integer> sizes(int current) {
 		List<Integer> sizes = new ArrayList<>();
 		for (int size : SIZES) {
@@ -860,7 +857,7 @@ public class CustomizeCubismScreen extends Screen {
 		return Component.translatable("cubism.customize.size.custom", diameter);
 	}
 
-	/** A whole small cube generates in moments. A larger cube loads like a vanilla world unless the player picks pre-generation. */
+	/** 整个小立方体片刻即可生成。更大的立方体像原版世界一样加载，除非玩家选择预生成。 */
 	private static CubeSettings.Pregen defaultPregen(int diameter) {
 		return diameter <= 32 ? CubeSettings.Pregen.WHOLE_CUBE : CubeSettings.Pregen.OFF;
 	}
@@ -890,7 +887,7 @@ public class CustomizeCubismScreen extends Screen {
 				if (diameter != CustomizeCubismScreen.this.settings.diameterChunks()) {
 					CubeSettings settings = CustomizeCubismScreen.this.settings;
 					CubeSettings sized = settings.withDiameterChunks(diameter).withPregen(defaultPregen(diameter));
-					// Layers at the defaults of the old size move to the defaults of the new size.
+					// 处于旧尺寸默认值的层会移到新尺寸的默认值。
 					if (Arrays.equals(settings.layerDepths(), CubeSettings.defaultLayerDepths(settings.diameterChunks()))) {
 						int[] depths = CubeSettings.defaultLayerDepths(diameter);
 						sized = sized.withLayerDepths(depths[0], depths[1]);
@@ -902,17 +899,17 @@ public class CustomizeCubismScreen extends Screen {
 		};
 	}
 
-	/** Whether two settings give the same map. The layers and the blocks of a flat cube change nothing in the biome map. */
+	/** 两个设置是否给出相同的地图。层和平坦立方体的方块不会改变生物群系地图。 */
 	private static boolean sameMap(CubeSettings a, @Nullable CubeSettings b) {
 		return b != null && mapKey(a).equals(mapKey(b));
 	}
 
-	/** The settings with what does not change the map made the same. A flat cube does change it, but not its blocks. */
+	/** 把不影响地图的部分统一后的设置。平坦立方体确实会改变地图，但其方块不会。 */
 	private static CubeSettings mapKey(CubeSettings settings) {
 		return settings.withLayerDepths(1, 2).withFlat(settings.flat().map(flat -> FlatLayers.DEFAULT));
 	}
 
-	/** Whether Generate Structures is off in the world options. The structure list then has no effect. */
+	/** 世界选项中“生成建筑”是否关闭。关闭时结构列表不起作用。 */
 	private boolean structuresOff() {
 		return !this.parent.getUiState().isGenerateStructures();
 	}
@@ -923,7 +920,7 @@ public class CustomizeCubismScreen extends Screen {
 			this.pinned = null;
 			this.pins = List.of();
 		}
-		// The picked structure and biome stay picked when the seed changes, and the cube shows their places on the new seed.
+		// 种子改变时，选中的结构和生物群系保持选中，立方体在新种子上显示它们的位置。
 		if (this.pinned != null && found != null && found != this.pinnedFound) {
 			this.loadPins();
 		}
@@ -956,20 +953,20 @@ public class CustomizeCubismScreen extends Screen {
 			: Component.translatable("cubism.customize.structures.count", foundStructures.size() + 1, structures + 1));
 	}
 
-	/** The climate row shows the climate of the settings, which a preset can change. */
+	/** 气候行显示设置中的气候，预设可以改变它。 */
 	private void refreshClimateButton() {
 		this.climateButton.setMessage(Component.translatable("cubism.customize.climate.mode." + this.settings.climate().getSerializedName()));
 		this.temperatureSlider.show(this.settings.temperature());
 		this.humiditySlider.show(this.settings.humidity());
 		this.landSlider.show(this.settings.land());
 		this.preview.setSelectedFace(this.editedFace);
-		// The layer view has the terrain row in place of the climate row: the climate does not change the layers.
+		// 分层视图用地形行代替气候行：气候不会改变各层。
 		boolean layerView = this.layers.on();
 		FlatLayers flat = this.settings.flat().orElse(null);
 		this.temperatureSlider.visible = !layerView;
 		this.humiditySlider.visible = !layerView;
 		this.landSlider.visible = !layerView;
-		// A flat cube has no sea for the land setting to move.
+		// 平坦立方体没有海，陆地设置无从移动。
 		this.landSlider.active = flat == null;
 		this.terrainButton.visible = layerView;
 		this.terrainButton.setMessage(Component.translatable(flat == null ? "cubism.customize.terrain.normal" : "cubism.customize.terrain.flat"));
@@ -983,7 +980,7 @@ public class CustomizeCubismScreen extends Screen {
 		this.layers.setIcon(flat == null ? PICKAXE_ICON : FLAT_PICKAXE_ICON);
 	}
 
-	/** A slider for a climate shift, from {@link CubeSettings#MIN_CLIMATE_SHIFT} to {@link CubeSettings#MAX_CLIMATE_SHIFT}. */
+	/** 气候偏移滑块，范围从 {@link CubeSettings#MIN_CLIMATE_SHIFT} 到 {@link CubeSettings#MAX_CLIMATE_SHIFT}。 */
 	private static final class ClimateSlider extends AbstractSliderButton {
 		private static final int RANGE = CubeSettings.MAX_CLIMATE_SHIFT - CubeSettings.MIN_CLIMATE_SHIFT;
 		private final String key;
@@ -997,7 +994,7 @@ public class CustomizeCubismScreen extends Screen {
 			this.updateMessage();
 		}
 
-		/** Shows a shift without calling back, for a change that came from elsewhere. */
+		/** 显示偏移值但不回调，用于来自别处的更改。 */
 		void show(int shift) {
 			this.current = shift;
 			this.value = (double) (shift - CubeSettings.MIN_CLIMATE_SHIFT) / RANGE;
@@ -1016,7 +1013,7 @@ public class CustomizeCubismScreen extends Screen {
 			this.set(Math.round(CubeSettings.MIN_CLIMATE_SHIFT + (float) this.value * RANGE));
 		}
 
-		/** Vanilla moves the handle a pixel per arrow key, which skips values when the range is wider than the slider. */
+		/** 原版每按一次方向键把滑柄移动一像素，当范围比滑块更宽时会跳过一些值。 */
 		@Override
 		public boolean keyPressed(KeyEvent event) {
 			if (this.canChangeValue && (event.isLeft() || event.isRight())) {
@@ -1036,7 +1033,7 @@ public class CustomizeCubismScreen extends Screen {
 		}
 	}
 
-	/** The colors of the biomes of a face, for the marks under its label. A face of every biome has none. */
+	/** 一个面的生物群系颜色，用于其标签下的标记。包含所有生物群系的面没有标记。 */
 	private int[] faceColors(Direction face) {
 		return this.settings.faceBiomes().getOrDefault(face, List.of()).stream()
 			.flatMap(key -> this.biomeSource.possibleBiomes().stream().filter(biome -> biome.is(key)))
@@ -1044,8 +1041,7 @@ public class CustomizeCubismScreen extends Screen {
 	}
 
 	/**
-	 * Lets the biome list edit the biomes of a face, or go back to the search filters with null. Cave biomes are gray,
-	 * since a face set changes only the surface.
+	 * 让生物群系列表编辑一个面的生物群系，传 null 则回到搜索过滤条件。洞穴生物群系显示为灰色，因为面设置只改变地表。
 	 */
 	private void editFace(@Nullable Direction face) {
 		this.editedFace = face;
@@ -1086,7 +1082,7 @@ public class CustomizeCubismScreen extends Screen {
 			label = Component.translatable("cubism.customize.search.stop", stats.tried().get());
 		}
 		this.searchButton.setMessage(label);
-		// The button grows with the count that it shows, and the seed box gives way.
+		// 按钮随其显示的计数变宽，种子框随之让位。
 		int width = Mth.clamp(this.font.width(label) + 12, SEARCH_WIDTH, this.searchMaxWidth());
 		if (width != this.searchWidth) {
 			this.searchWidth = width;
@@ -1094,7 +1090,7 @@ public class CustomizeCubismScreen extends Screen {
 		}
 	}
 
-	/** The widest the search button gets: the seed box keeps room for 7 digits. */
+	/** 搜索按钮的最大宽度：种子框保留 7 位数字的空间。 */
 	private int searchMaxWidth() {
 		int middle = this.width - 2 * Math.round(this.width * SIDE_SHARE);
 		return Math.max(SEARCH_WIDTH, middle - 2 * GAP - 2 * ARROW_WIDTH - 2 - 2 * GAP - this.font.width("0000000") - 10);
@@ -1123,7 +1119,7 @@ public class CustomizeCubismScreen extends Screen {
 			NoiseBasedChunkGenerator generator = new NoiseBasedChunkGenerator(noise.getBiomeSource(), noise.generatorSettings());
 			((CubeSettings.Holder) (Object) generator).cubism$setSettings(settings);
 			Holder<DimensionType> type = dimensions.get(LevelStem.OVERWORLD).orElseThrow().type();
-			// A core deeper than the default column needs the dimension type with a deeper column.
+			// 比默认柱更深的核心需要具有更深柱的维度类型。
 			if (CubismMod.isCubeOverworld(type)) {
 				type = registryAccess.lookupOrThrow(Registries.DIMENSION_TYPE).getOrThrow(CubismMod.cubeOverworldType(settings.columnMinY()));
 			}
@@ -1133,7 +1129,7 @@ public class CustomizeCubismScreen extends Screen {
 
 	@Override
 	public void removed() {
-		// Stops a search or sampling that runs. The screen samples again when it comes back.
+		// 停止正在运行的搜索或采样。界面返回时会重新采样。
 		this.task.incrementAndGet();
 		this.searching = false;
 	}
@@ -1144,19 +1140,19 @@ public class CustomizeCubismScreen extends Screen {
 	}
 
 	/**
-	 * The counts of one search, which its threads update. Rates are the share of the tried seeds that had the item. An item
-	 * holds the search back when many seeds had all the other required items and none of them had this one. The rate
-	 * alone cannot show two items that rarely come together, such as a cold and a warm biome on a small cube.
+	 * 一次搜索的计数，由其线程更新。比率是尝试过的种子中拥有该项的比例。当许多种子拥有所有其他必需项，却没有一个
+	 * 拥有此项时，该项就拖住了搜索。仅凭比率无法显示很少同时出现的两项，例如小立方体上的一个寒冷和一个温暖的
+	 * 生物群系。
 	 */
 	private record SearchStats(
 		int total, Map<Holder<Biome>, Count> biomeCounts, Map<ResourceKey<StructureSet>, Count> structureCounts,
 		AtomicInteger tried, AtomicInteger structuresChecked, AtomicReference<Best> best, AtomicBoolean finished
 	) {
-		/** The most required items that one seed had. Score -1 is no seed yet. */
+		/** 单个种子拥有的最多必需项数。得分 -1 表示尚无种子。 */
 		record Best(int score, long seed) {
 		}
 
-		/** Seeds that had this item, seeds that had all the other required items, and of those, the seeds that had this one too. */
+		/** 拥有此项的种子数、拥有所有其他必需项的种子数，以及后者中也拥有此项的种子数。 */
 		record Count(AtomicInteger seen, AtomicInteger others, AtomicInteger hits) {
 			Count() {
 				this(new AtomicInteger(), new AtomicInteger(), new AtomicInteger());
@@ -1173,8 +1169,8 @@ public class CustomizeCubismScreen extends Screen {
 		}
 
 		/**
-		 * Counts one seed. With none missing, every item had all the others. With one missing, only that one had all the
-		 * others. Null for {@code missing} counts only the items the seed had.
+		 * 计入一个种子。没有缺失项时，每一项都拥有所有其他项。缺一项时，只有该项拥有所有其他项。
+		 * {@code missing} 为 null 时只计入该种子拥有的项。
 		 */
 		static <T> void count(Map<T, Count> counts, Set<T> wanted, @Nullable Set<T> missing) {
 			wanted.forEach(item -> {
@@ -1225,8 +1221,8 @@ public class CustomizeCubismScreen extends Screen {
 	}
 
 	/**
-	 * A set of required biomes and structures, and a climate: the shifts, the pattern and the biomes of each face. A
-	 * preset that the player saves has the name that the player gave it.
+	 * 一组必需的生物群系和结构，加上一种气候：偏移量、模式以及每个面的生物群系。玩家保存的预设带有玩家给它起的
+	 * 名称。
 	 */
 	record Preset(
 		Component name, Item icon, Set<Identifier> biomes, Set<Identifier> structures, int temperature, int humidity, int land,
@@ -1234,7 +1230,7 @@ public class CustomizeCubismScreen extends Screen {
 	) {
 		static final Item SAVED_ICON = Items.FILLED_MAP;
 
-		/** A saved preset, and the share code of the Presets screen. */
+		/** 保存的预设，以及预设界面的分享代码。 */
 		static final Codec<Preset> CODEC = RecordCodecBuilder.create(i -> i.group(
 			Codec.STRING.optionalFieldOf("name", "").forGetter(preset -> preset.name.getString()),
 			Identifier.CODEC.listOf().optionalFieldOf("biomes", List.of()).forGetter(preset -> List.copyOf(preset.biomes)),
@@ -1256,17 +1252,17 @@ public class CustomizeCubismScreen extends Screen {
 			return builtIn(key, icon, biomes, structures, 0, 0, 0, CubeSettings.ClimateMode.EVEN, Map.of());
 		}
 
-		/** A preset that sets how much of the cube is land, see {@link CubeSettings#land}. */
+		/** 设置立方体陆地比例的预设，参见 {@link CubeSettings#land}。 */
 		static Preset land(String key, Item icon, int land) {
 			return builtIn(key, icon, List.of(), List.of(), 0, 0, land, CubeSettings.ClimateMode.EVEN, Map.of());
 		}
 
-		/** A preset that shifts the climate, in hundredths of its range, so that the biomes are common. */
+		/** 以其范围的百分之一为单位偏移气候的预设，使各生物群系较为常见。 */
 		static Preset planet(String key, Item icon, int temperature, int humidity, List<String> biomes) {
 			return builtIn(key, icon, biomes, List.of(), temperature, humidity, 0, CubeSettings.ClimateMode.EVEN, Map.of());
 		}
 
-		/** A preset that gives faces their own biomes. */
+		/** 给各面指定各自生物群系的预设。 */
 		static Preset faces(String key, Item icon, CubeSettings.ClimateMode climate, Map<Direction, List<String>> faces) {
 			Map<Direction, List<ResourceKey<Biome>>> faceBiomes = new EnumMap<>(Direction.class);
 			faces.forEach((face, paths) -> faceBiomes.put(face, paths.stream()

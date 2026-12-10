@@ -10,7 +10,7 @@ import org.spongepowered.asm.mixin.injection.At;
 
 import java.util.Arrays;
 
-/** Adds the Edge Camera Tilt button to the Accessibility options. It is saved in the Cubism client options file. */
+/** 在辅助功能选项中添加“棱处镜头倾斜”按钮。它保存在 Cubism 客户端选项文件中。 */
 @Mixin(AccessibilityOptionsScreen.class)
 public abstract class AccessibilityOptionsScreenMixin {
 	@ModifyReturnValue(method = "options", at = @At("RETURN"))

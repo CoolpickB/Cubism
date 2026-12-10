@@ -31,38 +31,36 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * A coarse picture of the surface of the cube for the view from space: for each face a grid of cells, with the height
- * of the ground over the face and its color at the middle of each cell. The terrain is read from the generator in the
- * storage frame of each face, so it matches the world, and it is not generated into chunks.
+ * 立方体表面的粗略图像，用于太空视图：每个面一个单元格网格，记录每个单元格中部的地面高于面的高度及其颜色。
+ * 地形在每个面的存储坐标系中从生成器读取，所以与世界一致，且不会生成到区块中。
  *
- * <p>The grid has {@link #CELLS} cells across the face, and {@link #extraCells} more past each edge over the open
- * height: the terrain of a face goes on past its edge up to the diagonal, as far out as it is high.
+ * <p>网格在面上有 {@link #CELLS} 个单元格，并在开放高度上每条棱之外再有 {@link #extraCells} 个：一个面的地形
+ * 越过其棱一直延续到对角线，向外延伸的距离与其高度相同。
  *
- * <p>Data layout: for each face, for each cell (u outer, v inner) a short with the height over the top of the face,
- * then three bytes of color, then a byte that is 1 where the biome is cold enough to snow. The borders of the cells
- * are {@link #bounds}, the same along each axis of the face.
+ * <p>数据布局：对每个面的每个单元格（u 为外层，v 为内层），先是一个 short 表示高于面顶部的高度，然后是三个字节的
+ * 颜色，再是一个字节，生物群系冷到会下雪时为 1。单元格的边界为 {@link #bounds}，在面的每条轴上相同。
  */
 public final class PlanetMap {
 	public static final int CELLS = 64;
 	public static final int BYTES_PER_CELL = 6;
 	private static final int MAX_EXTRA_CELLS = 16;
-	/** How far past an edge the map reaches: past the highest ground near an edge, well under the open height. */
+	/** 地图越过棱延伸的距离：超过棱附近最高的地面，且远低于开放高度。 */
 	private static final int REACH = 128;
-	/** Bumped when the bytes of the map change, so that the copy in a world is made again. */
+	/** 地图字节变化时递增，使世界中的副本重新生成。 */
 	private static final int VERSION = 4;
 	private static final int SNOW_ABOVE = 110;
 	/**
-	 * The ground of biomes whose top is not grass. The ground goes by biome and not by height, because terrain mods such as
-	 * Tectonic raise forests far over the sea and keep stony shores low.
+	 * 顶层不是草的生物群系的地面。地面按生物群系而非高度决定，因为 Tectonic 等地形模组会把森林抬到远高于海面的地方，
+	 * 并让多石的海岸保持低矮。
 	 */
 	private static final Map<String, Integer> GROUND = Map.of(
 		"minecraft:stony_shore", 0x8A8A8A, "minecraft:stony_peaks", 0x8A8A8A, "minecraft:windswept_gravelly_hills", 0x8A8A8A,
 		"minecraft:desert", 0xD8C690, "minecraft:beach", 0xD8C690,
 		"minecraft:badlands", 0xB0623A, "minecraft:eroded_badlands", 0xB0623A, "minecraft:wooded_badlands", 0xA07850,
 		"minecraft:mushroom_fields", 0x8C7A8C);
-	/** The temperature at and under which a biome snows, as the snowy biomes of shader packs. */
+	/** 生物群系在此温度及以下会下雪，与光影包的雪地生物群系一致。 */
 	private static final float COLD = 0.15F;
-	/** A thread for each core, under the chunk workers, so that a new world loads its spawn first. */
+	/** 每个核心一个线程，优先级低于区块工作线程，使新世界先加载其出生点。 */
 	private static final ExecutorService WORKER = Executors.newFixedThreadPool(Runtime.getRuntime().availableProcessors(), task -> {
 		Thread thread = new Thread(task, "Cubism planet map");
 		thread.setDaemon(true);
@@ -71,15 +69,15 @@ public final class PlanetMap {
 	});
 	private static final Logger LOGGER = LoggerFactory.getLogger("cubism");
 	/**
-	 * True on a thread that samples the map. A column past an edge then reads the blocks that stand there, and not the
-	 * ground of the neighbor face that structures fold onto (see NoiseBasedChunkGeneratorMixin).
+	 * 在采样地图的线程上为 true。此时越过棱的列读取实际立在那里的方块，而不是结构折叠到的相邻面的地面
+	 * （见 NoiseBasedChunkGeneratorMixin）。
 	 */
 	public static final ThreadLocal<Boolean> SAMPLING = ThreadLocal.withInitial(() -> false);
 	private static @Nullable CompletableFuture<byte[]> pending;
 
 	private PlanetMap() {}
 
-	/** The cells past each edge, about as wide as the cells of the face. */
+	/** 每条棱之外的单元格，宽度与面上的单元格大致相同。 */
 	public static int extraCells(SeamLayout layout) {
 		return Math.clamp(Math.ceilDiv(reach(layout) * CELLS, 2 * layout.radius), 1, MAX_EXTRA_CELLS);
 	}
@@ -88,7 +86,7 @@ public final class PlanetMap {
 		return Math.min(REACH, layout.openHeight);
 	}
 
-	/** The borders of the cells along an axis of a face, from the center of the face. */
+	/** 沿面的某条轴、从面中心算起的单元格边界。 */
 	public static double[] bounds(SeamLayout layout) {
 		int extra = extraCells(layout);
 		int radius = layout.radius;
@@ -104,8 +102,7 @@ public final class PlanetMap {
 	}
 
 	/**
-	 * The map of the overworld of a server. It is made once on the worker threads and kept in the world, because it
-	 * comes from the generator and does not change.
+	 * 服务端主世界的地图。它在工作线程上生成一次并保存在世界中，因为它来自生成器且不会改变。
 	 */
 	public static synchronized CompletableFuture<byte[]> of(ServerLevel level) {
 		if (pending == null) {
@@ -124,7 +121,7 @@ public final class PlanetMap {
 		return pending;
 	}
 
-	/** The map kept in the world, or null when there is none of this version and size. */
+	/** 保存在世界中的地图；没有此版本和尺寸的地图时为 null。 */
 	private static byte @Nullable [] read(Path file, SeamLayout layout) {
 		if (!Files.isRegularFile(file)) {
 			return null;
@@ -167,7 +164,7 @@ public final class PlanetMap {
 		double[] bounds = bounds(layout);
 		int cells = bounds.length - 1;
 		byte[] map = new byte[SeamLayout.FACES.length * cells * cells * BYTES_PER_CELL];
-		// A task for each row, so that the faces of tall terrain do not hold up the rest.
+		// 每行一个任务，使高耸地形的面不会拖住其余部分。
 		List<CompletableFuture<Void>> rows = new ArrayList<>();
 		for (int face = 0; face < SeamLayout.FACES.length; face++) {
 			for (int i = 0; i < cells; i++) {
@@ -184,7 +181,7 @@ public final class PlanetMap {
 	private static void row(ServerLevel level, SeamLayout layout, double[] bounds, int face, int i, byte[] map) {
 		ChunkGenerator generator = level.getChunkSource().getGenerator();
 		RandomState random = level.getChunkSource().randomState();
-		// The caches of a sampler are not shared between threads.
+		// 采样器的缓存不在线程之间共享。
 		BiomeResolver biomes = generator.getBiomeSource().createResolver(random.createClimateSampler(SamplerContext.builder().enableCaches().build()));
 		int sea = generator.getSeaLevel();
 		int cells = bounds.length - 1;
@@ -195,12 +192,12 @@ public final class PlanetMap {
 			for (int j = 0; j < cells; j++) {
 				int z = (int) Math.floor((bounds[j] + bounds[j + 1]) / 2.0);
 				int floor = generator.getBaseHeight(x, z, Heightmap.Types.OCEAN_FLOOR_WG, level, random);
-				// The sea bends over each edge with the terrain, and past its curve there is none.
+				// 海洋随地形在每条棱上弯曲，越过其弯曲处就没有海洋了。
 				int localSea = layout.seaLevelAt(x, z, sea);
 				boolean water = floor <= localSea;
 				int top = water ? localSea : floor;
 				Holder<Biome> biome = biomes.getNoiseBiome(x >> 2, top >> 2, z >> 2);
-				// Snow goes by the height over the sea along the rounded cube, which holds past the curve of the sea.
+				// 雪按沿圆角立方体高于海面的高度决定，这在海洋的弯曲处之外依然成立。
 				int aboveSea = (int) CubePlanetMath.roundedCubeDistance(x - layout.offsetX(face), top - layout.centerY, z, layout.radius, layout.edgeRounding())
 					- (sea - layout.surfaceY);
 				int rgb = color(biome, x, z, aboveSea, water, localSea - floor);
@@ -217,7 +214,7 @@ public final class PlanetMap {
 		}
 	}
 
-	/** The color of a node as 0xRRGGBB. */
+	/** 节点的颜色，格式为 0xRRGGBB。 */
 	private static int color(Holder<Biome> holder, int x, int z, int aboveSea, boolean water, int depth) {
 		Biome biome = holder.value();
 		float temperature = biome.getBaseTemperature();

@@ -18,10 +18,9 @@ public abstract class ThrownTridentMixin extends AbstractArrow {
 	}
 
 	/**
-	 * A loyal trident steers to the stored eye of its owner. With the owner on another face, that is thousands of
-	 * blocks away in storage, and the trident flew around the cube instead of back. It steers to the eye as it shows in
-	 * the unfolded plane of its own face, as an eye of ender does. The eye turned into the frame of the face was below
-	 * the edge, and the trident cut through the ground there instead of over it.
+	 * 忠诚三叉戟会转向其主人的存储眼睛位置。当主人在另一个面上时，该位置在存储中远在数千个方块之外，
+	 * 三叉戟会绕着立方体飞行而不是飞回来。它会像末影之眼那样，转向在其所在面的展开平面中显示的眼睛位置。
+	 * 旋转到面坐标系中的眼睛位置在棱的下方，三叉戟会从那里的地面中穿过，而不是从上方飞过。
 	 */
 	@ModifyVariable(method = "tick", at = @At(value = "STORE", ordinal = 0))
 	private Vec3 cubism$returnAcrossSeam(Vec3 toOwner) {

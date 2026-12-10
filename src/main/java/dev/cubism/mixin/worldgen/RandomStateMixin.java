@@ -21,8 +21,8 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Every density sampler of a level goes through {@link RandomState#getSampler}: terrain, aquifers, surface rules
- * and biomes. In a seam level, this compiles the seam version of the function instead.
+ * level 的每个密度采样器都经过 {@link RandomState#getSampler}：地形、含水层、表面规则
+ * 和生物群系。在接缝 level 中，这里改为编译该函数的接缝版本。
  */
 @Mixin(RandomState.class)
 public abstract class RandomStateMixin implements SeamRandomState {

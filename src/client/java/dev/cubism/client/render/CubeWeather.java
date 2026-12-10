@@ -14,25 +14,23 @@ import java.util.List;
 import java.util.ListIterator;
 
 /**
- * Rain and snow of the cube. Vanilla puts its weather columns around the camera on the camera face only. Here the
- * neighbor faces near the camera add their own columns, around the camera position in their region. All the columns
- * then go into the frame of the camera face.
+ * 立方体的雨和雪。原版只在相机所在面上、相机周围放置天气柱。这里相机附近的相邻面会在其区域中
+ * 相机位置周围添加自己的天气柱。然后所有天气柱都转入相机所在面的坐标系。
  *
- * <p>The weather falls toward the rounded cube surface, not straight down in its face. Over a rounded edge these
- * paths are straight lines out from the edge of the inner box, so a column is a straight line that leans by the
- * surface direction at the camera height. Inside a face it stands straight. On the diagonal it leans 45 degrees, the
- * same for both faces, and no path crosses the diagonal, so the rain of two faces meets without a line. A leaning
- * column stops at the first block along its path, as a straight column stops at the ground.
+ * <p>天气朝圆角立方体表面落下，而不是在其所在面中竖直落下。在圆角棱上方，这些路径是从内部盒子的棱
+ * 向外的直线，因此天气柱是一条按相机高度处表面方向倾斜的直线。在面内部它是竖直的。在对角线上它倾斜
+ * 45 度，对两个面都相同，且没有路径越过对角线，因此两个面的雨无缝相接。倾斜的天气柱止于其路径上的
+ * 第一个方块，就像竖直的天气柱止于地面一样。
  */
 public final class CubeWeather {
-	/** The rounded edges of the cube surface have this radius, as in CubeTime and the sky shader. */
+	/** 立方体表面的圆角棱具有此半径，与 CubeTime 和天空着色器中相同。 */
 	private static final double EDGE = 32.0;
-	/** The faces turn into each other about the center of the local block (0, 0, 0), as the seam motion does. */
+	/** 各面像接缝变换那样，围绕局部方块 (0, 0, 0) 的中心相互旋转。 */
 	private static final double CENTER = 0.5;
 
 	private CubeWeather() {}
 
-	/** True when a neighbor face can have columns within the weather radius of the camera. */
+	/** 当相邻面在相机的天气半径内可能有天气柱时为 true。 */
 	public static boolean reaches(SeamLayout layout, int face, Vec3 cameraInFace, int radius) {
 		double x = cameraInFace.x - layout.offsetX(face) - CENTER;
 		double y = cameraInFace.y - layout.centerY - CENTER;
@@ -41,9 +39,9 @@ public final class CubeWeather {
 	}
 
 	/**
-	 * Fits the columns that vanilla made around a camera position in one face region to the cube. A column passes
-	 * through the center of its block at the camera height. Columns that are outside the wedge there belong to a
-	 * neighbor face and go. A leaning column runs from the top of vanilla down its path, to the first block.
+	 * 把原版在某个面区域中围绕相机位置生成的天气柱适配到立方体上。天气柱在相机高度处穿过其方块的中心。
+	 * 在那里位于楔形之外的天气柱属于相邻面，会被移除。倾斜的天气柱从原版的顶部沿其路径向下延伸，
+	 * 直到第一个方块。
 	 */
 	public static void fitColumns(ClientLevel level, SeamLayout layout, List<WeatherEffectRenderer.ColumnInstance> columns, Vec3 camera, int radius) {
 		int face = layout.regionOfX(Mth.floor(camera.x));
@@ -80,7 +78,7 @@ public final class CubeWeather {
 		}
 	}
 
-	/** True when a point is inside the wedge of its face, and, if asked, above the ground there. */
+	/** 当某点位于其所在面的楔形之内，且（如有要求）位于那里的地面之上时为 true。 */
 	private static boolean open(ClientLevel level, SeamLayout layout, int face, double x, int y, double z, boolean ground) {
 		double localX = x - layout.offsetX(face) - CENTER;
 		double localZ = z - CENTER;
@@ -91,8 +89,8 @@ public final class CubeWeather {
 	}
 
 	/**
-	 * The lean of the column through the center of a block at a height, as a shift per block of height: the surface
-	 * direction there, over its part along the face normal. Zero inside the flat part of a face.
+	 * 在某高度穿过方块中心的天气柱的倾斜量，以每方块高度的偏移表示：即该处的表面方向
+	 * 除以其沿面法线的分量。在面的平坦部分内为零。
 	 */
 	private static double[] lean(SeamLayout layout, int face, int x, int z, int y) {
 		double inner = layout.radius - EDGE;
@@ -104,7 +102,7 @@ public final class CubeWeather {
 		return qy > 0.0 ? new double[] {qx / qy, qz / qy} : new double[] {0.0, 0.0};
 	}
 
-	/** Adds the quads of the columns of all faces, in the order of the list, as vanilla does. */
+	/** 按列表顺序添加所有面上天气柱的四边形，与原版相同。 */
 	public static void addColumns(
 		VertexConsumer builder, SeamLayout layout, List<WeatherEffectRenderer.ColumnInstance> columns, Vec3 cameraPos, float maxAlpha, int radius,
 		float intensity
@@ -121,7 +119,7 @@ public final class CubeWeather {
 				toCamera = layout.motion(face, cameraFace);
 				camera = SeamInteraction.move(layout.motion(cameraFace, face), cameraPos);
 			}
-			// The same anchor height as in fitColumns, so the column follows the path that was traced.
+			// 锚点高度与 fitColumns 中相同，因此天气柱沿着追踪出的路径。
 			int anchorY = Mth.floor(camera.y);
 			double[] lean = lean(layout, face, column.x(), column.z(), anchorY);
 			double relativeX = column.x() + 0.5 - camera.x;
@@ -129,7 +127,7 @@ public final class CubeWeather {
 			float distanceSq = (float) (relativeX * relativeX + relativeZ * relativeZ);
 			float alpha = Mth.lerp(Math.min(distanceSq / radiusSq, 1.0F), maxAlpha, 0.5F) * intensity;
 			int color = ARGB.white(alpha);
-			// The quad faces the camera, as in vanilla.
+			// 四边形面向相机，与原版相同。
 			double length = Math.sqrt(distanceSq);
 			double halfX = length > 1.0E-4 ? -relativeZ / length / 2.0 : 0.5;
 			double halfZ = length > 1.0E-4 ? relativeX / length / 2.0 : 0.0;

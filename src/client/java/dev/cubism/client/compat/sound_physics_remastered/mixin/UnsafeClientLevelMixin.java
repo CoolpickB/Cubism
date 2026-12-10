@@ -16,7 +16,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** The direct level access of Sound Physics, with its unsafe level access option. See {@link SoundSeams}. */
+/** Sound Physics 的直接关卡访问，带有其不安全关卡访问选项。参见 {@link SoundSeams}。 */
 @Mixin(value = UnsafeClientLevel.class, remap = false)
 public abstract class UnsafeClientLevelMixin {
 	@Shadow @Final private ClientLevel clientLevel;

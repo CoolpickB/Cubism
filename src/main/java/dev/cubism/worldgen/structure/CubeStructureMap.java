@@ -31,17 +31,15 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
 /**
- * Which structures a seed is likely to have, without generating terrain, for the Customize screen. A structure counts
- * when a chunk of a face is a placement chunk of its set, as the generator works it out, and the surface biome there
- * is one that the structure allows. Terrain rules, such as the depth of water for a monument, are not checked, so a
- * structure here can still fail to generate. Strongholds are not candidates: every world has them, at
- * {@link #strongholdPositions}.
+ * 在不生成地形的情况下，估计一个种子可能拥有哪些结构，供"自定义"界面使用。当某个面的一个区块按生成器的算法是该结构集的放置区块，
+ * 且那里的地表生物群系是该结构允许的生物群系时，该结构即被计入。地形规则（例如海底神殿所需的水深）不会被检查，因此这里列出的
+ * 结构仍可能生成失败。要塞不是候选：每个世界都有要塞，位置见 {@link #strongholdPositions}。
  */
 public final class CubeStructureMap {
 	private CubeStructureMap() {
 	}
 
-	/** The structure sets that a cube world can have, in the order of the registry. */
+	/** 立方体世界可以拥有的结构集，按注册表顺序排列。 */
 	public static List<Holder<StructureSet>> candidates(HolderLookup<StructureSet> sets, MultiNoiseBiomeSource biomes) {
 		Set<Holder<Biome>> possible = biomes.possibleBiomes();
 		return sets.listElements()
@@ -52,12 +50,11 @@ public final class CubeStructureMap {
 	}
 
 	/**
-	 * The keys of the candidate sets that the seed has. With {@code wanted}, the scan ends as soon as every wanted set
-	 * is found, and the result holds no more than what the scan found until then. With a {@code verifier}, a place counts
-	 * only when the generator makes a structure there. The scan also ends when {@code stop} becomes true.
+	 * 该种子拥有的候选结构集的键。给定 {@code wanted} 时，一旦找到所有想要的结构集，扫描就会结束，结果只包含到那时为止扫描找到的内容。
+	 * 给定 {@code verifier} 时，只有生成器确实在某处生成了结构，该位置才被计入。当 {@code stop} 变为 true 时扫描也会结束。
 	 *
-	 * <p>Past {@link #SCAN_RADIUS} the scan does not reach, so with a {@code map} a set also counts when the rest of the
-	 * cube gives it enough places in fitting biomes, see {@link #likelyBeyondScan}.
+	 * <p>扫描无法到达 {@link #SCAN_RADIUS} 之外，因此给定 {@code map} 时，如果立方体的其余部分能为某个结构集提供足够多处于合适
+	 * 生物群系中的位置，该结构集也会被计入，见 {@link #likelyBeyondScan}。
 	 */
 	public static Set<ResourceKey<StructureSet>> find(
 		CubeBiomeMap.Sampler sampler,
@@ -87,15 +84,14 @@ public final class CubeStructureMap {
 		return found;
 	}
 
-	/** Places in fitting biomes that the part of the cube past the scan must give a set, so that missing it is rare. */
+	/** 扫描范围之外的立方体部分必须为一个结构集提供的、处于合适生物群系中的位置数，以使遗漏它的情况很少见。 */
 	private static final double EXPECTED_PLACES = 5.0;
-	/** The share of the cave layers that a cave biome is taken to have. The map counts cave biomes but not their area. */
+	/** 假定一个洞穴生物群系所占洞穴层的比例。地图只统计洞穴生物群系，而不统计其面积。 */
 	private static final double CAVE_SHARE = 0.05;
 
 	/**
-	 * Whether a set almost surely has a structure on the part of the cube past the scan. Each spread cell of its
-	 * placement holds one place, and a place counts with the share of the surface that has a fitting biome. With
-	 * {@link #EXPECTED_PLACES} expected places, no place at all has a chance of less than 1%.
+	 * 某个结构集是否几乎必然在扫描范围之外的立方体部分上拥有结构。其放置方式的每个分布单元格容纳一个位置，每个位置按地表中具有
+	 * 合适生物群系的比例计入。期望位置数为 {@link #EXPECTED_PLACES} 时，完全没有位置的概率低于 1%。
 	 */
 	private static boolean likelyBeyondScan(Holder<StructureSet> set, SeamLayout layout, CubeBiomeMap map) {
 		if (layout.radius <= SCAN_RADIUS || !(set.value().placement() instanceof RandomSpreadStructurePlacement spread)) {
@@ -126,10 +122,9 @@ public final class CubeStructureMap {
 	}
 
 	/**
-	 * The places of one structure set on the surface of the cube, as points of a cube with a radius of 1 and its center at
-	 * the origin. The places cover the whole cube. A face with more than {@link #PIN_PLACES} places, or with more cells
-	 * than {@link #PIN_CHECKS}, gives a sample of them, spread over the face, so that the scan stays short and the cube
-	 * does not fill with places. Each place goes to {@code place} when the scan finds it.
+	 * 一个结构集在立方体表面上的位置，表示为一个半径为 1、中心位于原点的立方体上的点。这些位置覆盖整个立方体。如果一个面的位置多于
+	 * {@link #PIN_PLACES} 个，或单元格多于 {@link #PIN_CHECKS} 个，则给出其中的一个样本，分布在整个面上，以使扫描保持简短，
+	 * 立方体也不会被位置填满。扫描每找到一个位置，就将其交给 {@code place}。
 	 */
 	public static void positions(
 		CubeBiomeMap.Sampler sampler, CubeSettings cube, HolderLookup<StructureSet> sets, MultiNoiseBiomeSource biomes, Holder<StructureSet> set,
@@ -137,13 +132,13 @@ public final class CubeStructureMap {
 	) {
 		SeamLayout layout = SeamLayout.of(cube);
 		scan(sampler, cube, sets, biomes, List.of(set), verifier, true, stop, (hit, point) -> {
-			// The position is a block position of the level: the cube center is at the center height.
+			// 该位置是维度中的方块坐标：立方体中心位于中心高度。
 			place.accept(new Vector3f(point[0], point[1] - layout.centerY, point[2]).div(layout.radius));
 			return false;
 		});
 	}
 
-	/** The places of the strongholds, as {@link #positions} gives them. */
+	/** 要塞的位置，形式与 {@link #positions} 给出的相同。 */
 	public static List<Vector3f> strongholdPositions(CubeSettings cube, long seed) {
 		SeamLayout layout = SeamLayout.of(cube);
 		List<Vector3f> points = new ArrayList<>();
@@ -156,7 +151,7 @@ public final class CubeStructureMap {
 		return points;
 	}
 
-	/** True when every structure of the set is a jigsaw structure that moves onto its face from past the square. */
+	/** 当该结构集中的每个结构都是从正方形之外移到其面上的拼图结构时为 true。 */
 	private static boolean movesOntoFace(Holder<StructureSet> set) {
 		return set.value().structures().stream().allMatch(entry -> entry.structure().value().type() == StructureType.JIGSAW && !entry.structure().is(BuiltinStructures.ANCIENT_CITY));
 	}
@@ -170,44 +165,43 @@ public final class CubeStructureMap {
 	}
 
 	/**
-	 * Half the width of the square in the middle of each face that the search scans: the whole face of the Huge cube. A
-	 * larger face has billions of chunks, and every structure of a fitting biome shows up somewhere on it anyway.
+	 * 搜索所扫描的、每个面中央正方形的半宽：即 Huge 立方体的整个面。更大的面拥有数十亿个区块，而且合适生物群系中的每种结构
+	 * 反正都会在其上某处出现。
 	 */
 	private static final int SCAN_RADIUS = 1024;
-	/** The faces from the top of the cube down, the order in which the pins of a structure come. */
+	/** 从立方体顶部往下的各个面，即一个结构的标记点出现的顺序。 */
 	private static final int[] SCAN_ORDER = {
 		SeamLayout.indexOf(Direction.UP), SeamLayout.indexOf(Direction.EAST), SeamLayout.indexOf(Direction.WEST),
 		SeamLayout.indexOf(Direction.SOUTH), SeamLayout.indexOf(Direction.NORTH), SeamLayout.indexOf(Direction.DOWN)
 	};
-	/** The most places of a face that {@link #positions} gives. */
+	/** {@link #positions} 为一个面给出的最多位置数。 */
 	private static final int PIN_PLACES = 100;
 	/**
-	 * The most cells of a face that {@link #positions} checks. A cell costs a random number, and a biome when the placement
-	 * allows a structure in it. Only a place costs the generator.
+	 * {@link #positions} 为一个面检查的最多单元格数。一个单元格的开销是一个随机数，当放置方式允许在其中生成结构时还要加上一次
+	 * 生物群系查询。只有位置才会让生成器付出开销。
 	 */
 	private static final int PIN_CHECKS = 100_000;
 
-	/** Called for a chunk where a set can place a structure. Returns true when the set needs no more chunks. */
+	/** 对某个结构集可以放置结构的区块调用。当该结构集不再需要更多区块时返回 true。 */
 	private interface Hit {
 		boolean accept(Holder<StructureSet> set, int[] cubePoint);
 	}
 
-	/** Called for a cell of a face. Returns true when the scan of the face ends. */
+	/** 对面的一个单元格调用。当该面的扫描结束时返回 true。 */
 	private interface Cell {
 		boolean visit(int x, int z);
 	}
 
 	/**
-	 * Visits the cells of a rectangle from coarse to fine: a grid with a wide stride, then the cells that halve the
-	 * stride, down to every cell. Wherever the visits end, the cells that came are spread over the whole rectangle.
-	 * Returns true when {@code cell} ended the visits.
+	 * 从粗到细访问一个矩形的单元格：先是步长较宽的网格，然后是将步长减半的单元格，直到每个单元格。无论访问在哪里结束，已访问的
+	 * 单元格都分布在整个矩形上。当 {@code cell} 结束了访问时返回 true。
 	 */
 	private static boolean coarseToFine(int minX, int maxX, int minZ, int maxZ, Cell cell) {
 		int top = Integer.highestOneBit(Math.max(maxX - minX, maxZ - minZ) + 1);
 		for (int stride = top; stride >= 1; stride /= 2) {
 			for (int x = minX; x <= maxX; x += stride) {
 				for (int z = minZ; z <= maxZ; z += stride) {
-					// The cells on the grid of twice the stride came in the pass before.
+					// 位于两倍步长网格上的单元格已在上一轮中访问过。
 					if (stride < top && (x - minX) % (2 * stride) == 0 && (z - minZ) % (2 * stride) == 0) {
 						continue;
 					}
@@ -239,8 +233,8 @@ public final class CubeStructureMap {
 	) {
 		Set<Holder<StructureSet>> remaining = new HashSet<>(open);
 		int r = wholeCube ? layout.radius : Math.min(layout.radius, SCAN_RADIUS);
-		// A jigsaw structure placed past the square moves onto it (see StructureMixin), so the scan reaches that far
-		// past the square when it covers the whole face.
+		// 放置在正方形之外的拼图结构会移到正方形上（见 StructureMixin），因此当扫描覆盖整个面时，会扫描到
+		// 正方形之外的那么远处。
 		int reach = r == layout.radius ? StructureMargins.MAX_INWARD * 16 : 0;
 		Set<Holder<StructureSet>> movers = new HashSet<>();
 		open.stream().filter(CubeStructureMap::movesOntoFace).forEach(movers::add);
@@ -261,13 +255,13 @@ public final class CubeStructureMap {
 				boolean mover = movers.contains(set);
 				int[] checks = {0};
 				int[] places = {0};
-				// Returns true when the scan of the face ends: at the first place of a search, and at PIN_CHECKS chunks or
-				// PIN_PLACES places of the pins.
+				// 当该面的扫描结束时返回 true：搜索时在找到第一个位置时结束，标记点则在检查 PIN_CHECKS 个区块或
+				// 找到 PIN_PLACES 个位置时结束。
 				Cell chunk = (chunkX, chunkZ) -> {
 					if (stop.getAsBoolean() || wholeCube && ++checks[0] > PIN_CHECKS) {
 						return true;
 					}
-					// Where a jigsaw structure starts: the corner of the chunk with the lowest x and z.
+					// 拼图结构的起点：区块中 x 和 z 最小的那个角。
 					int x = chunkX * 16;
 					int z = chunkZ * 16;
 					boolean past = Math.abs(x - center) > r || Math.abs(z) > r;
@@ -277,16 +271,15 @@ public final class CubeStructureMap {
 					}
 					layout.toCube(face, Math.clamp(x, center - r, center + r), layout.centerY + layout.radius, Math.clamp(z, -r, r), cube3);
 					Holder<Biome> here = sampler.surfaceBiomeAt(cube3[0], cube3[1], cube3[2]);
-					// A structure of a cave biome, such as an ancient city, has no surface biome that fits it. Only the cave
-					// biomes count: the ground under most spots has the same plain biome as the surface, which would let
-					// every structure of that biome pass where the surface biome does not fit.
+					// 洞穴生物群系的结构（如远古城市）没有适合它的地表生物群系。只有洞穴生物群系才计入：大多数地点的地下
+					// 与地表是同一个普通生物群系，这会让该生物群系的所有结构在地表生物群系不合适的地方也通过。
 					return (fits(set, List.of(here)) || fits(set, caveOnly(sampler.caveBiomesBelow(cube3, SeamLayout.FACES[face].getUnitVec3i()))))
 						&& (verifier == null || verifier.generates(set, chunkX, chunkZ))
 						&& (hit.accept(set, cube3) || wholeCube && ++places[0] >= PIN_PLACES);
 				};
 				boolean done;
 				if (set.value().placement() instanceof RandomSpreadStructurePlacement spread) {
-					// One potential chunk per cell: visiting the cells is far cheaper than asking every chunk of the face.
+					// 每个单元格一个潜在区块：访问单元格比询问面上的每个区块便宜得多。
 					int spacing = spread.spacing();
 					int margin = StructureMargins.of(spread);
 					int moved = margin == StructureMargins.NONE ? 0 : Math.ceilDiv(StructureMargins.maxSqueeze(layout, margin) / 16 + 2, spacing);
@@ -307,7 +300,7 @@ public final class CubeStructureMap {
 				if (stop.getAsBoolean()) {
 					return;
 				}
-				// The pins go on to the next face. A search has found the structure.
+				// 标记点继续到下一个面。搜索已找到该结构。
 				if (done && !wholeCube) {
 					remaining.remove(set);
 				}

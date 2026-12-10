@@ -16,9 +16,8 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
 /**
- * Every 5 ticks a chest counts the entities that have it open, in a box around its stored position. A player on
- * another face is stored in another region, so the count missed them: the lid stayed open and the count went wrong
- * for later opens. The search also looks across each seam.
+ * 箱子每 5 刻统计一次在其存储坐标周围的包围盒内打开它的实体数。另一个面上的玩家存储在另一个区域中，
+ * 因此计数会漏掉他们：箱盖一直打开，之后的打开计数也会出错。搜索也会越过每条接缝进行。
  */
 @Mixin(ContainerOpenersCounter.class)
 public abstract class ContainerOpenersMixin {

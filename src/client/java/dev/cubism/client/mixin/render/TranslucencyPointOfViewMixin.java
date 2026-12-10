@@ -7,7 +7,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 
-/** The compile and resort tasks record the side the camera sorted from. See {@link SeamRenderer#sortCamera}. */
+/** 编译和重新排序任务会记录相机排序时所在的一侧。参见 {@link SeamRenderer#sortCamera}。 */
 @Mixin(TranslucencyPointOfView.class)
 public class TranslucencyPointOfViewMixin {
 	@ModifyVariable(method = "of", at = @At("HEAD"), argsOnly = true)

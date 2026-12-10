@@ -18,52 +18,50 @@ import java.util.List;
 import java.util.function.Consumer;
 
 /**
- * Vanilla cloud layers, one per face, that fold over the edges of the cube. Each layer stops at the wedge of its face.
- * The camera face and its four neighbors draw, each turned into the frame of the camera face like the chunks of the
- * seam.
+ * 原版云层，每个面一层，在立方体的棱上折叠。每一层止于其所在面的楔形。相机所在面及其四个相邻面
+ * 会被绘制，各自像接缝区块那样转入相机所在面的坐标系。
  *
- * <p>As in vanilla, one pattern of cells pans across the sky and never changes shape. It runs like a belt around the X
- * axis of the cube: cut the cloud shell with a plane of constant X, and on the faces UP, SOUTH, DOWN and NORTH the cut
- * is a square loop that the clouds slide along. The pattern is the belt unrolled: its rows go along X, and its columns
- * go along the loop, which wraps. The belt lines up across its four edges. EAST continues the pattern of UP over their
- * edge, and WEST continues DOWN, so the two move in opposite directions. Each lines up with the belt on that one edge
- * only. On every face the cell grid slides with the pattern, as vanilla slides its grid.
+ * <p>与原版一样，一种格子图案在天空中平移，形状始终不变。它像一条环绕立方体 X 轴的带子：用 X 恒定的平面
+ * 切开云壳，在 UP、SOUTH、DOWN 和 NORTH 面上，截面是一个正方形环，云沿着它滑动。该图案就是展开后的带子：
+ * 其行沿 X 方向，其列沿环方向并循环。带子在其四条棱上对齐。EAST 越过与 UP 共享的棱延续 UP 的图案，
+ * WEST 延续 DOWN 的图案，因此二者向相反方向移动。每个面只在那一条棱上与带子对齐。
+ * 在每个面上，格子网格随图案滑动，就像原版滑动其网格一样。
  *
- * <p>All state is used on the render thread only.
+ * <p>所有状态仅在渲染线程上使用。
  */
 public final class CubeClouds {
 	public record Placement(int face, Matrix4f rotation, Vector3f cameraInFace) {}
 
 	private static final int CELL = 12;
-	/** Cells per side of the texture of a layer. A face at the cloud height is about 54 cells wide. */
+	/** 一层纹理每边的格子数。位于云高度处的面约 54 个格子宽。 */
 	private static final int SIZE = 64;
-	/** Vanilla clouds move this many blocks per tick. */
+	/** 原版云每刻移动这么多个方块。 */
 	private static final double SPEED = 0.03;
-	/** The part of the pattern that is cloud, as in the vanilla cloud texture. */
+	/** 图案中属于云的部分，与原版云纹理相同。 */
 	private static final double COVERAGE = 0.27;
 	private static final long PATTERN_SEED = 0x636C6F7564L;
 	private static final int WHITE = 0xFFFFFFFF;
 	/**
-	 * The faces turn into each other about the center of the local block (0, 0, 0), not about its corner, as the seam
-	 * motion does. Cube positions here are measured from that center.
+	 * 各面像接缝变换那样，围绕局部方块 (0, 0, 0) 的中心而非其角点相互旋转。
+	 * 这里的立方体坐标从该中心开始测量。
 	 */
 	private static final double CENTER = 0.5;
 	/**
-	 * A fade distance past every cloud distance option. The shader interpolates it across each triangle, and also reads
-	 * it as the flag for the cut at the wedge. Float.MAX_VALUE overflowed to infinity or NaN near the camera, which
-	 * turned the cut off there, so a layer showed past its face around a camera inside it.
+	 * 一个超过所有云距离选项的淡出距离。着色器在每个三角形上对其插值，同时还把它读作楔形处裁切的标志。
+	 * Float.MAX_VALUE 在相机附近会溢出为无穷大或 NaN，从而在那里关闭了裁切，
+	 * 因此当相机位于某层云内部时，该层会在其所在面之外显示。
 	 */
 	private static final float NO_FADE = 1.0E6F;
-	/** Vanilla puts the clouds this far along Z from the camera. */
+	/** 原版把云放在距相机沿 Z 方向这么远的位置。 */
 	private static final double VANILLA_Z_OFFSET = 3.96;
 
 	private static final CloudRenderer[] LAYERS = new CloudRenderer[SeamLayout.FACES.length];
 	private static final @Nullable Placement[] PLACEMENTS = new Placement[SeamLayout.FACES.length];
-	/** What the texture of each layer shows, to rebuild it only when that changes. */
+	/** 每层纹理所显示的内容，仅在其变化时才重建纹理。 */
 	private static final long[] TEXTURE_KEYS = new long[SeamLayout.FACES.length];
 	private static final List<CloudRenderer> SHOWN = new ArrayList<>();
 
-	/** The cloud cells of the unrolled belt: rows along X from {@link #firstRow}, columns along the loop. */
+	/** 展开带子上的云格子：行从 {@link #firstRow} 开始沿 X 方向，列沿环方向。 */
 	private static boolean @Nullable [][] pattern;
 	private static int firstRow;
 
@@ -73,7 +71,7 @@ public final class CubeClouds {
 
 	private CubeClouds() {}
 
-	/** True while the cube draws its own layers in place of the one layer of vanilla. */
+	/** 当立方体绘制自己的各层以取代原版的单一云层时为 true。 */
 	public static boolean active() {
 		return !SHOWN.isEmpty();
 	}
@@ -88,22 +86,21 @@ public final class CubeClouds {
 	}
 
 	/**
-	 * The fade distance of the cube layers. Every layer fades with the cloud distance option alone, so no layer pops in
-	 * or out at a crossing. On a large cube the far layers lie past that distance, so they never show through ground
-	 * that is not loaded.
+	 * 立方体各云层的淡出距离。每一层都只按云距离选项淡出，因此跨越时不会有云层突然出现或消失。
+	 * 在大型立方体上，远处的云层位于该距离之外，因此它们永远不会透过未加载的地面显示出来。
 	 */
 	public static float fadeEnd() {
 		return NO_FADE;
 	}
 
-	/** In the OIT passes, only the first layer copies the main depth. */
+	/** 在 OIT 通道中，只有第一层复制主深度。 */
 	public static boolean copiesDepth(Object renderer) {
 		return SHOWN.isEmpty() || SHOWN.getFirst() == renderer;
 	}
 
 	/**
-	 * Prepares the layers for the frame. Returns false outside the cube, where the vanilla layer draws. The arguments
-	 * are those of {@link CloudRenderer#prepare}.
+	 * 为当前帧准备各云层。在立方体之外返回 false，此时绘制原版云层。参数与
+	 * {@link CloudRenderer#prepare} 的参数相同。
 	 */
 	public static boolean prepare(
 		@Nullable SeamLayout layout, int color, CloudStatus status, float bottomY, int range, Vec3 cameraPos, long gameTime, float partialTicks
@@ -112,11 +109,11 @@ public final class CubeClouds {
 		if (layout == null) {
 			return false;
 		}
-		// The loop at the cloud height must be a whole number of cells long, so that the pattern wraps on itself.
-		// That needs a height in steps of 1.5 blocks over the center.
+		// 云高度处的环长度必须是整数个格子，这样图案才能首尾相接。
+		// 这要求高度相对中心以 1.5 个方块为步长。
 		double height = Math.round((bottomY - layout.centerY - CENTER) / 1.5) * 1.5;
 		int loopCells = (int) Math.round(8.0 * height / CELL);
-		// EAST and WEST continue the rows past the belt, as far as three times the height.
+		// EAST 和 WEST 将行延续到带子之外，最远可达高度的三倍。
 		int rows = 2 * Mth.ceil(3.0 * height / CELL) + 2;
 		boolean[][] cells = pattern;
 		if (cells == null || cells.length != rows || cells[0].length != loopCells) {
@@ -142,8 +139,8 @@ public final class CubeClouds {
 			double localX = camera.x - layout.offsetX(face);
 			double localZ = camera.z;
 			int[] m = layout.rotation(face);
-			// Each local axis runs along one pattern axis. The grid shifts so that its cell borders fall on the cell
-			// borders of the pattern, which slide with the drift along the loop.
+			// 每条局部轴都沿一条图案轴延伸。网格会偏移，使其格子边界落在图案的格子边界上，
+			// 而图案的格子边界随沿环方向的漂移而滑动。
 			double[] origin = patternAt(m, height, 0.0, 0.0);
 			double[] alongX = patternAt(m, height, 1.0, 0.0);
 			double[] alongZ = patternAt(m, height, 0.0, 1.0);
@@ -166,9 +163,9 @@ public final class CubeClouds {
 				0, 0, 0, 1
 			);
 			PLACEMENTS[face] = new Placement(face, rotation, new Vector3f((float) (localX - CENTER), (float) (camera.y - layout.centerY - CENTER), (float) (localZ - CENTER)));
-			// Vanilla finds the cloud cell of a point from the camera position it gets, so this position moves the grid
-			// by the shift. Vanilla adds its own drift from the game time, so the time is zero, and it adds an offset
-			// on Z.
+			// 原版根据它得到的相机位置来求某点所在的云格子，因此这个位置会按偏移量移动网格。
+			// 原版会根据游戏时间加上自己的漂移，因此时间为零；并且它会在 Z 上加一个
+			// 偏移。
 			Vec3 cellOrigin = new Vec3(localX - shiftX - partialTicks * SPEED, camera.y, localZ - shiftZ - VANILLA_Z_OFFSET);
 			layer.prepare(color, status, layerY, range, cellOrigin, 0L, partialTicks);
 			SHOWN.add(layer);
@@ -177,10 +174,9 @@ public final class CubeClouds {
 	}
 
 	/**
-	 * The pattern position of a point of the cloud layer of a face, from its local X and Z: the row coordinate, then
-	 * the distance along the loop. On the belt the row coordinate is cube X, and the loop distance is zero at the center
-	 * of UP and grows by twice the height per face, in the direction of X cross the face normal. A cap continues the
-	 * rows of its belt face past their shared edge, with the same loop distance.
+	 * 某个面云层上一点的图案位置，由其局部 X 和 Z 求得：先是行坐标，然后是沿环的距离。
+	 * 在带子上，行坐标是立方体 X，沿环距离在 UP 的中心处为零，并沿 X 叉乘面法线的方向每经过一个面增加两倍高度。
+	 * 端面越过与其带面共享的棱延续该带面的行，沿环距离相同。
 	 */
 	private static double[] patternAt(int[] m, double height, double localX, double localZ) {
 		double x = localX - CENTER;
@@ -198,15 +194,15 @@ public final class CubeClouds {
 		return new double[] {cubeX, loopCenter - m[7] * cubeY + m[4] * cubeZ};
 	}
 
-	/** The shift of the grid along one local axis, which runs along either the rows or the loop of the pattern. */
+	/** 网格沿一条局部轴的偏移，该轴沿图案的行或环方向延伸。 */
 	private static double gridShift(double[] origin, double[] step, double drift) {
 		double loop = step[1] - origin[1];
 		return loop != 0.0 ? loop * (drift - origin[1]) : -(step[0] - origin[0]) * origin[0];
 	}
 
 	/**
-	 * Cell (a, b) of a face spans local X from 12a + shiftX and local Z from 12b + shiftZ. The shifts put the cell
-	 * borders on the pattern borders, so the pattern cell of each grid cell stays the same as the grid slides.
+	 * 面的格子 (a, b) 在局部 X 上跨越 12a + shiftX 起的范围，在局部 Z 上跨越 12b + shiftZ 起的范围。
+	 * 偏移使格子边界落在图案边界上，因此网格滑动时，每个网格格子对应的图案格子保持不变。
 	 */
 	private static CloudRenderer.TextureData buildTexture(
 		int[] m, double height, double drift, double shiftX, double shiftZ, int firstX, int firstZ, boolean[][] cells
@@ -245,8 +241,8 @@ public final class CubeClouds {
 	}
 
 	/**
-	 * Clumps of short bars, longer along the loop than across it, like the clouds of the vanilla texture, which are
-	 * longer along their motion.
+	 * 由短条组成的团块，沿环方向比横向更长，就像原版纹理中的云一样，
+	 * 后者沿其运动方向更长。
 	 */
 	private static boolean[][] buildPattern(int rows, int columns) {
 		RandomSource random = RandomSource.create(PATTERN_SEED);
@@ -281,7 +277,7 @@ public final class CubeClouds {
 		return cells;
 	}
 
-	/** Runs a draw for each layer of the frame. */
+	/** 为当前帧的每一层运行一次绘制。 */
 	public static void forEachShown(Consumer<CloudRenderer> draw) {
 		SHOWN.forEach(draw);
 	}

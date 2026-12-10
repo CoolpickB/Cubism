@@ -15,9 +15,8 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * The picked up item flies from where it was drawn to the player. An item across a seam is stored in another region,
- * so it flew through the storage between the regions and was not seen. It starts at its place in the region of the
- * player.
+ * 被拾取的物品从其绘制位置飞向玩家。跨接缝的物品存储在另一个区域中，因此它曾穿过区域之间的
+ * 存储空间飞行而看不见。现在它从其在玩家区域中的位置开始。
  */
 @Mixin(ItemPickupParticle.class)
 public abstract class ItemPickupParticleMixin {

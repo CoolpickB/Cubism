@@ -11,8 +11,8 @@ import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 
 /**
- * Simple Voice Chat hears a player within range of the speaker. A player on another face is stored hundreds of blocks
- * away, so the range check uses the listener moved into the region of the speaker, as vanilla sounds do.
+ * Simple Voice Chat 让说话者范围内的玩家听到声音。另一个面上的玩家存储在数百个方块之外，因此范围检查使用移动到
+ * 说话者区域中的听者，与原版声音的做法相同。
  */
 @Mixin(targets = "de.maxhenkel.voicechat.voice.server.ServerPlayerManager", remap = false)
 public abstract class ServerPlayerManagerMixin {

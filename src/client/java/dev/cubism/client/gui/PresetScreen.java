@@ -15,9 +15,9 @@ import java.util.List;
 import java.util.function.Consumer;
 
 /**
- * The presets of the Customize screen, as a list like the Superflat presets. As there, the box at the top holds the
- * code of the current filters and climate, or of the selected preset, and Use Preset uses the code in the box, so a
- * pasted code works too. The player can save the code in the box under a name, and delete a saved preset.
+ * 自定义界面的预设，以类似超平坦预设的列表呈现。与那里一样，顶部的框包含当前过滤条件和气候的代码，或所选
+ * 预设的代码，“使用预设”使用框中的代码，因此粘贴的代码也有效。玩家可以将框中的代码以某个名称保存，也可以删除
+ * 已保存的预设。
  */
 final class PresetScreen extends Screen {
 	private static final Component SHARE_TEXT = Component.translatable("createWorld.customize.presets.share");
@@ -44,7 +44,7 @@ final class PresetScreen extends Screen {
 		this.code = PresetStore.code(current);
 	}
 
-	/** The layout of the Superflat presets screen, with a row for the name box, Save and Delete above the buttons. */
+	/** 超平坦预设界面的布局，在按钮上方多了一行，放置名称框、保存和删除。 */
 	@Override
 	protected void init() {
 		this.codeBox = this.addRenderableWidget(new EditBox(this.font, 50, 40, this.width - 100, 20, SHARE_TEXT));
@@ -99,7 +99,7 @@ final class PresetScreen extends Screen {
 		}
 	}
 
-	/** Saves the code in the box under the name, in place of a saved preset with the same name. */
+	/** 将框中的代码以该名称保存，替换同名的已保存预设。 */
 	private void save() {
 		CustomizeCubismScreen.Preset preset = PresetStore.parse(this.code);
 		String name = this.nameBox.getValue().strip();
@@ -146,7 +146,7 @@ final class PresetScreen extends Screen {
 			super(PresetScreen.this.minecraft, PresetScreen.this.width, PresetScreen.this.height - 140, 80, 24);
 		}
 
-		/** Lists the presets again, with {@code selected} selected. */
+		/** 重新列出预设，并选中 {@code selected}。 */
 		void fill(CustomizeCubismScreen.@Nullable Preset selected) {
 			this.clearEntries();
 			PresetScreen.this.builtIn.forEach(preset -> this.addEntry(new Row(preset, false)));

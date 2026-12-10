@@ -8,7 +8,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** A wandering trader in a world with extra item sources has an echo shard, one more common and one more uncommon trade, from sets of their own. */
+/** 启用了额外物品来源的世界中的流浪商人会出售回响碎片，并从其专属交易组中多提供一项普通交易和一项稀有交易。 */
 @Mixin(WanderingTrader.class)
 public abstract class WanderingTraderMixin {
 	@Inject(method = "updateTrades", at = @At("TAIL"))

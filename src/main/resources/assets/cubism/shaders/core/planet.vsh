@@ -4,8 +4,8 @@
 #include <minecraft:dynamictransforms.glsl>
 #include <minecraft:projection.glsl>
 
-// The position is in the cube frame, from the center of the cube. TextureMat is packed by CubeSky as for the air:
-// columns 0-2 turn the camera face frame into the cube frame, and column 3 is the camera position in the cube frame.
+// 位置位于立方体坐标系中，从立方体中心算起。TextureMat 由 CubeSky 按与大气相同的方式打包：
+// 第 0-2 列将相机所在面的坐标系转换为立方体坐标系，第 3 列是相机在立方体坐标系中的位置。
 layout(location = 0) in vec3 Position;
 layout(location = 1) in vec4 Color;
 
@@ -14,15 +14,15 @@ layout(location = 1) out vec3 cubePosition;
 
 void main() {
     vec3 direction = transpose(mat3(TextureMat)) * (Position - TextureMat[3].xyz);
-    // Each vertex goes to a fixed distance along its view ray, inside the clip range. The picture on the screen is the same.
+    // 每个顶点沿其视线射线移到裁剪范围内的固定距离处。屏幕上的画面保持不变。
     gl_Position = ProjMat * ModelViewMat * vec4(normalize(direction) * 40.0, 1.0);
 #ifdef CLEAR_DEPTH
-    // The depth of open sky.
+    // 开阔天空的深度。
     gl_Position.z = 0.0;
 #else
-    // The depth of the real position, 1e-7 over its view depth, as the reversed depth of vanilla but in a band so thin
-    // that all terrain stands in front of the planet. As 1 over the view depth it runs evenly over each triangle on the
-    // screen. The vertex lies at 40 / length of the way along its ray, so its w is that much of the real view depth.
+    // 真实位置的深度，比其视深度大 1e-7，与原版的反向深度相同，但处于极薄的带内，
+    // 使所有地形都位于行星前方。作为视深度的倒数，它在屏幕上的每个三角形内均匀变化。
+    // 顶点位于其射线上 40 / length 的位置，因此其 w 就是真实视深度的这一比例。
     gl_Position.z = 4.0e-6 / length(direction);
 #endif
     vertexColor = Color;

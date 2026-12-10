@@ -25,67 +25,63 @@ import java.util.Locale;
 import java.util.function.Consumer;
 
 /**
- * The frame of the air for the local player in flight: with an elytra, or in creative or spectator flight. Its up is
- * the direction of the rounded cube surface under the player, the reverse of {@code CubeGravity.airGravity}. Above the
- * flat part of a face it is the frame of the face. Over an edge it turns with the surface, and on the diagonal it is
- * half way between the two faces, so the frame has no step at a crossing.
+ * 本地玩家飞行时的空中框架：使用鞘翅，或处于创造或旁观飞行中。它的上方是玩家下方圆角立方体表面的方向，
+ * 即 {@code CubeGravity.airGravity} 的反向。在面的平坦部分上方，它就是该面的框架。在棱上方它随表面转动，
+ * 在对角线上则位于两个面的正中，因此该框架在跨越时没有跳变。
  *
- * <p>The flight physics, the mouse look and the camera all work in this frame. A look in the face frame becomes yaw
- * and pitch in the air frame, vanilla moves the player there, and the result turns back. The frame eases in and out
- * over {@link #EASE_TICKS} ticks when flight starts and stops. All state here is used on the client thread only.
+ * <p>飞行物理、鼠标视角和相机都在这个框架中工作。面框架中的视线会变为空中框架中的偏航角和俯仰角，
+ * 原版在那里移动玩家，结果再转换回来。飞行开始和结束时，该框架会在 {@link #EASE_TICKS} 刻内平滑过渡。
+ * 此处的所有状态都只在客户端线程上使用。
  */
 public final class CubeFlight {
 	private static final float EASE_TICKS = 8.0F;
-	/** The radius of the view turn over an edge with the Edge Camera Tilt option off. */
+	/** 关闭“棱处相机倾斜”选项时，越过棱的视角转动半径。 */
 	private static final double TILT_OFF_RADIUS = 2.0;
-	/** The pitch in the air frame stays this far from straight up or down, where it gives no yaw. */
+	/** 空中框架中的俯仰角与竖直向上或向下保持这么远的距离，因为在那里无法得到偏航角。 */
 	private static final float MAX_PITCH = 89.9F;
 
 	private static float weight;
 	private static float weightO;
-	/** How far the player flies in creative or spectator mode, which turns over an edge with a radius that grows with height. */
+	/** 玩家在创造或旁观模式下飞行的距离，此时越过棱的转动半径随高度增长。 */
 	private static float wideWeight;
 	private static float wideWeightO;
-	/** How far a Steadfast lock holds the frame, and the last frame it held, so the frame eases when the lock begins or ends. */
+	/** Steadfast 锁定对框架的保持程度，以及它保持的最后一个框架，使框架在锁定开始或结束时平滑过渡。 */
 	private static float lockWeight;
 	private static float lockWeightO;
 	private static final Quaternionf lastLocked = new Quaternionf();
 	private static boolean hasLastLocked;
-	/** True while vanilla moves the player in the air frame, where velocity and look are in that frame. */
+	/** 原版在空中框架中移动玩家时为 true，此时速度和视线都处于该框架中。 */
 	private static boolean inFrame;
 	private static final Quaternionf physicsFrame = new Quaternionf();
 	private static float worldYRot;
 	private static float worldXRot;
 	/**
-	 * The view frame of the local player in the space region, carried from tick to tick by the shortest turn of its up.
-	 * Space is stored in the frame of the UP face, and a frame made from that up alone spun about its up directly
-	 * under the DOWN face, where the turn to the up is half a turn about no clear axis.
+	 * 本地玩家在太空区域中的视角框架，逐刻通过其上方的最短转动来延续。太空以 UP 面的框架存储，
+	 * 而仅由该上方构造的框架在 DOWN 面正下方会绕其上方旋转，因为那里转向上方是绕不明确轴的半圈转动。
 	 */
 	private static final Quaternionf spaceFrame = new Quaternionf();
 	private static boolean hasSpaceFrame;
 	/**
-	 * The view frame of flight in the space region and of space past the exosphere. It does not follow the pull:
-	 * the look turns about its up, as on the ground, and a look past straight up or down turns the frame over with it,
-	 * so the view can loop with no roll.
+	 * 太空区域中飞行以及外逸层之外太空的视角框架。它不跟随引力：视线像在地面上一样绕其上方转动，
+	 * 越过竖直向上或向下的视线会带着框架一起翻转，因此视角可以无翻滚地翻圈。
 	 */
 	private static final Quaternionf freeFrame = new Quaternionf();
-	/** Whether {@link #freeFrame} holds. It starts and ends at once: the camera eases the end (see {@link #freeEnded}). */
+	/** {@link #freeFrame} 是否生效。它立即开始和结束：由相机平滑处理结束过程（参见 {@link #freeEnded}）。 */
 	private static boolean free;
 	private static int freeRegion = -1;
 	private static final Quaternionf lastView = new Quaternionf();
 	private static final double FREE_RETURN_GAP = 8.0;
 	private static boolean freeEnded;
-	/** The last ticks before a crossing and the ticks after it, for the load trace. */
+	/** 跨越前的最后几刻和跨越后的几刻，用于加载追踪。 */
 	private static final ArrayDeque<String> RECENT_TICKS = new ArrayDeque<>();
 	private static int traceTicksLeft;
 
 	private CubeFlight() {}
 
 	/**
-	 * Where the view frame of the player is taken, as an offset from the player. The turn over an edge depends on the
-	 * height, so a step of a stair or a slab tilted the view by a few degrees in one tick, and a jump bobbed it. On foot
-	 * the point eases after the ground, and a jump does not raise it. In a vehicle it is at the player. A glide eases it
-	 * to the player, and creative flight holds it until the view has blended into the flight frame (see freeViewFrame).
+	 * 获取玩家视角框架的位置，表示为相对玩家的偏移。越过棱的转动取决于高度，因此一级楼梯或台阶会在一刻内
+	 * 让视角倾斜几度，跳跃也会让它上下晃动。步行时该点平滑跟随地面，跳跃不会抬高它。在载具中它就在玩家处。
+	 * 滑翔时它平滑移向玩家，创造飞行则保持它，直到视角融入飞行框架（参见 freeViewFrame）。
 	 */
 	private static Vec3 viewOffset = Vec3.ZERO;
 	private static Vec3 viewOffsetO = Vec3.ZERO;
@@ -93,8 +89,8 @@ public final class CubeFlight {
 	private static int viewFace = -1;
 	private static final double VIEW_EASE = 0.35;
 	/**
-	 * The most the eased point trails the target. A fall then moves the view at the speed of the fall, a block behind,
-	 * where a snap at a larger gap tilted the view by up to 20 degrees in one tick.
+	 * 平滑点落后于目标的最大距离。这样下落时视角以下落速度移动并落后一格，而若在更大差距时直接跳到位，
+	 * 视角会在一刻内倾斜多达 20 度。
 	 */
 	private static final double VIEW_MAX_LAG = 1.0;
 
@@ -104,35 +100,35 @@ public final class CubeFlight {
 		double y = player.getY();
 		viewOffsetO = viewOffset;
 		if (face != viewFace && face >= 0 && viewFace >= 0) {
-			// The up of the old face is sideways in the new one. Kept as a height in the new face, a lag of half a block
-			// moved the view 4 to 7 degrees at the crossing.
+			// 旧面的上方在新面中是横向的。若在新面中保留为高度，半格的滞后会在跨越时
+			// 让视角移动 4 到 7 度。
 			int[] m = layout.motion(viewFace, face);
 			viewOffset = SeamInteraction.rotate(m, viewOffset);
 			viewOffsetO = SeamInteraction.rotate(m, viewOffsetO);
-			// A fall over the edge moves up in the frame of the new face. Held as a jump from the crossing, the view
-			// fell a third of a block behind and the turn slowed to half for two ticks. Until the next landing there is
-			// no ground to hold to.
+			// 越过棱的下落在新面的框架中是向上移动。若当作从跨越处开始的跳跃来保持，视角会
+			// 落后三分之一格，转动在两刻内减慢一半。在下一次着地之前，
+			// 没有可依附的地面。
 			groundY = Double.POSITIVE_INFINITY;
 			traceLine(String.format(Locale.ROOT, "  view: face %d -> %d ground=%b y=%.2f offset=%.2f %.2f %.2f", viewFace, face, player.onGround(), y, viewOffset.x, viewOffset.y, viewOffset.z));
 		}
 		if (player.onGround()) {
 			groundY = y;
 		}
-		// Held at the ground of the take-off, a flight that ends high up would blend the view back in from a point far below.
+		// 若保持在起飞处的地面，在高处结束的飞行会让视角从远在下方的点重新融入。
 		boolean flown = flies && wideWeightO >= 1.0F;
 		if (player.isPassenger() || face < 0 || viewFace < 0 || flown) {
 			viewOffset = Vec3.ZERO;
 			viewOffsetO = Vec3.ZERO;
 			groundY = y;
 		} else if (player.isFallFlying()) {
-			// A glide starts in the air, where the point was held at the ground. Set to the player at once, it moved up
-			// to a block in one tick and the tilt jumped.
+			// 滑翔在空中开始，而该点之前保持在地面。若立即设到玩家处，它会在一刻内
+			// 上移多达一格，倾斜随之跳变。
 			viewOffset = viewOffset.scale(1.0 - VIEW_EASE);
 			groundY = y;
 		} else {
 			Vec3 target = new Vec3(0.0, player.onGround() ? 0.0 : Math.min(0.0, groundY - y), 0.0);
-			// The point stays at its height as the player moves up or down, then eases after the target. Eased as an
-			// offset alone, it rose with the player: about 0.4 blocks in a jump, and a full step on stairs.
+			// 玩家上下移动时该点保持其高度，然后平滑跟随目标。若仅作为偏移来平滑，
+			// 它会随玩家升起：跳跃时约 0.4 格，在楼梯上则是整整一级。
 			Vec3 held = viewOffset.subtract(0.0, y - player.yo, 0.0);
 			Vec3 lag = held.add(target.subtract(held).scale(VIEW_EASE)).subtract(target);
 			viewOffset = target.add(lag.length() > VIEW_MAX_LAG ? lag.scale(VIEW_MAX_LAG / lag.length()) : lag);
@@ -140,15 +136,15 @@ public final class CubeFlight {
 		viewFace = face;
 	}
 
-	/** Eases the frame in or out, then makes a crossing of a diagonal when the player flew past it. */
+	/** 让框架平滑进入或退出，然后在玩家飞过对角线时执行跨越。 */
 	public static void tick(LocalPlayer player) {
 		weightO = weight;
 		wideWeightO = wideWeight;
 		lockWeightO = lockWeight;
 		SeamLayout tickLayout = SeamLayout.of(player.level());
 		boolean wide = tickLayout != null && player.getAbilities().flying && !player.isFallFlying() && !player.isPassenger();
-		// The free frame hides the flight radius, so behind it the weight goes to its target at once. Eased after the
-		// free frame ended, it tilted the view for some ticks, and the look turned with that tilt.
+		// 自由框架会掩盖飞行半径，因此在其背后权重立即到达目标。若在自由框架结束后
+		// 才平滑，视角会倾斜若干刻，视线也会随之转动。
 		wideWeight = free ? (wide ? 1.0F : 0.0F) : Mth.clamp(wideWeight + (wide ? 1.0F : -1.0F) / EASE_TICKS, 0.0F, 1.0F);
 		boolean held = tickLayout != null && GravityLock.locked(player);
 		lockWeight = Mth.clamp(lockWeight + (held ? 1.0F : -1.0F) / EASE_TICKS, 0.0F, 1.0F);
@@ -173,14 +169,14 @@ public final class CubeFlight {
 		traceLook(player);
 	}
 
-	/** The up of the view frame at the end of the last tick, in the face frame, and the face region it was in. */
+	/** 上一刻结束时视角框架的上方（在面框架中），以及它所在的面区域。 */
 	private static final Vector3f lastUp = new Vector3f(0.0F, 1.0F, 0.0F);
 	private static int lastUpFace = -1;
 
-	/** The cosine of the largest turn of the up at a crossing that the look turns with: 30 degrees. */
+	/** 视线随之转动的、跨越时上方最大转角的余弦值：30 度。 */
 	private static final float SEAM_CARRY_MIN_COS = 0.866F;
 
-	/** The roll of the screen about the look that eases out after a glide tilted the view frame, in radians. */
+	/** 滑翔使视角框架倾斜后逐渐消退的、屏幕绕视线的翻滚角，单位为弧度。 */
 	private static float glideRoll;
 	private static float glideRollO;
 	private static final float GLIDE_ROLL_KEEP = 0.9F;
@@ -188,7 +184,7 @@ public final class CubeFlight {
 	private static Vec3 lastPosition = Vec3.ZERO;
 	private static final double TELEPORT_DISTANCE = 8.0;
 
-	/** Whether the player is farther from where the last tick put it, carried over a face change, than a step can reach. */
+	/** 玩家与上一刻放置它的位置（经面变换延续）之间的距离，是否超过一步所能达到的范围。 */
 	private static boolean teleported(SeamLayout layout, int lastFace, int face, Vec3 position) {
 		Vec3 last = lastPosition;
 		if (face != lastFace) {
@@ -205,10 +201,9 @@ public final class CubeFlight {
 	}
 
 	/**
-	 * Turns the look with the up of the view frame, by the shortest turn from the last up to this one, as games with
-	 * round planets do. The look then keeps its angle to the up: a look that stood still in the face while the frame
-	 * tilted under it went over straight down of the frame, where the yaw in the frame flips, so the keys walked the
-	 * other way and the camera rolled over, back and forth each tick.
+	 * 让视线随视角框架的上方转动，即从上一个上方到当前上方的最短转动，与具有圆形星球的游戏做法相同。
+	 * 这样视线保持与上方的夹角：若在框架于其下倾斜时视线在面中保持不动，它会越过框架的正下方，那里框架中
+	 * 的偏航角会翻转，于是按键会朝反方向行走，相机也会翻转，每刻来回反复。
 	 */
 	private static void carryLook(LocalPlayer player) {
 		glideRollO = glideRoll;
@@ -225,15 +220,15 @@ public final class CubeFlight {
 			return;
 		}
 		if (BarrelRoll.rolling(player)) {
-			// The roll of the mod holds the screen up. When it stops, the screen up starts again from the yaw.
+			// 本模组的翻滚让屏幕保持向上。翻滚停止时，屏幕上方会重新由偏航角得出。
 			screenUpState = ScreenUp.NONE;
 			glideRoll = 0.0F;
 			glideRollO = 0.0F;
 			return;
 		}
 		boolean tiltEnds = screenUpState == ScreenUp.TILTED && isIdentity(view);
-		// A world that was just joined or a teleport keeps no screen up from before: it would stay in the frame of the old
-		// place, tilted wrong, until the look changed.
+		// 刚加入的世界或传送不保留之前的屏幕上方：否则它会停留在旧位置的框架中，
+		// 以错误的方式倾斜，直到视线改变。
 		Vec3 position = player.position();
 		boolean placed = lastFace < 0 || teleported(layout, lastFace, face, position);
 		lastPosition = position;
@@ -246,30 +241,30 @@ public final class CubeFlight {
 			lastUp.set(up);
 		}
 		screenUpO.set(screenUp);
-		// The free frame turns only with the look. When it ends, the screen turns upright in the frame of the pull and
-		// the look stays: carried, a look at the planet would swing to the horizon.
+		// 自由框架只随视线转动。它结束时，屏幕在引力框架中转为竖直，而视线保持不变：
+		// 若延续下来，看向星球的视线会摆向地平线。
 		if (free || freeEnded) {
 			upright(screenUp, syncedLook, view);
-			// At the end the camera eases from the last view, so the screen up does not also move over the tick.
+			// 结束时相机从最后的视角平滑过渡，因此屏幕上方不会在这一刻内同时移动。
 			screenUpO.set(screenUp);
 			return;
 		}
-		// The tilt ended and the yaw took the screen heading. The last step of the tilt is a fraction of a degree, but
-		// carried after that it moved a yaw close to straight down by 20 degrees, and the screen rolled with it.
+		// 倾斜已结束，偏航角取了屏幕朝向。倾斜的最后一步只有零点几度，但若此后
+		// 继续延续，它会让接近正下方的偏航角移动 20 度，屏幕也随之翻滚。
 		if (placed || tiltEnds) {
 			return;
 		}
 		if (face != lastFace) {
-			// The crossing turned the look by the face motion, so the last up turns the same way.
+			// 跨越按面变换转动了视线，因此上一个上方也以同样方式转动。
 			int[] m = layout.motion(lastFace, face);
 			last.set(m[0] * last.x + m[1] * last.y + m[2] * last.z, m[3] * last.x + m[4] * last.y + m[5] * last.z, m[6] * last.x + m[7] * last.y + m[8] * last.z);
 		}
 		if (last.distanceSquared(up) < 1.0E-12F) {
 			return;
 		}
-		// A glide keeps its look where the player put it: carried, a fast glide over a small rounding turned the look 90
-		// degrees in a few ticks, down to the new face and into the ground there. The screen still levels with the tilt.
-		// The level comes over some ticks: at once, a fast glide over a small rounding rolled the screen with a jerk.
+		// 滑翔会让视线保持在玩家所设的位置：若延续下来，在小圆角上快速滑翔会在几刻内让视线转动 90
+		// 度，转向新面并扎进那里的地面。屏幕仍会随倾斜调平。
+		// 调平需要若干刻完成：若立即调平，在小圆角上快速滑翔会让屏幕猛地一下翻滚。
 		if (player.isFallFlying()) {
 			Vector3f before = new Vector3f(screenUp);
 			upright(screenUp, syncedLook, view);
@@ -277,8 +272,8 @@ public final class CubeFlight {
 			return;
 		}
 		if (face != lastFace && last.dot(up) < SEAM_CARRY_MIN_COS) {
-			// The view did not tilt with the ground, so the up turns by a whole face at the seam. The camera eases that
-			// turn (see CameraMixin), and the look keeps its direction. Carried, it turned 90 degrees in one tick.
+			// 视角没有随地面倾斜，因此上方在接缝处转过整整一个面。相机会平滑这次
+			// 转动（参见 CameraMixin），视线则保持方向。若延续下来，它会在一刻内转动 90 度。
 			return;
 		}
 		float yRot = player.getYRot();
@@ -287,10 +282,10 @@ public final class CubeFlight {
 		Vector3f carried = carry.transform(look(yRot, xRot));
 		player.setYRot(yaw(carried, yRot));
 		player.setXRot(pitch(carried));
-		// The camera shows the carry from the last look over the tick, so the sway moves only at the end of the tick.
+		// 相机在这一刻内显示从上一视线开始的延续，因此摇摆只在这一刻结束时移动。
 		player.yBob += player.getYRot() - yRot;
 		player.xBob += player.getXRot() - xRot;
-		// The head and body keep their yaw relative to the look, or the model in third person turns a tick late.
+		// 头部和身体保持相对视线的偏航角，否则第三人称下的模型会晚一刻转动。
 		player.yHeadRot += player.getYRot() - yRot;
 		player.yBodyRot += player.getYRot() - yRot;
 		carry.transform(screenUp);
@@ -299,23 +294,21 @@ public final class CubeFlight {
 	}
 
 	/**
-	 * The up of the screen for the local player in the face frame, at the end of this tick and at its start. It is kept
-	 * as a direction and turned with the look, as games with round planets keep the camera. Worked out from the
-	 * angles, it comes from the small part of a look close to straight down that is not straight down, so near there
-	 * a small change spun the screen, and the screen shook or rolled over.
+	 * 本地玩家在面框架中的屏幕上方，分别为这一刻结束时和开始时的值。它作为方向保存，并随视线转动，
+	 * 与具有圆形星球的游戏保存相机的方式相同。若由角度推算，它来自接近正下方的视线中不朝正下方的那一小部分，
+	 * 因此在那附近微小的变化会让屏幕旋转，屏幕会抖动或翻转。
 	 */
 	private static final Vector3f screenUp = new Vector3f(0.0F, 1.0F, 0.0F);
 	private static final Vector3f screenUpO = new Vector3f(0.0F, 1.0F, 0.0F);
-	/** The look that {@link #screenUp} belongs to. */
+	/** {@link #screenUp} 所对应的视线。 */
 	private static final Vector3f syncedLook = new Vector3f(0.0F, 0.0F, 1.0F);
-	/** Whether {@link #screenUp} is unset, or was last synced in the face frame or in a tilted view frame. */
+	/** {@link #screenUp} 是否未设置，或者上次是在面框架中还是在倾斜的视角框架中同步的。 */
 	private enum ScreenUp { NONE, FLAT, TILTED }
 	private static ScreenUp screenUpState = ScreenUp.NONE;
 
 	/**
-	 * Gives the yaw the heading of the screen when the view frame turns back to the face frame, where the screen up
-	 * comes from the yaw again. A look near straight down can be a little past it, and its yaw then points away from
-	 * the screen heading: the screen spun half a turn the tick the tilt ended, and the keys walked the other way.
+	 * 当视角框架转回面框架、屏幕上方重新由偏航角得出时，让偏航角取屏幕的朝向。接近正下方的视线可能稍微
+	 * 越过正下方，此时其偏航角背离屏幕朝向：倾斜结束的那一刻屏幕会旋转半圈，按键也会朝反方向行走。
 	 */
 	private static void yawToScreenHeading(LocalPlayer player) {
 		float yRot = player.getYRot();
@@ -326,8 +319,8 @@ public final class CubeFlight {
 	}
 
 	/**
-	 * Moves the sway of the held item with a change of the look that the screen does not show. The sway trails the yaw
-	 * and pitch, so a yaw that jumps half a turn at a look close to straight down swung the hand across the screen.
+	 * 当视线发生屏幕上不显示的变化时，同步移动手持物品的摇摆。摇摆会跟随偏航角和俯仰角，因此在接近正下方的
+	 * 视线处偏航角跳变半圈时，手会在屏幕上横扫而过。
 	 */
 	private static void swayHand(LocalPlayer player, float yawChange, float pitchChange) {
 		player.yBob += yawChange;
@@ -336,14 +329,14 @@ public final class CubeFlight {
 		player.xBobO += pitchChange;
 	}
 
-	/** The up of the screen that vanilla shows for a look of yaw and pitch in the face frame. */
+	/** 对于面框架中给定偏航角和俯仰角的视线，原版所显示的屏幕上方。 */
 	private static Vector3f faceScreenUp(float yRot, float xRot) {
 		return new Quaternionf().rotationYXZ((float) Math.PI - yRot * Mth.DEG_TO_RAD, -xRot * Mth.DEG_TO_RAD, 0.0F).transform(new Vector3f(0.0F, 1.0F, 0.0F));
 	}
 
 	/**
-	 * Brings the screen up in line with the look of the player. Over a flat face it is the up that vanilla shows. A
-	 * change of the look from elsewhere, such as vanilla or the server, carries it along by the shortest turn.
+	 * 让屏幕上方与玩家的视线保持一致。在平坦的面上，它就是原版显示的上方。来自其他地方（如原版或服务端）
+	 * 的视线变化，会以最短转动带动它。
 	 */
 	private static void syncScreenUp(LocalPlayer player, Quaternionf view) {
 		boolean identity = isIdentity(view);
@@ -363,8 +356,8 @@ public final class CubeFlight {
 	}
 
 	/**
-	 * Makes the screen up upright in the view frame where that is clear. Within 10 degrees of straight down or up it
-	 * only stays square to the look, as every turn here keeps it upright already.
+	 * 在明确的情况下，让屏幕上方在视角框架中保持竖直。在距正下方或正上方 10 度以内，它只保持与视线垂直，
+	 * 因为这里的每次转动都已使其保持竖直。
 	 */
 	private static void upright(Vector3f up, Vector3f look, Quaternionf view) {
 		Vector3f viewUp = view.transform(new Vector3f(0.0F, 1.0F, 0.0F));
@@ -376,30 +369,30 @@ public final class CubeFlight {
 		}
 	}
 
-	/** The direction the screen faces level in the view frame, from the look and the screen up. */
+	/** 由视线和屏幕上方得出的、屏幕在视角框架中水平朝向的方向。 */
 	private static Vector3f heading(Vector3f look, Quaternionf view) {
 		Vector3f viewUp = view.transform(new Vector3f(0.0F, 1.0F, 0.0F));
 		return new Vector3f(look).mul(screenUp.dot(viewUp)).fma(-look.dot(viewUp), screenUp).normalize();
 	}
 
-	/** The up of the screen of the local player for the camera, in the face frame. */
+	/** 供相机使用的本地玩家屏幕上方，位于面框架中。 */
 	public static Vector3f screenUp(LocalPlayer player, float partialTicks) {
 		syncScreenUp(player, viewFrame(player, 1.0F));
 		return new Vector3f(screenUpO).lerp(screenUp, partialTicks);
 	}
 
-	/** The roll about the look that the camera adds to {@link #screenUp}, in radians. */
+	/** 相机在 {@link #screenUp} 之上附加的、绕视线的翻滚角，单位为弧度。 */
 	public static float glideRoll(float partialTicks) {
 		return Mth.lerp(partialTicks, glideRollO, glideRoll);
 	}
 
-	/** Ticks before Steadfast ends in which the view wobbles, and the largest roll of the wobble in degrees. */
+	/** Steadfast 结束前视角晃动的刻数，以及晃动的最大翻滚角（单位为度）。 */
 	private static final float WOBBLE_TICKS = 100.0F;
 	private static final float WOBBLE_DEGREES = 5.0F;
 
 	/**
-	 * A roll of the view, in radians, that warns that Steadfast runs out: it grows over the last 5 s. The effect of
-	 * worn heavy boots is ambient and lasts 1 s at a time, and it does not wobble.
+	 * 视角的翻滚角（单位为弧度），用于警示 Steadfast 即将耗尽：它在最后 5 秒内逐渐增大。穿着沉重靴子
+	 * 带来的效果是环境效果，每次持续 1 秒，不会晃动。
 	 */
 	public static float steadfastWobble(LocalPlayer player, float partialTicks) {
 		MobEffectInstance effect = player.getEffect(GravityLock.STEADFAST);
@@ -414,7 +407,7 @@ public final class CubeFlight {
 		return strength * WOBBLE_DEGREES * Mth.DEG_TO_RAD * Mth.sin((player.tickCount + partialTicks) * Mth.TWO_PI / 20.0F);
 	}
 
-	/** The up of the screen that vanilla shows, for the camera. */
+	/** 供相机使用的、原版所显示的屏幕上方。 */
 	public static Vector3f vanillaScreenUp(float yRot, float xRot) {
 		return faceScreenUp(yRot, xRot);
 	}
@@ -422,7 +415,7 @@ public final class CubeFlight {
 	private static java.io.PrintWriter lookLog;
 	private static int lookTicksLeft;
 
-	/** Writes a line to the look log when {@link ClientConfig#traceLook} is on. */
+	/** 当 {@link ClientConfig#traceLook} 开启时，向视线日志写入一行。 */
 	public static void traceLine(String line) {
 		if (!ClientConfig.traceLook || lookLog == null || lookTicksLeft <= 0) {
 			return;
@@ -430,7 +423,7 @@ public final class CubeFlight {
 		lookLog.println(line);
 	}
 
-	/** Writes one line per tick while the view frame is tilted and for 20 ticks after: for finding where the look and the keys disagree. */
+	/** 在视角框架倾斜期间及其后 20 刻内，每刻写入一行：用于找出视线与按键不一致的地方。 */
 	private static void traceLook(LocalPlayer player) {
 		if (!ClientConfig.traceLook) {
 			return;
@@ -441,7 +434,7 @@ public final class CubeFlight {
 		} else if (lookTicksLeft > 0) {
 			lookTicksLeft--;
 		} else {
-			// The log flushes once a run ends: a flush on every line stalled the frame on a slow disk.
+			// 日志在一段记录结束时才刷新：每行都刷新会在慢速磁盘上导致画面卡顿。
 			if (lookLog != null) {
 				lookLog.flush();
 			}
@@ -466,7 +459,7 @@ public final class CubeFlight {
 		}
 	}
 
-	/** Logs the position, velocity and view of the player for 10 ticks before and 30 after each crossing. */
+	/** 在每次跨越前 10 刻和后 30 刻记录玩家的位置、速度和视角。 */
 	private static void traceTick(LocalPlayer player) {
 		if (!LoadTrace.active()) {
 			return;
@@ -476,7 +469,7 @@ public final class CubeFlight {
 		String line = String.format(Locale.ROOT, "  tick pos=%.3f %.3f %.3f vel=%.3f %.3f %.3f yaw=%.1f pitch=%.1f ground=%b tilt=%.1f",
 			player.getX(), player.getY(), player.getZ(), delta.x, delta.y, delta.z, player.getYRot(), player.getXRot(),
 			player.onGround(), Math.toDegrees(view.angle()));
-		// The server crosses a vehicle that the player does not steer, so no client crossing starts the tick lines.
+		// 服务端会让玩家未操控的载具跨越，因此没有客户端跨越来启动逐刻记录。
 		Entity vehicle = player.getVehicle();
 		if (vehicle != null) {
 			LoadTrace.event(line + String.format(Locale.ROOT, " vehicle=%d %.3f %.3f %.3f rot=%.1f %.1f interpolating=%b",
@@ -494,7 +487,7 @@ public final class CubeFlight {
 		}
 	}
 
-	/** The rotation from the air frame into the face frame of the region the entity is in. Identity for other entities. */
+	/** 从空中框架到实体所在区域的面框架的旋转。对其他实体为单位旋转。 */
 	public static Quaternionf frame(Entity entity, float partialTicks) {
 		SeamLayout layout = SeamLayout.of(entity.level());
 		float t = Mth.lerp(partialTicks, weightO, weight);
@@ -506,8 +499,8 @@ public final class CubeFlight {
 	}
 
 	/**
-	 * The turn radius at a body center: the given one, and for creative and spectator flight a radius that grows with
-	 * the height over the ground (see {@code CubeGravity.flightRadius}), eased in and out with the flight.
+	 * 身体中心处的转动半径：即给定的半径；对于创造和旁观飞行，则是随离地高度增长的半径
+	 * （参见 {@code CubeGravity.flightRadius}），并随飞行平滑过渡。
 	 */
 	private static double radiusAt(SeamLayout layout, Vec3 center, double base, float partialTicks) {
 		float wide = Mth.lerp(partialTicks, wideWeightO, wideWeight);
@@ -525,8 +518,8 @@ public final class CubeFlight {
 	}
 
 	/**
-	 * The frame of a lock for the local player, eased with the lock: a lock that begins or ends in the air would turn
-	 * the view in one tick from the frame of its face to the frame of the pull. Other entities have the frame of the lock at once.
+	 * 本地玩家的锁定框架，随锁定平滑过渡：在空中开始或结束的锁定，会在一刻内把视角从其所在面的框架
+	 * 转到引力框架。其他实体则立即获得锁定框架。
 	 */
 	private static Quaternionf withLock(SeamLayout layout, Entity entity, float partialTicks, java.util.function.Supplier<Quaternionf> free) {
 		boolean locked = GravityLock.locked(entity);
@@ -538,7 +531,7 @@ public final class CubeFlight {
 		return t >= 1.0F ? held : free.get().slerp(held, t * t * (3.0F - 2.0F * t));
 	}
 
-	/** The air frame at a body center for a radius of the turn over an edge, eased in by a weight. */
+	/** 对于越过棱的给定转动半径，身体中心处的空中框架，按权重平滑过渡。 */
 	private static Quaternionf frameAt(SeamLayout layout, Vec3 center, float t, double radius, boolean local, boolean useFree) {
 		if (t <= 0.0F) {
 			return new Quaternionf();
@@ -558,8 +551,8 @@ public final class CubeFlight {
 	}
 
 	/**
-	 * Carries {@link #spaceFrame} to the up at the player. It starts upright in the storage frame, or turned half a turn
-	 * when the up points down there, so the first turn is never more than a quarter turn.
+	 * 把 {@link #spaceFrame} 延续到玩家处的上方。它起初在存储框架中竖直，或者当上方在那里朝下时转过半圈，
+	 * 因此第一次转动永远不会超过四分之一圈。
 	 */
 	private static void tickSpaceFrame(LocalPlayer player) {
 		SeamLayout layout = SeamLayout.of(player.level());
@@ -582,10 +575,9 @@ public final class CubeFlight {
 	}
 
 	/**
-	 * Starts, keeps or ends {@link #freeFrame}. It holds in creative or spectator flight in the space region, and for
-	 * every player past the exosphere, where the pull fades out. It starts from the view frame of the last tick,
-	 * which leaves the screen as it was: past the pull, the view frame of this tick is the storage frame. When it ends,
-	 * the view frame of the pull holds at once and the camera eases to it, as at a crossing (see {@link #freeEnded}).
+	 * 开始、保持或结束 {@link #freeFrame}。它在太空区域中的创造或旁观飞行中生效，对外逸层之外的所有玩家
+	 * 也生效，那里的引力逐渐消失。它从上一刻的视角框架开始，使屏幕保持原样：在引力范围之外，这一刻的视角
+	 * 框架就是存储框架。它结束时，引力的视角框架立即生效，相机平滑过渡过去，就像跨越时一样（参见 {@link #freeEnded}）。
 	 */
 	private static void tickFreeFrame(LocalPlayer player, boolean flying, boolean held) {
 		SeamLayout layout = SeamLayout.of(player.level());
@@ -599,8 +591,8 @@ public final class CubeFlight {
 		boolean holds = false;
 		if (region >= 0 && !held && !player.isFallFlying() && !player.isPassenger() && !BarrelRoll.rolling(player)) {
 			Vec3 p = layout.cubeOffset(region, player.getX(), player.getY(), player.getZ());
-			// A gap on the way back keeps the frame from starting and ending each tick at the exosphere. The space
-			// region has its own gap between the limits to leave and to come back.
+			// 返回途中的间隔可防止框架在外逸层处每刻开始又结束。太空
+			// 区域在离开和返回的界限之间有自己的间隔。
 			double gap = free ? FREE_RETURN_GAP : 0.0;
 			holds = region == SeamLayout.SPACE && (flying || p.length() > layout.gravity.exosphereRadius() - gap);
 		}
@@ -618,7 +610,7 @@ public final class CubeFlight {
 		}
 	}
 
-	/** True once after the free frame ended, for the camera to ease from the view it showed. */
+	/** 自由框架结束后为 true 一次，供相机从它显示过的视角平滑过渡。 */
 	public static boolean takeFreeEnded() {
 		boolean ended = freeEnded;
 		freeEnded = false;
@@ -629,16 +621,16 @@ public final class CubeFlight {
 		return Math.abs(q.x) < 1.0E-6F && Math.abs(q.y) < 1.0E-6F && Math.abs(q.z) < 1.0E-6F;
 	}
 
-	/** The look of yaw and pitch, in degrees, as a unit direction. */
+	/** 给定偏航角和俯仰角（单位为度）的视线，表示为单位方向。 */
 	public static Vector3f look(float yRot, float xRot) {
 		Vec3 look = Vec3.directionFromRotation(xRot, yRot);
 		return new Vector3f((float) look.x, (float) look.y, (float) look.z);
 	}
 
 	/**
-	 * Yaw of a unit direction, in degrees, near a yaw it continues from. A look straight down or up keeps the yaw it
-	 * continues from: vanilla stops the pitch at exactly 90 degrees, where the look of a yaw has a level part of about
-	 * 1E-4 that can point back, and the yaw read from it turned the screen half a turn.
+	 * 单位方向的偏航角（单位为度），取与所延续的偏航角相近的值。竖直向下或向上的视线保持所延续的偏航角：
+	 * 原版把俯仰角限制在恰好 90 度，此时某个偏航角的视线有约 1E-4 的水平分量，可能指向后方，
+	 * 由它读出的偏航角会让屏幕转过半圈。
 	 */
 	private static float yaw(Vector3f look, float near) {
 		if (look.x * look.x + look.z * look.z < 1.0E-6F) {
@@ -652,8 +644,8 @@ public final class CubeFlight {
 	}
 
 	/**
-	 * A living mount turns into the view frame of its rider about its own feet, as a player on the ground does, and the
-	 * saddle moves with it. Vanilla draws the rider at the saddle of the upright mount. Null when nothing turns.
+	 * 活体坐骑会像地面上的玩家一样，绕自身脚部转入其乘客的视角框架，鞍也随之移动。原版在竖直坐骑的鞍处
+	 * 绘制乘客。没有转动时为 null。
 	 */
 	public static @Nullable Vec3 seatShift(LocalPlayer player, float partialTicks) {
 		if (!(player.getVehicle() instanceof LivingEntity mount)) {
@@ -668,22 +660,21 @@ public final class CubeFlight {
 		return new Vec3(turned.x - seat.x, turned.y - seat.y, turned.z - seat.z);
 	}
 
-	/** Yaw and pitch in a frame for a look of yaw and pitch in the face frame. */
+	/** 对于面框架中给定偏航角和俯仰角的视线，在某个框架中的偏航角和俯仰角。 */
 	public static float[] anglesIn(Quaternionf frame, float yRot, float xRot) {
 		Vector3f local = new Quaternionf(frame).conjugate().transform(look(yRot, xRot));
 		return new float[] {yaw(local, yRot), pitch(local)};
 	}
 
 	/**
-	 * The frame of the view: the air frame at the entity, at full weight, also on the ground. Over a rounded edge the
-	 * ground is a slope of the face frame, up to 45 degrees on a seam, and this frame turns the view with the surface so
-	 * that the ground looks level. It is the identity above the flat part of a face. Unlike {@link #frame} it does not
-	 * ease with the flight. The eye stands along its up, on the ground too: the eye of vanilla stands along the up of
-	 * the face, and at a crossing it swung about 1 block to the up of the next face.
+	 * 视角框架：实体处的空中框架，取完全权重，在地面上也是如此。在圆角棱上，地面是面框架中的斜坡，在接缝上
+	 * 最高可达 45 度，而这个框架让视角随表面转动，使地面看起来是水平的。在面的平坦部分上方它是单位变换。
+	 * 与 {@link #frame} 不同，它不随飞行平滑过渡。眼睛沿其上方站立，在地面上也是如此：原版的眼睛沿面的上方
+	 * 站立，在跨越时会摆动约 1 格，转到下一个面的上方。
 	 */
 	public static Quaternionf viewFrame(Entity entity, float partialTicks) {
 		SeamLayout layout = SeamLayout.of(entity.level());
-		// Under Steadfast the pull stays straight down in the face frame, so the view does too.
+		// 在 Steadfast 下，引力在面框架中保持竖直向下，因此视角也是如此。
 		if (layout == null || entity instanceof LocalPlayer && BarrelRoll.rolling(entity)) {
 			return new Quaternionf();
 		}
@@ -696,8 +687,8 @@ public final class CubeFlight {
 		if (!(entity instanceof LocalPlayer)) {
 			return frameAt(layout, center, 1.0F, base, false, false);
 		}
-		// With the tilt off the view on the ground turns only over the last blocks before the diagonal, so it does not
-		// snap at the crossing.
+		// 关闭倾斜时，地面上的视角只在对角线前的最后几格内转动，因此不会
+		// 在跨越时突变。
 		boolean tilt = ClientConfig.edgeCameraTilt();
 		Quaternionf ground = frameAt(layout, center.add(viewOffsetO.lerp(viewOffset, partialTicks)), 1.0F, tilt ? base : TILT_OFF_RADIUS, true, free);
 		float wide = Mth.lerp(partialTicks, wideWeightO, wideWeight);
@@ -705,15 +696,15 @@ public final class CubeFlight {
 		if (blend <= 0.0F) {
 			return ground;
 		}
-		// The frames blend, not the radius and the point: those two moved the tilt at different rates, and a take-off
-		// whose tilt began and ended the same still swung between.
+		// 混合的是框架，而不是半径和点：这两者会让倾斜以不同速率变化，即使起飞时
+		// 倾斜的开始和结束相同，中间仍会摆动。
 		Quaternionf air = frameAt(layout, center, 1.0F, wide > 0.0F ? flightRadiusAt(layout, center, base) : base, true, free);
 		return ground.slerp(air, blend * blend * (3.0F - 2.0F * blend));
 	}
 
 	/**
-	 * The frame of a Steadfast lock: the face frame, which is the storage frame on a face. In space, whose storage is in
-	 * the frame of the UP face, it is the frame of the face of the lock.
+	 * Steadfast 锁定的框架：面框架，在面上即为存储框架。在太空中（其存储位于 UP 面的框架中），
+	 * 它是锁定所在面的框架。
 	 */
 	private static Quaternionf lockedFrame(SeamLayout layout, Entity entity) {
 		if (SeamInteraction.regionFace(layout, entity.getX(), entity.getZ()) != SeamLayout.SPACE) {
@@ -723,25 +714,24 @@ public final class CubeFlight {
 		return new Quaternionf().rotationTo(0.0F, 1.0F, 0.0F, (float) -down.x, (float) -down.y, (float) -down.z);
 	}
 
-	/** How far the body is in flight, from 0 on the ground to 1 in flight. */
+	/** 身体处于飞行中的程度，从地面上的 0 到飞行中的 1。 */
 	public static float flightWeight(float partialTicks) {
 		return Mth.lerp(partialTicks, weightO, weight);
 	}
 
 	/**
-	 * Turns the look by mouse movement about the up of the frame the camera stands in: the air frame in flight, the
-	 * view frame near an edge. Vanilla turns about the up of the face, which the camera does not show there, so a move to the
-	 * right turned the view sideways, and at a pitch of 90 it did nothing. Returns false when the camera stands in the
-	 * face frame and vanilla can turn the look.
+	 * 按鼠标移动让视线绕相机所处框架的上方转动：飞行时为空中框架，靠近棱时为视角框架。原版绕面的上方转动，
+	 * 而相机在那里并不显示该上方，因此向右移动会让视角横向转动，在俯仰角为 90 时则毫无作用。当相机处于面框架
+	 * 中、可由原版转动视线时返回 false。
 	 */
 	public static boolean turn(LocalPlayer player, double xo, double yo) {
 		Quaternionf frame = viewFrame(player, 1.0F);
-		// Past the exosphere the frame can be the storage frame, where vanilla would clamp the pitch.
+		// 在外逸层之外，框架可能是存储框架，而原版会在那里限制俯仰角。
 		if (isIdentity(frame) && !free) {
 			return false;
 		}
-		// The mouse handler turns the player every frame, also by nothing. The look through the frame and back changes
-		// by a rounding error each time, which adds up to a slow drift.
+		// 鼠标处理器每帧都会转动玩家，即使转动量为零。视线经框架转换再转回时，
+		// 每次都会产生舍入误差，累积起来就是缓慢的漂移。
 		if (xo == 0.0 && yo == 0.0) {
 			return true;
 		}
@@ -750,14 +740,14 @@ public final class CubeFlight {
 		syncScreenUp(player, frame);
 		Vector3f look = look(player.getYRot(), player.getXRot());
 		Vector3f up = frame.transform(new Vector3f(0.0F, 1.0F, 0.0F));
-		// The pitch from the look and the screen up, which goes past 90 where the look went over straight down.
+		// 由视线和屏幕上方得出的俯仰角，在视线越过正下方处会超过 90。
 		float pitch = (float) Math.toDegrees(Math.atan2(-look.dot(up), screenUp.dot(up)));
 		float change = Mth.clamp(pitch + pitchChange, -MAX_PITCH, MAX_PITCH) - pitch;
-		// Past the exosphere the pitch past the limit turns the frame over with the look, about the screen right.
+		// 在外逸层之外，超过界限的俯仰角会让框架随视线绕屏幕右方翻转。
 		float over = free ? pitch + pitchChange - Mth.clamp(pitch + pitchChange, -MAX_PITCH, MAX_PITCH) : 0.0F;
 		change += over;
-		// Down about the right of the screen, then right about the up of the frame. Both keep the screen upright. The
-		// last look turns the same way, as vanilla adds the change to both.
+		// 先绕屏幕右方向下，再绕框架上方向右。两者都保持屏幕竖直。
+		// 上一视线也以同样方式转动，因为原版会把变化同时加到两者上。
 		Vector3f right = new Vector3f(screenUp).cross(look).normalize();
 		Quaternionf turn = new Quaternionf().rotationAxis(-yawChange * Mth.DEG_TO_RAD, up)
 			.mul(new Quaternionf().rotationAxis(change * Mth.DEG_TO_RAD, right));
@@ -770,7 +760,7 @@ public final class CubeFlight {
 		}
 		float newYRot = yaw(turned, player.getYRot());
 		float newXRot = pitch(turned);
-		// The hand sways by the turn the screen shows, as in vanilla, and not by the larger turn of the yaw near straight down.
+		// 手按屏幕所显示的转动摇摆，与原版一致，而不是按接近正下方时偏航角更大的转动。
 		swayHand(player, newYRot - player.getYRot() - yawChange, newXRot - player.getXRot() - change);
 		player.setYRot(newYRot);
 		player.setXRot(newXRot);
@@ -781,10 +771,9 @@ public final class CubeFlight {
 	}
 
 	/**
-	 * The yaw that the movement keys walk along: the forward of the screen, level in the view frame. Near an edge the
-	 * view frame tilts the camera, so a look that the screen shows 45 degrees down can be straight down in the face.
-	 * There the yaw of the face turned far with a small mouse move and flipped past the vertical, and W walked away
-	 * from where the screen looked.
+	 * 移动按键行走所沿的偏航角：屏幕的前方，在视角框架中取水平。靠近棱时视角框架会让相机倾斜，因此屏幕上
+	 * 显示向下 45 度的视线，在面中可能是竖直向下。那里面的偏航角会因鼠标的微小移动而大幅转动，并在越过竖直
+	 * 方向时翻转，W 会朝屏幕所看方向之外的地方行走。
 	 */
 	public static float moveYaw(LocalPlayer player) {
 		Quaternionf frame = viewFrame(player, 1.0F);
@@ -796,9 +785,8 @@ public final class CubeFlight {
 	}
 
 	/**
-	 * The view frame for the movement keys of a player that floats in the space region, or null elsewhere. Space is
-	 * stored in the frame of the UP face, so vanilla moved the player level in that frame, which the view shows tilted
-	 * or upside down on the other sides of the cube. Flight already moves in the air frame.
+	 * 在太空区域中漂浮的玩家用于移动按键的视角框架，在其他地方为 null。太空以 UP 面的框架存储，因此原版会在
+	 * 该框架中水平移动玩家，而在立方体的其他侧，视角显示的这种移动是倾斜或倒置的。飞行本就在空中框架中移动。
 	 */
 	public static @Nullable Quaternionf spaceMoveFrame(LocalPlayer player) {
 		SeamLayout layout = SeamLayout.of(player.level());
@@ -809,22 +797,21 @@ public final class CubeFlight {
 		return isIdentity(frame) ? null : frame;
 	}
 
-	/** The yaw in a view frame of the heading of the screen, for {@link #spaceMoveFrame}. */
+	/** 屏幕朝向在视角框架中的偏航角，供 {@link #spaceMoveFrame} 使用。 */
 	public static float yawInFrame(LocalPlayer player, Quaternionf frame) {
 		syncScreenUp(player, frame);
 		Vector3f heading = new Quaternionf(frame).conjugate().transform(heading(look(player.getYRot(), player.getXRot()), frame));
 		return yaw(heading, player.getYRot());
 	}
 
-	/** A vector in a frame, turned into the face frame. */
+	/** 某个框架中的向量，转换到面框架中。 */
 	public static Vec3 fromFrame(Quaternionf frame, Vec3 v) {
 		return turn(frame, v);
 	}
 
 	/**
-	 * Starts vanilla flight physics in the air frame: the velocity and look turn into the frame. Returns false when the
-	 * player does not fly or the frame is the face frame, and nothing changes. After a landing the camera eases back to
-	 * the face frame, but walking is in the face frame at once.
+	 * 在空中框架中启动原版飞行物理：速度和视线转入该框架。当玩家未在飞行或框架就是面框架时返回 false，
+	 * 且不做任何改变。着地后相机会平滑回到面框架，但行走会立即在面框架中进行。
 	 */
 	public static boolean enterFrame(LocalPlayer player) {
 		Quaternionf frame = frame(player, 1.0F);
@@ -835,7 +822,7 @@ public final class CubeFlight {
 		worldYRot = player.getYRot();
 		worldXRot = player.getXRot();
 		syncScreenUp(player, viewFrame(player, 1.0F));
-		// The yaw comes from the heading of the screen, which a look close to straight down of the frame still has.
+		// 偏航角来自屏幕的朝向，即使视线接近框架的正下方，屏幕仍有朝向。
 		Quaternionf toAir = new Quaternionf(frame).conjugate();
 		Vector3f look = look(worldYRot, worldXRot);
 		Vector3f heading = toAir.transform(heading(look, frame));
@@ -846,7 +833,7 @@ public final class CubeFlight {
 		return true;
 	}
 
-	/** Ends flight physics in the air frame: the velocity turns back, and the look is the one from before. */
+	/** 结束空中框架中的飞行物理：速度转换回来，视线恢复为之前的视线。 */
 	public static void leaveFrame(LocalPlayer player) {
 		inFrame = false;
 		player.setDeltaMovement(turn(physicsFrame, player.getDeltaMovement()));
@@ -859,8 +846,8 @@ public final class CubeFlight {
 	}
 
 	/**
-	 * Runs a move of vanilla, which collides with blocks in the face frame, from inside the air frame: the move and the
-	 * velocity turn into the face frame for it and back after.
+	 * 在空中框架内部运行原版的一次移动（它在面框架中与方块碰撞）：为此把移动和速度转入面框架，
+	 * 之后再转换回来。
 	 */
 	public static void moveInFaceFrame(LocalPlayer player, Vec3 delta, Consumer<Vec3> move) {
 		float yRot = player.getYRot();
@@ -876,14 +863,13 @@ public final class CubeFlight {
 		}
 	}
 
-	/** A change of velocity along the up of the face, turned to the up of the air frame. */
+	/** 沿面的上方的速度变化，转换到空中框架的上方。 */
 	public static Vec3 upInFrame(LocalPlayer player, Vec3 change) {
 		return turn(frame(player, 1.0F), change);
 	}
 
 	/**
-	 * The eye as the camera shows it: the eye stands along the up of the air frame, about the center of the body. The
-	 * eye of vanilla stands along the up of the face.
+	 * 相机所显示的眼睛：眼睛绕身体中心沿空中框架的上方站立。原版的眼睛沿面的上方站立。
 	 */
 	public static Vec3 eyePosition(Entity entity, float partialTicks, Vec3 vanillaEye) {
 		Quaternionf frame = viewFrame(entity, partialTicks);
@@ -895,7 +881,7 @@ public final class CubeFlight {
 		return SeamCrossing.clearEye(entity, vanillaEye, entity.getPosition(partialTicks).add(eye.x, halfHeight + eye.y, eye.z));
 	}
 
-	/** A direction in the face frame, turned into the air frame. */
+	/** 面框架中的方向，转换到空中框架中。 */
 	public static Vec3 inAirFrame(LocalPlayer player, Vec3 v) {
 		return turn(frame(player, 1.0F).conjugate(), v);
 	}
@@ -906,16 +892,16 @@ public final class CubeFlight {
 	}
 
 	/**
-	 * Moves the player into the region of the next face when it flew or walked past the diagonal, the same way the server
-	 * moves other entities. The server follows with the first movement in the new region, so a walker does not wait a
-	 * tick for the server to move it. The last tick moves along, so the frame between the two ticks stays in place.
+	 * 当玩家飞过或走过对角线时，把它移入下一个面的区域，方式与服务端移动其他实体相同。服务端会以新区域中的
+	 * 第一次移动跟进，因此行走的玩家无需等待一刻让服务端来移动它。上一刻也随之移动，因此两刻之间的画面
+	 * 保持在原位。
 	 */
 	private static void cross(LocalPlayer player, boolean flies) {
 		SeamLayout layout = SeamLayout.of(player.level());
 		if (layout == null) {
 			return;
 		}
-		// A ridden vehicle carries the player over, as the player alone would cross.
+		// 被骑乘的载具会把玩家带过去，就像玩家单独跨越一样。
 		Entity body = player.isPassenger() ? player.getRootVehicle() : player;
 		Vec3 center = body.getBoundingBox().getCenter();
 		int region = SeamInteraction.regionFace(layout, center.x, center.z);
@@ -932,7 +918,7 @@ public final class CubeFlight {
 			}
 			toFace = layout.crossingTarget(region, toFace, center.x, center.y, center.z);
 		}
-		// A walker crosses by the rule of the server: far enough past the diagonal, or with ground under it in the new frame.
+		// 行走者按服务端的规则跨越：越过对角线足够远，或在新框架中脚下有地面。
 		if (forced < 0 && !flies && toFace != SeamLayout.SPACE && region != SeamLayout.SPACE
 			&& layout.crossingFace(center.x, center.y, center.z, SeamCrossing.FORCED_MARGIN) < 0
 			&& !SeamCrossing.landsOn(player.level(), body, SeamCrossing.turned(layout, body, toFace).position())) {
@@ -957,16 +943,16 @@ public final class CubeFlight {
 	}
 
 	/**
-	 * Turns the player into the region of the next face when the server moved the vehicle it rides and does not steer
-	 * there. The vehicle then places it as its rider, after this.
+	 * 当服务端移动了玩家所骑乘但未在那里操控的载具时，把玩家转入下一个面的区域。随后载具会在此之后
+	 * 将其作为乘客放置。
 	 */
 	public static void carriedAcross(LocalPlayer player, int from, int to, double vehiclePivotY) {
 		SeamLayout layout = SeamLayout.of(player.level());
 		if (layout != null) {
 			int[] m = layout.motion(from, to);
 			SeamCrossing.Turned turned = SeamCrossing.turned(layout, player, to);
-			// The rider stands upright about the pivot of its vehicle, as the vehicle does (ClientPacketListenerMixin).
-			// About its own center it came out a few tenths of a block off the seat, and the camera swept there.
+			// 乘客像载具一样绕载具的枢轴保持竖直（ClientPacketListenerMixin）。
+			// 若绕自身中心，它会偏离座位零点几格，相机也会扫过那里。
 			Vec3 pivot = new Vec3(0.0, vehiclePivotY - player.getY(), 0.0);
 			turned = new SeamCrossing.Turned(SeamInteraction.move(m, player.position().add(pivot)).subtract(pivot), turned.velocity(), turned.yRot(), turned.xRot());
 			turnPlayer(player, m, turned);
@@ -976,17 +962,17 @@ public final class CubeFlight {
 	private static void turnPlayer(LocalPlayer player, int[] m, SeamCrossing.Turned turned) {
 		Vector3f oldLook = turnLook(m, look(player.yRotO, player.xRotO));
 		turnBody(player, m, turned);
-		// The chunk cache sorts chunks into the vanilla and the seam store by this center. The server moves it only when
-		// it follows the crossing, and until then the chunks of the new region would be seam chunks.
+		// 区块缓存按这个中心把区块分到原版存储和接缝存储中。服务端只在跟进跨越时
+		// 才移动它，在此之前新区域的区块会被当作接缝区块。
 		((ClientLevel) player.level()).getChunkSource().updateViewCenter(SectionPos.blockToSectionCoord(player.getX()), SectionPos.blockToSectionCoord(player.getZ()));
-		// The hand sways behind the look. It keeps the same lag behind the turned look, or it swings at the crossing.
+		// 手的摇摆落后于视线。它对转动后的视线保持同样的滞后，否则会在跨越时摆动。
 		float yRot = player.getYRot();
 		float xRot = player.getXRot();
 		player.yBob = turned.yRot() - Mth.wrapDegrees(yRot - player.yBob);
 		player.yBobO = turned.yRot() - Mth.wrapDegrees(yRot - player.yBobO);
 		player.xBob = turned.xRot() - (xRot - player.xBob);
 		player.xBobO = turned.xRot() - (xRot - player.xBobO);
-		// The body and head keep their yaw relative to the look, or the model spins to catch up.
+		// 身体和头部保持相对视线的偏航角，否则模型会旋转以追上视线。
 		float yawChange = turned.yRot() - yRot;
 		player.yBodyRot += yawChange;
 		player.yBodyRotO += yawChange;
@@ -997,9 +983,9 @@ public final class CubeFlight {
 		player.yRotO = yaw(oldLook, turned.yRot());
 		player.xRotO = pitch(oldLook);
 		screenUp.set(turnLook(m, screenUp));
-		// A rider crosses when the packet of its vehicle comes, between two ticks, and the frames until the next tick
-		// blend from the last screen up. Unturned, it rolled the view about 30 degrees, and the seam correction held that
-		// roll and the light of entities and the held item that turns with it, then eased it out.
+		// 乘客在其载具的数据包到达时跨越，位于两刻之间，直到下一刻的画面
+		// 都从上一个屏幕上方混合而来。若不转动，视角会翻滚约 30 度，而接缝修正会保持该
+		// 翻滚以及随之转动的实体光照和手持物品，然后再逐渐消除。
 		screenUpO.set(turnLook(m, screenUpO));
 		syncedLook.set(look(player.getYRot(), player.getXRot()));
 		((TurnableAvatarState) player.avatarState()).cubism$turn(m, player.getBbHeight() / 2.0);
@@ -1010,21 +996,20 @@ public final class CubeFlight {
 		}
 	}
 
-	/** The camera rotation that vanilla, with the roll of the Do a Barrel Roll mod, shows for a look in the face frame. */
+	/** 对于面框架中的视线，原版加上 Do a Barrel Roll 模组的翻滚后所显示的相机旋转。 */
 	public static Quaternionf rolledView(float yRot, float xRot, float roll) {
 		return new Quaternionf().rotationYXZ((float) Math.PI - yRot * Mth.DEG_TO_RAD, -xRot * Mth.DEG_TO_RAD, -roll * Mth.DEG_TO_RAD);
 	}
 
-	/** Where the sky and the light read the local time: the body center, which a crossing carries over exactly. */
+	/** 天空和光照读取本地时间的位置：身体中心，跨越会精确地将其带过去。 */
 	public static Vec3 timeFocus(Entity body, float partialTicks) {
 		return body.getPosition(partialTicks).add(0.0, body.getBbHeight() / 2.0, 0.0);
 	}
 
 	/**
-	 * Puts a body where the crossing turns it, with its velocity and yaw. The last positions turn along, so the frame
-	 * between the two ticks stays in place. The crossing can move the body off a block (see SeamCrossing.turned); the
-	 * last positions move with it, or the camera passes through that block on the way during the first tick. Returns
-	 * how far the yaw of a body other than the player turned, in degrees.
+	 * 把身体连同其速度和偏航角放到跨越转动后的位置。上一位置也随之转动，因此两刻之间的画面保持在原位。
+	 * 跨越可能把身体移出某个方块（参见 SeamCrossing.turned）；上一位置也随之移动，否则相机会在第一刻中
+	 * 途经并穿过该方块。返回玩家以外的身体的偏航角转动了多少度。
 	 */
 	private static float turnBody(Entity body, int[] m, SeamCrossing.Turned turned) {
 		double halfHeight = body.getBbHeight() / 2.0;

@@ -61,7 +61,7 @@ public abstract class MinecraftServerMixin {
 
 	@Inject(method = "loadLevel", at = @At("HEAD"))
 	private void cubism$traceLoadLevel(CallbackInfo ci) {
-		// A dedicated server has no client to start the trace.
+		// 专用服务器没有客户端来启动追踪。
 		LoadTrace.beginIfIdle("server loads the level");
 		LoadTrace.event("server: loadLevel start");
 	}
@@ -71,12 +71,12 @@ public abstract class MinecraftServerMixin {
 		LoadTrace.event("server: createLevels start");
 	}
 
-	/** Spawn is chosen only when the world is new. Pre-generation runs only then. */
+	/** 出生点只在世界新建时选择。预生成也只在那时运行。 */
 	@Inject(method = "createLevels", at = @At(value = "INVOKE", target = "Lnet/minecraft/server/MinecraftServer;setInitialSpawn(Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/world/level/storage/ServerLevelData;ZZLnet/minecraft/server/level/progress/LevelLoadListener;)V"))
 	private void cubism$markNewWorld(CallbackInfo ci) {
 		this.cubism$newWorld = true;
 		LoadTrace.event("server: new world, choosing the spawn");
-		// The loading screen shows the cube already while the spawn search generates its first chunks.
+		// 在出生点搜索生成其第一批区块时，加载界面就已显示立方体。
 		SeamLayout layout = SeamLayout.of(this.overworld());
 		CubeSettings settings = CubeSettings.of(this.overworld().getChunkSource().getGenerator());
 		if (layout != null && CubePregen.supports(settings)) {
@@ -90,7 +90,7 @@ public abstract class MinecraftServerMixin {
 		if (layout != null) {
 			CubeSettings settings = CubeSettings.of(this.overworld().getChunkSource().getGenerator());
 			LoadTrace.event("server: createLevels done, cube " + settings + ", spawn " + this.selectLevelLoadFocusPos().pos());
-			// In the form of generator-settings. A world keeps the settings it was made with, whatever server.properties says now.
+			// 采用 generator-settings 的形式。世界保留其创建时的设置，无论 server.properties 现在如何。
 			cubism$LOGGER.info("Cube world settings: {}", CubeSettings.CODEC.encodeStart(JsonOps.INSTANCE, settings).getOrThrow());
 		} else {
 			LoadTrace.event("server: createLevels done, not a cube world");
@@ -98,8 +98,8 @@ public abstract class MinecraftServerMixin {
 	}
 
 	/**
-	 * Runs like the vanilla wait for the initial chunks that follows it: the server thread runs chunk tasks between
-	 * steps, and the load listener shows the progress. A world that stops before this is done loads normally after.
+	 * 与其后原版等待初始区块的过程一样运行：服务器线程在各步之间运行区块任务，
+	 * 加载监听器显示进度。在此完成之前停止的世界，之后会正常加载。
 	 */
 	@Inject(method = "prepareLevels", at = @At("HEAD"))
 	private void cubism$pregenerate(CallbackInfo ci) {
@@ -108,8 +108,8 @@ public abstract class MinecraftServerMixin {
 		if (layout == null) {
 			return;
 		}
-		// The map of the planet for the view from space is made on its own threads while the chunks load. A new world
-		// waits for it, so the planet shows from the first join.
+		// 用于太空视图的行星地图在区块加载期间于独立线程上生成。新世界
+		// 会等待它完成，因此从第一次加入起就能显示行星。
 		CompletableFuture<byte[]> planet = PlanetMap.of(level);
 		if (!this.cubism$newWorld) {
 			return;
@@ -122,8 +122,8 @@ public abstract class MinecraftServerMixin {
 		cubism$LOGGER.info("Generating {} chunk columns of the cube before the first player joins", pregen.total());
 		long start = Util.getMillis();
 		long lastLog = start;
-		// The vanilla tracker does not count this stage. It only makes the loading screen show the progress bar, and the
-		// screen fills the bar from the counts in Progress. LOAD_INITIAL_CHUNKS here pushed the bar past its end.
+		// 原版追踪器不计入这一阶段。它只是让加载界面显示进度条，而界面
+		// 根据 Progress 中的计数填充进度条。此处的 LOAD_INITIAL_CHUNKS 曾使进度条超出末端。
 		this.levelLoadListener.start(LevelLoadListener.Stage.PREPARE_GLOBAL_SPAWN, pregen.total());
 		CubePregen.Progress progress = CubePregen.progress();
 		if (progress != null) {

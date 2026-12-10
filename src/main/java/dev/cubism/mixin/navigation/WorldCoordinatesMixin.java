@@ -16,10 +16,9 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * Absolute command coordinates are cube coordinates, the same as the F3 screen shows. When any part is absolute, the
- * parts that are relative are relative to the cube position of the sender, and the result is turned into the storage
- * position of the face that owns it. All-relative coordinates stay in the storage frame, so {@code ~ ~1 ~} still means
- * the block above the sender.
+ * 命令中的绝对坐标是立方体坐标，与 F3 界面显示的相同。只要有任一分量是绝对的，相对分量
+ * 就相对于发送者的立方体坐标，结果再转换为拥有它的那个面的存储坐标。全相对坐标保持在
+ * 存储坐标系中，因此 {@code ~ ~1 ~} 仍然表示发送者上方的方块。
  */
 @Mixin(WorldCoordinates.class)
 public abstract class WorldCoordinatesMixin {
@@ -33,7 +32,7 @@ public abstract class WorldCoordinatesMixin {
 	@Final
 	private WorldCoordinate z;
 
-	/** An integer cube coordinate names a block, whose center is half a block on, so that it maps to the block of the same name. */
+	/** 整数立方体坐标指代一个方块，其中心再偏移半个方块，从而映射到同名的方块。 */
 	public BlockPos getBlockPos(CommandSourceStack sender) {
 		if (!this.x.isRelative() || !this.y.isRelative() || !this.z.isRelative()) {
 			SeamLayout layout = SeamLayout.of(sender.getLevel());

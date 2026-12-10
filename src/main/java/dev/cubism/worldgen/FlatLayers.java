@@ -8,8 +8,8 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 
 /**
- * The blocks of a flat cube, by depth under the surface: one block of {@code surface}, then {@code top} down to the
- * deepslate depth of the layers, then {@code lower} down to the bedrock core. Air in a band leaves it hollow.
+ * 平坦立方体的方块，按表面以下的深度排列：一层 {@code surface}，然后是 {@code top} 直到各层的深板岩深度，
+ * 再然后是 {@code lower} 直到基岩核心。某一带为空气时该带是空心的。
  */
 public record FlatLayers(Block surface, Block top, Block lower) {
 	public static final FlatLayers DEFAULT = new FlatLayers(Blocks.GRASS_BLOCK, Blocks.DIRT, Blocks.STONE);
@@ -20,7 +20,7 @@ public record FlatLayers(Block surface, Block top, Block lower) {
 		BuiltInRegistries.BLOCK.byNameCodec().fieldOf("lower").forGetter(FlatLayers::lower)
 	).apply(i, FlatLayers::new));
 
-	/** The block of a band: 0 for the surface, 1 for the top band, 2 for the lower band. */
+	/** 某一带的方块：0 为表面，1 为上层带，2 为下层带。 */
 	public Block band(int band) {
 		return band == 0 ? this.surface : band == 1 ? this.top : this.lower;
 	}
@@ -29,7 +29,7 @@ public record FlatLayers(Block surface, Block top, Block lower) {
 		return new FlatLayers(band == 0 ? block : this.surface, band == 1 ? block : this.top, band == 2 ? block : this.lower);
 	}
 
-	/** The block at a depth under the surface, where the block of depth 1 is the top block. */
+	/** 表面以下某深度的方块，深度 1 的方块为顶层方块。 */
 	public BlockState at(double depth, int topDepth, int coreDepth) {
 		Block block;
 		if (depth <= 0.0) {

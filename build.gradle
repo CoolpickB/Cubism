@@ -32,7 +32,7 @@ dependencies {
 	minecraft "com.mojang:minecraft:${project.minecraft_version}"
 	implementation "net.fabricmc:fabric-loader:${project.loader_version}"
 	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
-	// Compiled against only. The mod works without them, and their mixins apply only when they are loaded.
+	// 仅用于编译。没有它们模组也能运行，它们的 mixin 只在这些模组加载时才生效。
 	clientCompileOnly "maven.modrinth:sodium:${project.sodium_version}"
 	clientCompileOnly "maven.modrinth:iris:${project.iris_version}"
 	clientCompileOnly "maven.modrinth:voxy:${project.voxy_version}"
@@ -65,7 +65,7 @@ java {
 	targetCompatibility = JavaVersion.VERSION_25
 }
 
-// Set cubism.deployDir in ~/.gradle/gradle.properties to copy each build into the mods folder of a test instance.
+// 在 ~/.gradle/gradle.properties 中设置 cubism.deployDir，即可把每次构建复制到测试实例的 mods 文件夹。
 def deployDir = providers.gradleProperty('cubism.deployDir')
 if (deployDir.isPresent()) {
 	tasks.register('deployToInstance', Copy) {

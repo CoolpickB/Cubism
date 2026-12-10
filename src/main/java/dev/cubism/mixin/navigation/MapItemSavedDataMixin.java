@@ -19,9 +19,9 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 
 /**
- * A map shows the flat plane of the face that it was made on. A player, frame or banner on another face is placed where
- * it appears in that plane (see {@link SeamPaths}), so it shows as an off-map arrow on the side of the edge that leads
- * to it, and a marker on the face itself is placed as before.
+ * 地图显示其制作所在面的平面。另一个面上的玩家、物品展示框或旗帜会被放到它在该平面中
+ * 呈现的位置（见 {@link SeamPaths}），因此它显示为位于通往它的棱那一侧的地图外箭头，
+ * 而面本身上的标记照旧放置。
  */
 @Mixin(MapItemSavedData.class)
 public abstract class MapItemSavedDataMixin {
@@ -45,8 +45,8 @@ public abstract class MapItemSavedDataMixin {
 		}
 		Vec3 center = new Vec3(this.centerX, 0.0, this.centerZ);
 		Vec3 pos = new Vec3(xPos, 0.0, zPos);
-		// The height comes from the player at the marker. The heightmap is no use: near a diagonal the storage column
-		// under a player holds only cleared air. Banners and frames go where plain unfolding puts them.
+		// 高度取自标记处的玩家。高度图在这里没用：在对角线附近，玩家下方的存储列
+		// 只有被清空的空气。旗帜和展示框放在直接展开所得的位置。
 		Player player = null;
 		if (level != null) {
 			for (Player candidate : level.players()) {

@@ -31,16 +31,16 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
 /**
- * "Nearest" structure for an eye of ender or a locate: the distance over the surface of the cube, not the distance
- * between storage positions, which put the faces side by side. Random spread structures are searched on every face (see
- * {@link CubeStructureSearch}), and the stronghold rings of vanilla are ranked by the distance over the surface.
+ * 末影之眼或 locate 所指的"最近"结构：采用沿立方体表面的距离，而不是存储坐标之间的距离
+ * （存储坐标把各个面并排摆放）。随机分布的结构会在每个面上搜索（见
+ * {@link CubeStructureSearch}），而原版的要塞环按沿表面的距离排序。
  */
 @Mixin(ChunkGenerator.class)
 public abstract class ChunkGeneratorDistanceMixin {
 	/**
-	 * Random spread structures are searched face by face, see {@link CubeStructureSearch}. Other placements, such as the
-	 * stronghold rings, keep the vanilla search. The placements pick their chunks in static methods without the
-	 * generator, which read the cube of this scope.
+	 * 随机分布的结构逐面搜索，见 {@link CubeStructureSearch}。其他放置方式（如要塞环）
+	 * 保留原版搜索。这些放置方式在不带生成器的静态方法中挑选区块，
+	 * 这些方法读取本作用域的立方体。
 	 */
 	@WrapMethod(method = "findNearestMapStructure")
 	private @Nullable Pair<BlockPos, Holder<Structure>> cubism$searchInCube(

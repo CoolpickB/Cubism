@@ -14,8 +14,8 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
 /**
- * A brain-based mob walks to a walk target across a seam where the target shows, as goal-based mobs do in
- * {@link PathNavigationMixin}. The mob crosses the seam on the way.
+ * 基于脑的生物会走向越过接缝的行走目标所显示的位置，就像基于目标的生物在 {@link PathNavigationMixin} 中那样。
+ * 生物在途中越过接缝。
  */
 @Mixin(MoveToTargetSink.class)
 public abstract class MoveToTargetSinkMixin {

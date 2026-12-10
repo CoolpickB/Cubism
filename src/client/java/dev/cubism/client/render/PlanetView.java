@@ -33,22 +33,21 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.LoggerFactory;
 
 /**
- * The cube from space as a coarse mesh, for where the levels of detail draw nothing and for a game without them. The
- * heights and colors come from the server ({@link PlanetMap}). The columns stand on the flat faces where the blocks
- * stand, and the faces meet at the diagonals as the blocks do.
+ * 从太空看到的立方体，是一个粗糙的网格，用于细节层级什么都不绘制的地方，以及没有细节层级的游戏。高度和颜色来自
+ * 服务端（{@link PlanetMap}）。柱体立在方块所在的平坦面上，各面像方块一样在对角线处相接。
  */
 public final class PlanetView {
 	/**
-	 * In the sky pass, drawn after the sun and the moon. The columns of one face stand in front of another near an edge,
-	 * so the mesh tests and writes depth, in a thin band at the far end of the range, behind all terrain.
+	 * 在天空阶段中绘制，位于太阳和月亮之后。在棱附近，一个面的柱体会挡在另一个面的前方，
+	 * 因此网格会测试并写入深度，写在深度范围远端的一条窄带中，位于所有地形之后。
 	 */
 	static final RenderPipeline PIPELINE = RenderPipelines.register(planet(GpuFormat.RGBA8_UNORM, ""));
 	/**
-	 * Drawn after the mesh, over the same triangles, to put back the depth of open sky. Voxy, the clouds and shader packs
-	 * read that depth to find the sky, and the planet is sky to them.
+	 * 在网格之后、在相同的三角形上绘制，用于恢复开阔天空的深度。Voxy、云和光影包读取该深度来寻找天空，
+	 * 而对它们来说行星就是天空。
 	 */
 	static final RenderPipeline CLEAR_DEPTH = RenderPipelines.register(clearDepth(GpuFormat.RGBA8_UNORM, ""));
-	/** The pipelines for the color buffer of a shader pack, which has the format that the pack asks for. */
+	/** 用于光影包颜色缓冲的管线，其格式由光影包指定。 */
 	private static final Map<GpuFormat, RenderPipeline[]> PACK_PIPELINES = new HashMap<>();
 
 	private static RenderPipeline planet(GpuFormat format, String suffix) {
@@ -76,7 +75,7 @@ public final class PlanetView {
 			.build();
 	}
 
-	/** The mesh pipeline and the depth pipeline for a color buffer of this format. */
+	/** 用于该格式颜色缓冲的网格管线和深度管线。 */
 	static RenderPipeline[] pipelines(GpuFormat format) {
 		if (format == GpuFormat.RGBA8_UNORM) {
 			return new RenderPipeline[] {PIPELINE, CLEAR_DEPTH};
@@ -87,16 +86,15 @@ public final class PlanetView {
 		});
 	}
 
-	/** Blocks that each column top sits under the lowest of its nodes. */
+	/** 每个柱顶位于其节点最低值之下的方块数。 */
 	private static final int SINK = 6;
 
 	/**
-	 * The columns for a shader pack, bound by the pack properties (see IrisShaderPackMixin). The mesh writes no depth, so the
-	 * clouds of the pack find where a ray meets it here. Face k of the cube frame (+X, -X, +Y, -Y, +Z, -Z) is the block of
-	 * 64 by 64 texels from x = 64k. Its texels run along the two other axes in order, from -radius to +radius. Red and
-	 * green hold the top of the column over the top of the face plus {@link #TEXTURE_OFFSET}, low byte first, and blue is
-	 * 255 over a cold biome. Row 64 holds the edge rounding of the mesh at x 0 and the highest top at x 1, in the same
-	 * two bytes.
+	 * 供光影包使用的柱体数据，通过光影包属性绑定（见 IrisShaderPackMixin）。网格不写入深度，因此光影包的云
+	 * 在这里找到射线与其相交的位置。立方体坐标系的第 k 个面（+X、-X、+Y、-Y、+Z、-Z）是从 x = 64k 开始的
+	 * 64×64 纹素块。其纹素沿另外两个轴按顺序排列，从 -radius 到 +radius。红色和绿色通道存储柱顶高出面顶部的
+	 * 高度加上 {@link #TEXTURE_OFFSET}，低字节在前；寒冷生物群系上方的蓝色为 255。第 64 行在 x 0 处存储网格的
+	 * 棱圆化量，在 x 1 处存储最高柱顶，同样使用两个字节。
 	 */
 	public static final Identifier TEXTURE = Identifier.fromNamespaceAndPath("cubism", "dynamic/planet");
 	private static final int TEXTURE_OFFSET = 1024;
@@ -130,13 +128,13 @@ public final class PlanetView {
 		data = null;
 	}
 
-	/** The mesh buffer, built when the data or the layout is new. Null while the server has not sent the map. */
+	/** 网格缓冲，在数据或布局更新时构建。服务端尚未发送地图时为 null。 */
 	static @Nullable GpuBuffer mesh() {
 		prepare();
 		return mesh != null && !mesh.isClosed() ? mesh : null;
 	}
 
-	/** Builds the mesh and the texture when the data or the layout is new. */
+	/** 在数据或布局更新时构建网格和纹理。 */
 	static void prepare() {
 		SeamLayout layout = SeamClient.layout;
 		if (data == null || layout == null || (mesh != null && !mesh.isClosed() && builtFor == layout)) {
@@ -152,9 +150,9 @@ public final class PlanetView {
 	}
 
 	/**
-	 * Cells are columns: a flat top at one height, and a wall on each side where the next cell is lower. The terrain of a
-	 * face goes on past its edge up to the diagonal, so the columns are cut by the four diagonal planes of the face, as
-	 * the blocks of the world are, and each face shows the cut where it stands higher than the next face.
+	 * 每个单元格是一个柱体：一个处于某一高度的平顶，以及在相邻单元格更低的每一侧各有一面墙。一个面的地形会越过
+	 * 它的棱一直延伸到对角线，因此柱体会像世界中的方块一样被该面的四个对角平面切割，并且每个面在比相邻面高的地方
+	 * 显示切口。
 	 */
 	private static void build(SeamLayout layout, byte[] bytes) {
 		double[] bounds = PlanetMap.bounds(layout);
@@ -162,7 +160,7 @@ public final class PlanetView {
 		int faces = SeamLayout.FACES.length;
 		if (bytes.length != faces * cells * cells * PlanetMap.BYTES_PER_CELL) {
 			LoggerFactory.getLogger("cubism").warn("Planet map has {} bytes, expected {}", bytes.length, faces * cells * cells * PlanetMap.BYTES_PER_CELL);
-			// A map of another version of the mod. Without it, this ran again each frame.
+			// 来自另一个模组版本的地图。没有这个判断时，这段代码会每帧重新运行。
 			data = null;
 			return;
 		}
@@ -183,8 +181,8 @@ public final class PlanetView {
 		for (int face = 0; face < faces; face++) {
 			for (int i = 0; i < cells; i++) {
 				for (int j = 0; j < cells; j++) {
-					// Under the real ground, so that where the terrain draws it covers the mesh, and the mesh shows only
-					// where no terrain draws: the lowest of the cell and of the cells beside it that stand on this face.
+					// 位于真实地面之下，这样地形绘制的地方会覆盖网格，而网格只在没有地形绘制的地方显示：
+					// 取该单元格及其旁边立在本面上的单元格中的最低值。
 					int low = height[face][i * cells + j];
 					for (int d = 0; d < 4; d++) {
 						int ni = i + (d == 0 ? 1 : d == 1 ? -1 : 0);
@@ -201,7 +199,7 @@ public final class PlanetView {
 			}
 		}
 		fillTexture(layout, top, cold, cells, PlanetMap.extraCells(layout));
-		// The cuts reach down to the lowest column. Deeper, the planet is solid and no cut shows.
+		// 切口向下延伸到最低的柱体。更深处的行星是实心的，不显示切口。
 		double bottom = radius + lowest - 1;
 		try (ByteBufferBuilder buffer = new ByteBufferBuilder(1 << 20)) {
 			BufferBuilder builder = new BufferBuilder(buffer, PrimitiveTopology.TRIANGLES, DefaultVertexFormat.POSITION_COLOR);
@@ -267,7 +265,7 @@ public final class PlanetView {
 		}
 	}
 
-	/** Whether the column of a cell stands on its face: its top is inside the diagonals of the face. */
+	/** 单元格的柱体是否立在其面上：其顶部位于该面的对角线以内。 */
 	private static boolean onFace(double[] bounds, int i, int j, int height, int radius) {
 		double u = (bounds[i] + bounds[i + 1]) / 2.0;
 		double v = (bounds[j] + bounds[j + 1]) / 2.0;
@@ -275,9 +273,9 @@ public final class PlanetView {
 	}
 
 	/**
-	 * A polygon in the frame of a face (u, height from the cube center, v), cut to the part on the face, where
-	 * {@code |u|} and {@code |v|} are at most the height, as the diagonals cut the blocks. It is wound to face
-	 * {@code (nu, ny, nv)}, the outside, so that culling keeps it toward the camera.
+	 * 面坐标系（u、距立方体中心的高度、v）中的一个多边形，被裁剪为位于该面上的部分，即
+	 * {@code |u|} 和 {@code |v|} 不超过高度的部分，就像对角线切割方块一样。它的绕序朝向
+	 * {@code (nu, ny, nv)}，即外侧，以便剔除时保留朝向相机的一面。
 	 */
 	private static int polygon(BufferBuilder builder, int[] m, int color, double nu, double ny, double nv, double[]... corners) {
 		List<double[]> points = new ArrayList<>(List.of(corners));
@@ -305,7 +303,7 @@ public final class PlanetView {
 		return count;
 	}
 
-	/** The part of a convex polygon where the height is at least {@code sign} times the coordinate {@code axis}. */
+	/** 凸多边形中高度至少为 {@code sign} 乘以坐标 {@code axis} 的部分。 */
 	private static List<double[]> clip(List<double[]> points, int axis, double sign) {
 		List<double[]> out = new ArrayList<>(points.size() + 1);
 		for (int k = 0; k < points.size(); k++) {
@@ -324,7 +322,7 @@ public final class PlanetView {
 		return out;
 	}
 
-	/** From the cells of the face only, without the cells past its edges. */
+	/** 仅来自该面的单元格，不含越过其棱的单元格。 */
 	private static void fillTexture(SeamLayout layout, int[][] top, boolean[][] cellCold, int grid, int extra) {
 		int cells = PlanetMap.CELLS;
 		DynamicTexture target = texture;

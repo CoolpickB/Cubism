@@ -16,11 +16,11 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * Iris puts the sun on a vanilla arc through the face frame of the camera, which jumps by a quarter turn when the camera
- * crosses to the next face. The positions come from the tilted sky frame of {@link CubeSky#tiltedCelestial()}, so that
- * the elevation of the sun over the face frame agrees with the local time. The angle of the sun, and so the choice of
- * sun or moon, keep that local time too. The world space position feeds the shadow culling of Iris, so it follows the
- * shadow camera. Also adds the uniforms of {@link CubeShaderPatch}.
+ * Iris 把太阳放在穿过相机所在面坐标系的原版弧线上，当相机跨到下一个面时，它会跳转四分之一圈。
+ * 位置取自 {@link CubeSky#tiltedCelestial()} 的倾斜天空坐标系，从而使
+ * 太阳在面坐标系上方的仰角与当地时间一致。太阳的角度，以及由此决定显示太阳还是月亮，
+ * 也遵循该当地时间。世界空间位置会提供给 Iris 的阴影剔除，因此它跟随阴影相机。
+ * 同时添加 {@link CubeShaderPatch} 的 uniform。
  */
 @Mixin(value = CelestialUniforms.class, remap = false)
 public abstract class IrisCelestialUniformsMixin {

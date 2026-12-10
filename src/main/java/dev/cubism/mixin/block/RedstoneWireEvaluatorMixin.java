@@ -10,7 +10,7 @@ import net.minecraft.world.level.redstone.RedstoneWireEvaluator;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
-/** Dust takes power from the dust it joins across a seam (see RedstoneWireMixin). */
+/** 红石粉从它越过接缝连接的红石粉获取能量（见 RedstoneWireMixin）。 */
 @Mixin(RedstoneWireEvaluator.class)
 public abstract class RedstoneWireEvaluatorMixin {
 	@WrapOperation(

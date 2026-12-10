@@ -11,12 +11,11 @@ import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The order in which Voxygen's ticket engine visits the chunks of a cube level: nearest first by the distance over the
- * surface of the cube. Its own walk goes out in rings in storage, where the six faces lie in a row, so it loaded the
- * faces in their storage order, the bottom face before some side faces next to the player.
+ * Voxygen 的票据引擎访问立方体世界区块的顺序：按沿立方体表面的距离由近及远。它自己的遍历在存储中一圈圈向外扩展，
+ * 而六个面在存储中排成一行，因此它会按存储顺序加载各面，先加载底面，再加载玩家旁边的一些侧面。
  */
 public final class CubeWalk {
-	/** Voxygen restarts its walk every 2 chunks that the player moves. Sorting the cube again so often costs too much. */
+	/** 玩家每移动 2 个区块，Voxygen 就会重新开始遍历。如此频繁地重新排序立方体代价过高。 */
 	private static final int REBUILD_CHUNKS = 8;
 
 	private @Nullable SeamLayout layout;
@@ -31,9 +30,9 @@ public final class CubeWalk {
 	private int next;
 
 	/**
-	 * Follows the center of Voxygen's walk: starts the order again when Voxygen moved its center, and sorts the cube
-	 * again in the background when the center moved far or to another face. Sorting a whole cube takes too long for a
-	 * server tick. Returns false while there is no order for this cube yet: Voxygen then walks in its own order.
+	 * 跟随 Voxygen 遍历的中心：当 Voxygen 移动其中心时重新开始顺序，当中心移动很远或移动到另一个面时在后台重新
+	 * 排序立方体。对整个立方体排序耗时太长，无法在一个服务端刻内完成。在该立方体尚无顺序时返回 false：此时
+	 * Voxygen 按其自己的顺序遍历。
 	 */
 	public boolean follow(SeamLayout layout, int centerX, int centerZ, int radius) {
 		if (this.pending != null && this.pending.isDone()) {
@@ -63,7 +62,7 @@ public final class CubeWalk {
 		return this.ready();
 	}
 
-	/** The next chunk to visit, or {@link Long#MIN_VALUE} at the end, as Voxygen's own walk returns. */
+	/** 下一个要访问的区块，结束时为 {@link Long#MIN_VALUE}，与 Voxygen 自己的遍历返回值相同。 */
 	public long next() {
 		return this.next < this.order.length ? this.order[this.next++] : Long.MIN_VALUE;
 	}
@@ -76,7 +75,7 @@ public final class CubeWalk {
 		return this.order != null;
 	}
 
-	/** The chunks of the order that are not done yet. */
+	/** 顺序中尚未完成的区块。 */
 	public int missing(LongPredicate done) {
 		int missing = 0;
 		for (long chunk : this.order) {
@@ -87,7 +86,7 @@ public final class CubeWalk {
 		return missing;
 	}
 
-	/** The chunks of every face within {@code radius} chunks of the center over the surface, nearest first. */
+	/** 沿表面距中心 {@code radius} 个区块以内的每个面的区块，由近及远。 */
 	private static long @Nullable [] build(SeamLayout layout, int centerX, int centerZ, int radius) {
 		if (!layout.inRegion(centerX * 16 + 8, centerZ * 16 + 8)) {
 			return null;
@@ -99,7 +98,7 @@ public final class CubeWalk {
 		LongArrayList chunks = new LongArrayList();
 		LongArrayList keys = new LongArrayList();
 		for (int face = 0; face < SeamLayout.FACES.length; face++) {
-			// The center as seen from this face, to bound the chunks that can be in reach on a cube too large to walk whole.
+			// 从本面看到的中心，用于在立方体过大无法完整遍历时限定可能在范围内的区块。
 			Vec3 seen = SeamPaths.aim(layout, new Vec3(layout.offsetX(face), layout.surfaceY, 0.0), from);
 			int minX = Math.floorDiv(layout.offsetX(face) - half, 16);
 			int minZ = Math.floorDiv(-half, 16);

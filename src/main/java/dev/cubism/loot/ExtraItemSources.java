@@ -16,16 +16,16 @@ import net.minecraft.world.level.storage.loot.LootContext;
 import net.minecraft.world.level.storage.loot.predicates.LootItemCondition;
 
 /**
- * The trades, gifts and drops that give a finite cube the items that its structures may not generate. The setting
- * belongs to the overworld generator, so every dimension reads it there.
+ * 为有限的立方体提供其结构可能不会生成的物品的交易、赠礼和掉落物。该设置属于主世界的生成器，
+ * 因此每个维度都从那里读取它。
  */
 public final class ExtraItemSources {
-	/** True in a cube world that has the setting on. Other worlds keep vanilla loot. */
+	/** 在开启了该设置的立方体世界中为 true。其他世界保持原版战利品。 */
 	public static boolean enabled(ServerLevel level) {
 		return CubeSettings.of(level.getServer().overworld().getChunkSource().getGenerator()).extraItemSources();
 	}
 
-	/** Adds the trade set {@code cubism:<path>} to the offers of a merchant, if the setting is on and the set exists. */
+	/** 如果设置已开启且交易组存在，则将交易组 {@code cubism:<path>} 添加到商人的交易中。 */
 	public static void addTradeSet(AbstractVillagerInvoker merchant, ServerLevel level, MerchantOffers offers, String path) {
 		if (!enabled(level)) {
 			return;
@@ -36,7 +36,7 @@ public final class ExtraItemSources {
 		}
 	}
 
-	/** Loot tables use this as the condition {@code cubism:extra_item_sources}. */
+	/** 战利品表将其用作条件 {@code cubism:extra_item_sources}。 */
 	public record Condition() implements LootItemCondition {
 		public static final MapCodec<Condition> CODEC = MapCodec.unit(new Condition());
 

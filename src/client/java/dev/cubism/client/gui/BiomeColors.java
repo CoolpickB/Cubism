@@ -10,7 +10,7 @@ import net.minecraft.world.level.biome.Biome;
 import java.awt.Color;
 import java.util.Map;
 
-/** Map colors and names of biomes for the Customize screen. */
+/** 自定义界面中生物群系的地图颜色和名称。 */
 final class BiomeColors {
 	private static final Map<String, Integer> COLORS = Map.ofEntries(
 		Map.entry("ocean", 0x000070), Map.entry("deep_ocean", 0x000038),
@@ -43,7 +43,7 @@ final class BiomeColors {
 	private BiomeColors() {
 	}
 
-	/** An opaque color for the biome. A biome with no color in the table gets one from a hash of its id. */
+	/** 生物群系的不透明颜色。表中没有颜色的生物群系会根据其 id 的哈希值得到一个颜色。 */
 	static int color(Holder<Biome> biome) {
 		String id = biome.getRegisteredName();
 		Integer color = COLORS.get(id.startsWith("minecraft:") ? id.substring("minecraft:".length()) : id);

@@ -20,10 +20,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import java.util.List;
 
-/** Weather over the neighbor faces near the camera, leaning toward the rounded surface. See {@link CubeWeather}. */
+/** 相机附近相邻面上方的天气，向圆角表面倾斜。参见 {@link CubeWeather}。 */
 @Mixin(WeatherEffectRenderer.class)
 public abstract class WeatherEffectRendererMixin {
-	/** True while the columns of a neighbor face are gathered, so that they do not gather neighbors again. */
+	/** 收集相邻面的雨柱时为 true，以免它们再次收集相邻面。 */
 	@Unique
 	private boolean cubism$gathering;
 
@@ -44,7 +44,7 @@ public abstract class WeatherEffectRendererMixin {
 		try {
 			for (int face = 0; face < SeamLayout.FACES.length; face++) {
 				int[] motion = layout.motion(cameraFace, face);
-				// The opposite face has its rotation entry Y at -1.
+				// 对面的旋转项 Y 为 -1。
 				if (face == cameraFace || motion[4] == -1) {
 					continue;
 				}

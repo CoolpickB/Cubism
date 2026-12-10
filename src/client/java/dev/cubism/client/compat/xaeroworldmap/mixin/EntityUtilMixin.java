@@ -8,7 +8,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** Pins the local player in space to {@link XaeroSpace} on the map. */
+/** 在地图上把位于太空中的本地玩家固定到 {@link XaeroSpace}。 */
 @Mixin(targets = "xaero.map.entity.util.EntityUtil", remap = false)
 public abstract class EntityUtilMixin {
 	@Inject(method = "getEntityX", at = @At("HEAD"), cancellable = true)

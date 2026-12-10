@@ -25,23 +25,23 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Keeps the chunks of neighbor faces that the server sends across seams. They lie outside the square around the
- * player that vanilla stores, so vanilla would ignore them.
+ * 保留服务端跨接缝发送的相邻面区块。它们位于原版所存储的玩家周围正方形之外，
+ * 因此原版会忽略它们。
  */
 @Mixin(ClientChunkCache.class)
 public abstract class ClientChunkCacheMixin implements SeamChunkCacheAccess {
 	@Shadow @Final ClientLevel level;
 
-	// Section compile workers read chunks while the client thread adds and drops them. Keyed by cubism$key.
+	// 区段编译工作线程会在客户端线程添加和移除区块的同时读取区块。以 cubism$key 为键。
 	@Unique private final Map<Long, LevelChunk> seamChunks = new ConcurrentHashMap<>();
-	// A copy of the range of the private vanilla storage: its center, and its radius from calculateStorageRange.
+	// 私有原版存储范围的副本：其中心，以及来自 calculateStorageRange 的半径。
 	@Unique private volatile int centerX;
 	@Unique private volatile int centerZ;
 	@Unique private volatile int storageRadius;
 
 	/**
-	 * The map key of a packed chunk position. Long.hashCode of a packed position is x ^ z: chunks in a 64 by 64 area
-	 * share 64 hash values. The map bins turned into trees, and each lookup used reflection (#19). The mix is bijective.
+	 * 打包区块位置的映射键。打包位置的 Long.hashCode 为 x ^ z：64 乘 64 范围内的区块
+	 * 共享 64 个哈希值。映射桶会变成树，并且每次查找都使用了反射（#19）。该混合是双射的。
 	 */
 	@Unique
 	private static Long cubism$key(long pos) {
@@ -60,9 +60,9 @@ public abstract class ClientChunkCacheMixin implements SeamChunkCacheAccess {
 	}
 
 	/**
-	 * Vanilla makes a new storage for the new radius and copies only the chunks inside it. The rest were lost without
-	 * an unload, so Sodium kept them as drawn, and the server, which sends each chunk once, did not send them again: a
-	 * strip of terrain stayed empty until the player went far away. They move to the seam store first.
+	 * 原版为新半径创建新存储，并只复制其内部的区块。其余区块在没有卸载的情况下丢失，因此 Sodium
+	 * 仍将其视为已绘制，而每个区块只发送一次的服务端也不会再次发送它们：一条地形带会一直为空，
+	 * 直到玩家走得很远。它们会先移到接缝存储中。
 	 */
 	@Inject(method = "updateViewRadius", at = @At("HEAD"))
 	private void cubism$keepChunksOnResize(int viewRange, CallbackInfo ci) {
@@ -71,15 +71,15 @@ public abstract class ClientChunkCacheMixin implements SeamChunkCacheAccess {
 		this.cubism$moveToSeamStore();
 	}
 
-	/** A larger square takes in seam chunks, which lookups now seek in the vanilla store. */
+	/** 更大的正方形会纳入接缝区块，查找现在会在原版存储中寻找它们。 */
 	@Inject(method = "updateViewRadius", at = @At("TAIL"))
 	private void cubism$takeSeamChunksOnResize(int viewRange, CallbackInfo ci) {
 		this.cubism$moveToVanillaStore();
 	}
 
 	/**
-	 * Moves chunks between the two stores when the center moves, as on a teleport or a walk across a region. The
-	 * server sends each chunk once, so a chunk that stayed in the wrong store would be lost until it is sent again.
+	 * 当中心移动时（例如传送或步行穿过区域时），在两个存储之间移动区块。服务端每个区块只发送一次，
+	 * 因此留在错误存储中的区块会丢失，直到再次被发送。
 	 */
 	@Inject(method = "updateViewCenter", at = @At("HEAD"))
 	private void cubism$moveChunksOnRecenter(int x, int z, CallbackInfo ci) {
@@ -129,8 +129,8 @@ public abstract class ClientChunkCacheMixin implements SeamChunkCacheAccess {
 	}
 
 	/**
-	 * The storage class is private, so neither a shadow nor a MixinExtras handler can name its type. This code runs
-	 * in ClientChunkCache after the merge, so its lookup has private access.
+	 * 存储类是私有的，因此 shadow 和 MixinExtras 处理器都无法指明其类型。这段代码在合并后
+	 * 运行于 ClientChunkCache 中，因此其 lookup 拥有私有访问权限。
 	 */
 	@Unique
 	private SeamChunkStorageAccess cubism$storage() {
@@ -176,7 +176,7 @@ public abstract class ClientChunkCacheMixin implements SeamChunkCacheAccess {
 
 	@Inject(method = "getChunk(IILnet/minecraft/world/level/chunk/status/ChunkStatus;Z)Lnet/minecraft/world/level/chunk/LevelChunk;", at = @At("HEAD"), cancellable = true)
 	private void cubism$getSeamChunk(int chunkX, int chunkZ, ChunkStatus status, boolean loadOrGenerate, CallbackInfoReturnable<LevelChunk> cir) {
-		// Not seamChunks.isEmpty() first: on a ConcurrentHashMap it sums the counters, which cost more than the test.
+		// 不先判断 seamChunks.isEmpty()：在 ConcurrentHashMap 上它会对计数器求和，开销比这个测试本身更大。
 		if (this.cubism$isSeamChunk(chunkX, chunkZ)) {
 			LevelChunk chunk = this.seamChunks.get(cubism$key(ChunkPos.pack(chunkX, chunkZ)));
 			if (chunk != null) {

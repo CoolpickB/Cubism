@@ -44,27 +44,27 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Voxy on the cube. Voxy draws from inside the chunk renderer of Sodium, so it draws once for every face that
- * {@link SeamFaces} draws, with the folded matrices and camera of that face. Each of these draws keeps to the region of
- * its face, and has its own viewport and its own set of the sections that Sodium draws there. Only load this class when
- * Voxy is present.
+ * 立方体上的 Voxy。Voxy 在 Sodium 的区块渲染器内部绘制，因此对于 {@link SeamFaces} 绘制的
+ * 每个面，它都会用该面的折叠矩阵和相机绘制一次。每次这样的绘制都限于其面的
+ * 区域，并拥有自己的视口以及 Sodium 在那里绘制的区段集合。仅在 Voxy 存在时
+ * 加载此类。
  */
 public final class VoxyFaces {
 	private static final Logger LOGGER = LoggerFactory.getLogger("cubism");
 	private static final int FACES = SeamLayout.FACES.length;
-	/** The faces and space: Sodium has a manager for the empty chunks of space too, and Voxy needs a store and a viewport for it. */
+	/** 各个面以及太空：Sodium 也为太空中的空区块提供一个管理器，Voxy 需要为它准备存储和视口。 */
 	private static final int REGIONS = FACES + 1;
 	private static final Object[] VIEWPORT_KEYS = new Object[REGIONS];
 	private static final StreamedBoundStore[] STORES = new StreamedBoundStore[REGIONS];
 	private static @Nullable VoxyRenderSystem storesOf;
 	private static int depthCopy, copyWidth, copyHeight, copyFormat;
-	/** The depth of the frame after the terrain of each face, in the order that the faces drew it, see {@link #bindTerrainFace}. */
+	/** 每个面的地形之后帧的深度，按各面绘制的顺序排列，参见 {@link #bindTerrainFace}。 */
 	private static final int[] SNAPSHOTS = new int[REGIONS];
-	/** The place of the face that Voxy draws in the draws of the terrain, or -1. */
+	/** Voxy 绘制的面在地形绘制序列中的位置，或 -1。 */
 	private static int drawOrder = -1;
 	private static final java.util.List<Deferred> DEFERRED = new java.util.ArrayList<>();
 	private static final RenderDistanceTracker[] RINGS = new RenderDistanceTracker[REGIONS];
-	/** How many rings hold each top level node of Voxy. */
+	/** 每个 Voxy 顶层节点被多少个环持有。 */
 	private static final Long2IntOpenHashMap RING_NODES = new Long2IntOpenHashMap();
 	private static @Nullable RenderDistanceTracker ringsOf;
 	private static boolean drawingDeferred, copied, laterFace, waterHeld, waterPass, firstWater;
@@ -85,7 +85,7 @@ public final class VoxyFaces {
 		return VIEWPORT_KEYS[SeamFaces.currentFace()];
 	}
 
-	/** The sections that the Sodium manager of the current face draws, where Voxy draws none of its own. */
+	/** 当前面的 Sodium 管理器绘制的区段，Voxy 不在那里绘制自己的内容。 */
 	public static StreamedBoundStore store(VoxyRenderSystem system) {
 		return store(system, SeamFaces.currentFace());
 	}
@@ -113,18 +113,17 @@ public final class VoxyFaces {
 	}
 
 	/**
-	 * The wedge of the current face for the shaders of Voxy, relative to the corner of the 32 block section of the camera
-	 * that the quads of Voxy are placed from: the center block of the cube in x, y and z, half the width of the face
-	 * region, and then the least height above the distance from the center in x and in z that a block needs to belong to
-	 * the face, and the radius that the shade turns over at an edge. Each face is stored upright, so its wedge is where
-	 * the height above the center is at least the distance from the center in x and in z. A block on the diagonal belongs
-	 * to one of the two faces, as {@link SeamLayout#ownerFace} decides, so the shader keeps whole blocks as the meshers of
-	 * Sodium do.
+	 * 供 Voxy 着色器使用的当前面的楔形，相对于相机所在 32 方块区段的角点，
+	 * Voxy 的四边形就是从该角点放置的：立方体在 x、y、z 上的中心方块，面区域宽度的一半，
+	 * 然后是方块要属于该面所需的、高于 x 和 z 上到中心距离的最小高度，以及在棱处
+	 * 明暗翻转的半径。每个面都直立存储，因此其楔形就是高于中心的高度不小于
+	 * 在 x 和 z 上到中心距离的区域。对角线上的方块属于两个面之一，由 {@link SeamLayout#ownerFace} 决定，
+	 * 因此着色器像 Sodium 的网格生成器那样保留完整的方块。
 	 */
 	public static float[] region(Viewport<?> viewport) {
 		SeamLayout layout = SeamClient.layout;
 		if (layout == null || !SeamFaces.active()) {
-			// With the center far below, every block is inside the wedge and the region.
+			// 中心远在下方时，每个方块都在楔形和区域之内。
 			return new float[] {0.0F, -1.0E9F, 0.0F, 1.0E9F, 0.0F, 0.0F, 0.0F, 0.0F};
 		}
 		int face = SeamFaces.currentFace();
@@ -137,14 +136,14 @@ public final class VoxyFaces {
 		};
 	}
 
-	/** Where the axis of the cube that a storage axis of the face turns to stands when faces tie: Y over X over Z. */
+	/** 面的某条存储轴转向的立方体轴在面相持时的排序位置：Y 优先于 X 优先于 Z。 */
 	private static int cubeAxisRank(SeamLayout layout, int face, int x, int y, int z) {
 		int[] cube = new int[3];
 		layout.toCube(face, layout.offsetX(face) + x, layout.centerY + y, z, cube);
 		return cube[1] != layout.centerY ? 2 : cube[0] != 0 ? 1 : 0;
 	}
 
-	/** Adds the wedge of the face to the scene block of the shaders of Voxy, and drops the fragments of blocks outside it. */
+	/** 将面的楔形添加到 Voxy 着色器的场景块中，并丢弃其外部方块的片元。 */
 	public static String patchShader(String path, String source) {
 		if (source == null) {
 			return null;
@@ -154,17 +153,17 @@ public final class VoxyFaces {
 		}
 		if (path.endsWith("lod/quad_util.glsl")) {
 			String pos = "    vec4 pos = MVP * vec4(point, 1.0f);";
-			// The fragment shader reads the light, blended toward the faces across the edges, from the id in the top bits.
+			// 片元着色器根据高位中的 id 读取朝棱对面各面混合后的光照。
 			source = replaceOnce(path, source, "    vec4 tinting = getLighting(lighting);", "    vec4 tinting = vec4(1.0, 1.0, 1.0, getLighting(lighting).w);");
-			// Bit 12 tells the fragment shader that the quad has the shade of its direction, which it turns over an edge.
+			// 第 12 位告诉片元着色器该四边形具有其方向的明暗，着色器会在棱上翻转它。
 			source = replaceOnce(path, source, "    attributes.z = addin|(face<<8);", "    attributes.z = addin|(face<<8)|(uint(isShaded)<<12)|(lighting<<16);");
 			source = replaceOnce(path, source, "vec4 getQuadCornerPos(", "vec3 cubismCorner;\n\nvec4 getQuadCornerPos(");
 			return replaceOnce(path, source, pos, "    cubismCorner = point;\n" + pos);
 		}
 		if (path.endsWith("post/blit_texture_depth_cutout.frag")) {
-			// Near an edge the water of a face lies over the ground of the next face, which the face clips away, so the
-			// water blends over nothing and its colour comes out multiplied by its alpha. The copy into the frame blends
-			// with the alpha again, and the water over the other face showed darker. Ground under water gives alpha 1.
+			// 在棱附近，一个面的水位于下一个面的地面之上，而该地面被这个面裁掉，因此
+			// 水与空无一物混合，其颜色被乘以了自身的 alpha。复制到帧中时又用 alpha 混合了一次，
+			// 于是另一个面上方的水显得更暗。水下有地面时 alpha 为 1。
 			return replaceOnce(path, source, "    if (colour.a == 0.0) {\n        discard;\n    }", """
 				    if (colour.a == 0.0) {
 				        discard;
@@ -198,7 +197,7 @@ public final class VoxyFaces {
 		if (path.endsWith("lod/gl46/quads.frag")) {
 			source = replaceOnce(path, source, "#import <voxy:lod/lighting.glsl>", "#import <voxy:lod/lighting.glsl>\n" + LIGHT_BLEND);
 			source = replaceOnce(path, source, "    return (colour * uint2vec4RGBA(interData.y)) +", "    vec4 cubismTint = uint2vec4RGBA(interData.y);\n    cubismTint.rgb *= cubismLight(interData.w >> 16).rgb;\n    if (((interData.w >> 12) & 1u) == 1u) {\n        cubismTint.rgb *= cubismShade(getFace());\n    }\n    return (colour * cubismTint) +");
-			// The block of a fragment lies just behind its face, against the direction that the face points to.
+			// 片元的方块位于其面的正后方，与该面所指方向相反。
 			return replaceOnce(path, source, "    if (any(notEqual(clamp(tile,", """
 				    {
 				        uint cubismFace = getFace();
@@ -223,10 +222,10 @@ public final class VoxyFaces {
 	}
 
 	/**
-	 * The light of a fragment: the lightmap of the face blended toward the faces across its edges, half at the diagonal and
-	 * none 32 blocks from it, as in the terrain shader of Sodium. The position in the frame of the face is the position of
-	 * the fragment minus the region. Voxy shades each face of a level of detail with the vanilla shade of its direction,
-	 * so the shade over an edge is turned here as {@link dev.cubism.client.render.CubeShade} turns it for the terrain.
+	 * 片元的光照：该面的光照贴图朝其棱对面的各面混合，在对角线处为一半，
+	 * 距对角线 32 个方块处为零，与 Sodium 的地形着色器相同。面坐标系中的位置就是
+	 * 片元位置减去区域位置。Voxy 用每个细节层级面方向的原版明暗为其着色，
+	 * 所以这里像 {@link dev.cubism.client.render.CubeShade} 为地形所做的那样翻转棱上的明暗。
 	 */
 	private static final String LIGHT_BLEND = """
 		layout(location = 6) in vec3 cubismPoint;
@@ -334,13 +333,13 @@ public final class VoxyFaces {
 		}
 		""";
 
-	/** First texture unit that {@link #bindLightBlend} fills: the face, then the faces across +X, -X, +Z and -Z. Must match the bindings above. */
+	/** {@link #bindLightBlend} 填充的第一个纹理单元：该面，然后是 +X、-X、+Z 和 -Z 对面的面。必须与上面的绑定一致。 */
 	private static final int LIGHT_UNIT = 10;
 
-	/** Binds the lightmaps that the patched fragment shader blends, after Voxy bound the one of the face. */
+	/** 在 Voxy 绑定该面的光照贴图之后，绑定经过修补的片元着色器要混合的光照贴图。 */
 	public static void bindLightBlend(int sampler) {
 		var own = Minecraft.getInstance().gameRenderer.levelLightmap();
-		// Under a shader pack on the ground the lightmaps of the faces are not drawn, and they keep the light of the last time there.
+		// 在地面上使用光影包时，各面的光照贴图不会绘制，它们保留上一次在那里时的光照。
 		var views = dev.cubism.client.render.FaceLightmaps.ready()
 			? dev.cubism.client.render.FaceLightmaps.neighbors(SeamFaces.currentFace(), own)
 			: new com.mojang.renderpearl.api.textures.GpuTextureView[] {own, own, own, own};
@@ -365,11 +364,11 @@ public final class VoxyFaces {
 	}
 
 	/**
-	 * The depth texture that Voxy marks the pixels with terrain from, where it draws no levels of detail. Voxy writes the
-	 * depth of its levels of detail into the depth of the frame after each draw, so a later face would take the levels of
-	 * detail of an earlier face for terrain and leave holes where it is in front of them. Each face reads a copy of the
-	 * depth from before the first draw of Voxy in the frame, after the opaque terrain of every face, see {@link #defer}. The depth that Voxy
-	 * writes is depth tested, so the nearer face still wins where the levels of detail of two faces overlap.
+	 * Voxy 用来标记有地形像素的深度纹理，在那些像素上它不绘制细节层级。Voxy 在每次绘制后
+	 * 把其细节层级的深度写入帧的深度，因此后绘制的面会把先绘制面的细节层级
+	 * 当作地形，并在它位于其前方处留下空洞。每个面读取的是帧中 Voxy 首次绘制之前、
+	 * 所有面的不透明地形之后的深度副本，参见 {@link #defer}。Voxy 写入的深度
+	 * 会进行深度测试，因此在两个面的细节层级重叠处，较近的面仍然胜出。
 	 */
 	public static int terrainDepth(int sourceDepthTexture) {
 		if (!active()) {
@@ -382,7 +381,7 @@ public final class VoxyFaces {
 		return depthCopy == 0 ? sourceDepthTexture : depthCopy;
 	}
 
-	/** Copies a depth texture into {@code target}, which is made again when the size or format of the depth changes. */
+	/** 把深度纹理复制到 {@code target}，当深度的大小或格式改变时会重新创建它。 */
 	private static int copyDepth(int source, int target) {
 		int width = GL45C.glGetTextureLevelParameteri(source, 0, GL45C.GL_TEXTURE_WIDTH);
 		int height = GL45C.glGetTextureLevelParameteri(source, 0, GL45C.GL_TEXTURE_HEIGHT);
@@ -405,12 +404,12 @@ public final class VoxyFaces {
 	}
 
 	/**
-	 * Voxy draws no levels of detail where the frame has terrain, at any distance. Around the cube, the chunks of another
-	 * face can stand behind the levels of detail of the face that Voxy draws, and they showed through them. The setup
-	 * marks only the terrain of the face that Voxy draws: the pixels that the draw of its terrain changed, see
-	 * {@link #defer}, and that no later face changed. Over the terrain of the other faces the levels of detail draw, and
-	 * the depth test of the final copy into the frame keeps the nearer of the two. The patched setup shader reads the depth
-	 * from before and after the terrain of the face.
+	 * 在帧中有地形的地方，无论距离多远，Voxy 都不绘制细节层级。在立方体周围，另一个面的区块
+	 * 可能位于 Voxy 正在绘制的面的细节层级后方，并会透过它们显示出来。设置阶段
+	 * 只标记 Voxy 正在绘制的面的地形：即其地形绘制所改变的像素，参见
+	 * {@link #defer}，且之后没有其他面改变过。在其他面的地形上方会绘制细节层级，
+	 * 最终复制到帧时的深度测试会保留两者中较近的那个。经过修补的设置着色器读取
+	 * 该面地形绘制之前和之后的深度。
 	 */
 	public static void bindTerrainFace() {
 		int order = drawOrder;
@@ -421,21 +420,21 @@ public final class VoxyFaces {
 			GL45C.glBindSampler(1, 0);
 			GL45C.glBindSampler(2, 0);
 		}
-		// The first face has no depth before it: everything it marks is its own, unless a later face changed it.
+		// 第一个面之前没有深度：它标记的一切都是它自己的，除非之后的面改变了它。
 		GL45C.glUniform1i(2, !on ? 0 : order == 0 ? 2 : 1);
 	}
 
 	/**
-	 * Voxy draws at the end of the cutout pass of each face, and the camera face draws first. A face that draws later
-	 * was not in the depth that {@link #terrainDepth} copied, so Voxy drew its levels of detail over the blocks of that
-	 * face. All draws of Voxy wait until the opaque terrain of every face is drawn. Returns true when the draw waits.
+	 * Voxy 在每个面的镂空通道末尾绘制，而相机面最先绘制。之后才绘制的面
+	 * 不在 {@link #terrainDepth} 复制的深度中，因此 Voxy 会把它的细节层级画在该面的
+	 * 方块之上。Voxy 的所有绘制都要等到每个面的不透明地形绘制完成。当绘制需要等待时返回 true。
 	 */
 	public static boolean defer(VoxyRenderSystem system, Viewport<?> viewport, int depth, int color) {
 		if (!active() || drawingDeferred) {
 			return false;
 		}
 		if (viewport == null) {
-			// The shadow pass of a shader pack has no viewport, and Voxy draws nothing then. In the list it would count as the first face.
+			// 光影包的阴影通道没有视口，此时 Voxy 不绘制任何内容。在列表中它会被算作第一个面。
 			return true;
 		}
 		SeamFaces.afterOpaque = () -> drawDeferred(system);
@@ -448,11 +447,11 @@ public final class VoxyFaces {
 	}
 
 	/**
-	 * From space the faces overlap in the view. Each face draws its levels of detail without the depth of the faces
-	 * before it, so the face that draws last shows on top, and a far face drawn after the near one showed through it.
-	 * The faces draw from the farthest to the nearest: the faces that turn away from the camera first, the camera
-	 * face last. Each face draws without the depth of the others, so a face that drew after the camera face covered the
-	 * ground of its levels of detail where they meet the loaded chunks.
+	 * 从太空看，各个面在视野中相互重叠。每个面绘制其细节层级时不带有之前各面的
+	 * 深度，因此最后绘制的面显示在最上层，在近面之后绘制的远面会透过近面显示出来。
+	 * 各面按从最远到最近的顺序绘制：先绘制背离相机的面，最后绘制相机
+	 * 面。每个面绘制时都不带其他面的深度，因此在相机面之后绘制的面会在其细节层级
+	 * 与已加载区块相接处覆盖掉地面。
 	 */
 	private static void sortFarToNear() {
 		SeamLayout layout = SeamClient.layout;
@@ -506,22 +505,22 @@ public final class VoxyFaces {
 	}
 
 	/**
-	 * Voxy draws the list of a viewport that it built in the frame before, then updates its geometry and builds the list
-	 * again. The first face of the frame updates the geometry, so the list that a later face built in the frame before
-	 * can point at geometry that changed, and drew jumbled levels of detail in the sky for a frame while chunks loaded.
-	 * A later face does not update the geometry, and draws its list only after it builds it again.
+	 * Voxy 绘制它在上一帧中为某个视口构建的列表，然后更新其几何体并再次构建
+	 * 列表。帧中的第一个面会更新几何体，因此之后的面在上一帧构建的列表
+	 * 可能指向已改变的几何体，在区块加载期间会有一帧在天空中绘制出错乱的细节层级。
+	 * 之后的面不更新几何体，并且只在重新构建列表后才绘制它。
 	 */
 	public static boolean laterFace() {
 		return laterFace;
 	}
 
 	/**
-	 * With a shader pack, the pack draws the water of the levels of detail over the colour of the land behind it, and
-	 * finds the water later where its depth in the translucent depth of Voxy is nearer than the depth of the land. Voxy
-	 * copies its opaque depth over the translucent depth before each translucent pass. When each face drew its water right
-	 * after its land, a later face drew its land over the water of an earlier face, and the copy cleared the depth of
-	 * that water, so the land across an edge showed as if under water. The faces draw the land of all faces first, and
-	 * then the water of all faces in a second pass. Returns true in the first pass, where the water waits.
+	 * 使用光影包时，光影包会把细节层级的水绘制在其后方陆地的颜色之上，之后
+	 * 在 Voxy 半透明深度中水的深度比陆地深度更近的地方找到水。Voxy 在每个
+	 * 半透明通道之前把其不透明深度复制到半透明深度上。当每个面在其陆地之后立即绘制水时，
+	 * 之后的面会把陆地画在先前面的水上，而复制会清除那片水的深度，
+	 * 于是棱对面的陆地看起来像在水下。因此各面先绘制所有面的陆地，然后在
+	 * 第二个通道中绘制所有面的水。在第一个通道中返回 true，此时水需要等待。
 	 */
 	public static boolean holdWater(Object pipeline) {
 		if (!drawingDeferred || waterPass || !(pipeline instanceof me.cortex.voxy.client.core.IrisVoxyRenderPipeline)) {
@@ -531,17 +530,17 @@ public final class VoxyFaces {
 		return true;
 	}
 
-	/** The second pass of {@link #holdWater}, which draws only the water. */
+	/** {@link #holdWater} 的第二个通道，只绘制水。 */
 	public static boolean waterPass() {
 		return waterPass;
 	}
 
-	/** The first face of the second pass, which copies the opaque depth of all faces over the translucent depth. */
+	/** 第二个通道的第一个面，它把所有面的不透明深度复制到半透明深度上。 */
 	public static boolean firstWater() {
 		return firstWater;
 	}
 
-	/** {@code order} is the place of the face in the draws of the terrain, and of its depth in {@link #SNAPSHOTS}. */
+	/** {@code order} 是该面在地形绘制序列中的位置，也是其深度在 {@link #SNAPSHOTS} 中的位置。 */
 	private record Deferred(int face, Viewport<?> viewport, int depth, int color, int order) {}
 
 	private static void freeDepthCopy() {
@@ -558,11 +557,11 @@ public final class VoxyFaces {
 	}
 
 	/**
-	 * The ring of top level nodes that Voxy loads for the current face. Voxy loads one ring about the camera, in storage,
-	 * but the faces lie along +X in storage, and from an edge the camera of the next face is a whole face region away.
-	 * A ring on the middle of the row reached every face only on small cubes. Each face gets its own ring about its own
-	 * camera, and the rings share the nodes of Voxy: a node loads with the first ring that holds it and unloads with
-	 * the last. Returns null outside a cube.
+	 * Voxy 为当前面加载的顶层节点环。Voxy 在存储中围绕相机加载一个环，
+	 * 但各个面在存储中沿 +X 排列，从棱处看，下一个面的相机相距整整一个面区域。
+	 * 位于该行中间的环只有在小立方体上才能覆盖每个面。每个面围绕自己的相机获得
+	 * 自己的环，这些环共享 Voxy 的节点：节点随第一个持有它的环加载，随最后一个
+	 * 持有它的环卸载。不在立方体中时返回 null。
 	 */
 	public static @Nullable RenderDistanceTracker ring(RenderDistanceTracker main) {
 		if (!active()) {
@@ -597,12 +596,12 @@ public final class VoxyFaces {
 
 	private static final ThreadLocal<Boolean> SKIP_STORE = ThreadLocal.withInitial(() -> false);
 
-	/** Whether the section that {@link #fillPastWedge} saw last on this thread is not to be stored. */
+	/** {@link #fillPastWedge} 在此线程上最后看到的区段是否不应存储。 */
 	public static boolean willSkipStore() {
 		return SKIP_STORE.get();
 	}
 
-	/** Whether the section that {@link #fillPastWedge} saw last on this thread is left as Voxy stored it before, and clears that. */
+	/** {@link #fillPastWedge} 在此线程上最后看到的区段是否保持 Voxy 之前存储的样子，并清除该标记。 */
 	public static boolean skipStore() {
 		boolean skip = SKIP_STORE.get();
 		SKIP_STORE.set(false);
@@ -610,12 +609,12 @@ public final class VoxyFaces {
 	}
 
 	/**
-	 * Fills the voxels of a section that are past the wedge of its face with the water of the face that owns them, else
-	 * with the blocks of the face mirrored across the diagonal, or, where the mirror is not loaded, with the real blocks
-	 * of the owner. Without the owner loaded, a section that Voxy stored before is not stored again, see {@link #skipStore}. The region of a face
-	 * holds only air past its wedge, so Voxy would draw the cut faces of the ground along the diagonal. The draw of the
-	 * face clips these voxels away.
-	 * This runs on a Voxy thread and reads the client level, as the meshers of Sodium do from their threads.
+	 * 用拥有这些体素的面的水填充区段中超出其面楔形的体素，否则
+	 * 用该面沿对角线镜像的方块填充；若镜像未加载，则用所有者的真实方块
+	 * 填充。所有者未加载时，Voxy 之前存储过的区段不会再次存储，参见 {@link #skipStore}。面的区域
+	 * 在其楔形之外只有空气，因此 Voxy 会沿对角线绘制地面的切面。该面的绘制
+	 * 会把这些体素裁掉。
+	 * 这在 Voxy 线程上运行并读取客户端关卡，就像 Sodium 的网格生成器在其线程中所做的那样。
 	 */
 	public static VoxelizedSection fillPastWedge(VoxelizedSection section, Mapper mapper) {
 		SeamLayout layout = SeamClient.layout;
@@ -644,18 +643,18 @@ public final class VoxyFaces {
 					}
 					continue;
 				}
-				// Voxy stores a chunk again as Sodium unloads it, when the next face is often gone already. A fill without it
-				// was a guess that differed from pass to pass and overwrote a good one: seams and steps came and went along the
-				// diagonal. The section is stored again by reingestAcrossSeam when the next face loads. A section that Voxy has
-				// no blocks for yet takes the guess: left out, it showed as a hole, and the voxel beside it as dark.
-				// The owner also needs its light: a voxel filled before it arrived took light 0, and the faces of this face that
-				// look into it were black until the chunk was stored again.
+				// Voxy 会在 Sodium 卸载区块时再次存储它，而此时下一个面往往已经不在了。没有它时的填充
+				// 只是一种猜测，每次都不一样，还会覆盖掉好的结果：沿对角线的接缝和台阶时隐时现。
+				// 当下一个面加载时，reingestAcrossSeam 会再次存储该区段。Voxy 尚无方块数据的
+				// 区段则采用猜测：如果省略，它会显示为一个洞，旁边的体素会显示为暗色。
+				// 所有者还需要其光照：在光照到达之前填充的体素光照为 0，本面中朝向它的
+				// 各个面会一直是黑的，直到该区块再次被存储。
 				boolean owned = layout.ownerStorage(x, y, z, owner);
 				boolean known = owned && loaded(level, owner[0] >> 4, owner[2] >> 4)
 					&& level.getLightEngine().lightOnInColumn(SectionPos.getZeroNode(owner[0] >> 4, owner[2] >> 4));
-				// Without the owner on the client, Voxy often holds it already: Voxygen stores chunks that the client never
-				// loads. The mirror guessed solid where the next face is lower at the diagonal, that face left out its side
-				// beside it, and the sky showed through a hole along the seam.
+				// 客户端上没有所有者时，Voxy 往往已经持有它：Voxygen 会存储客户端从未
+				// 加载的区块。在下一个面于对角线处更低的地方，镜像会猜测为实心，那个面就省略了旁边的
+				// 侧面，天空便透过沿接缝的洞显示出来。
 				boolean fromVoxy = !known && owned && voxy.read(owner[0], owner[1], owner[2]);
 				int lit = fromVoxy ? Mapper.getLightId(voxy.voxel) : -1;
 				if (!known && !fromVoxy) {
@@ -667,10 +666,10 @@ public final class VoxyFaces {
 						return section;
 					}
 				}
-				// Where the real block across the seam is water, the sides of the ground of this face next to it show, and Voxy
-				// draws a side only next to an open voxel. With the mirror, a side next to the sea of the next face was hidden
-				// and left a gap along the diagonal. Air is not taken: the sky of the next face starts at the top layer of the
-				// sea of this face, and the sides of that layer showed in steps along the diagonal.
+				// 在接缝对面的真实方块是水的地方，本面地面紧邻它的侧面会显示，而 Voxy
+				// 只在开放体素旁边绘制侧面。使用镜像时，紧邻下一个面海洋的侧面被隐藏，
+				// 沿对角线留下缝隙。不采用空气：下一个面的天空从本面海洋的顶层开始，
+				// 该层的侧面会沿对角线呈台阶状显示。
 				BlockState state = known ? level.getBlockState(pos.set(owner[0], owner[1], owner[2]))
 					: fromVoxy && !Mapper.isAir(voxy.voxel) ? mapper.getBlockStateFromBlockId(Mapper.getBlockId(voxy.voxel)) : Blocks.AIR.defaultBlockState();
 				if (!known) {
@@ -681,10 +680,10 @@ public final class VoxyFaces {
 					nonAir++;
 					continue;
 				}
-				// The block under the owner can be the block on the diagonal, which belongs to this face, so the owner is air
-				// over the sea of this face. Voxy drew the sides of the water under the surface in steps along the diagonal. A
-				// voxel beside water of the wedge with water over it takes that water, as SeamStates.fluidBeside does for Sodium.
-				// The top layer keeps its side: that is the rim of the sea across the edge.
+				// 所有者下方的方块可能是对角线上的方块，它属于本面，因此所有者是本面海洋
+				// 上方的空气。Voxy 会沿对角线把水面以下水的侧面绘制成台阶状。
+				// 楔形中上方有水的水旁边的体素会采用那片水，就像 SeamStates.fluidBeside 为 Sodium 所做的那样。
+				// 顶层保留其侧面：那是棱对面海洋的边缘。
 				if (state.isAir()) {
 					long near = 0;
 					for (int d = 0; d < 4 && near == 0; d++) {
@@ -700,16 +699,16 @@ public final class VoxyFaces {
 						continue;
 					}
 				}
-				// Where the real block across the seam is open, the side of the wedge beside it shows. The mirror of the ground
-				// of this face was solid wherever this face rises at the diagonal, and Voxy left out that side: a slit along the
-				// edge. A block that is not a full cube keeps the orientation of its own face, so it is air here.
+				// 在接缝对面的真实方块是开放的地方，楔形中紧邻它的侧面会显示。本面地面的镜像
+				// 在本面于对角线处升高的任何地方都是实心的，Voxy 便省略了那个侧面：沿棱
+				// 出现一道缝。不是完整立方体的方块保持其自身面的朝向，因此在这里是空气。
 				if ((known || fromVoxy) && !state.isSolidRender()) {
 					data[i] = voxel(mapper, lit, sky, block, pos, Blocks.AIR.defaultBlockState(), data[i]);
 					continue;
 				}
-				// The mirror of the voxel across the diagonal, in the wedge of the same face. The coarse levels of Voxy merge
-				// voxels on both sides of the diagonal, and the clip keeps a merged voxel on the face side. With the real blocks
-				// across the seam, the sea floor of the next face showed over the water of this face along the seam.
+				// 该体素沿对角线的镜像，位于同一个面的楔形中。Voxy 的粗糙层级会合并对角线
+				// 两侧的体素，而裁剪会把合并后的体素保留在面这一侧。若使用接缝对面的真实方块，
+				// 下一个面的海底会沿接缝显示在本面的水上。
 				int lx = x - ox, ly = y - layout.centerY;
 				boolean alongX = Math.abs(lx) >= Math.abs(z);
 				int mx = alongX ? ox + (lx >= 0 ? ly : -ly) : x;
@@ -723,13 +722,13 @@ public final class VoxyFaces {
 						state = level.getBlockState(pos.set(mx, my, mz));
 					}
 					if (!state.isSolidRender() && state.getFluidState().isEmpty()) {
-						// A block that is not a full cube keeps the orientation of its own face, which is turned here.
+						// 不是完整立方体的方块保持其自身面的朝向，这里会对其进行旋转。
 						state = Blocks.AIR.defaultBlockState();
 					}
 					data[i] = voxel(mapper, sky, block, pos, state, data[i]);
-					// Without the owner and the mirror, pos is the voxel's own place, where the client has no sky light past the
-					// wedge. That air took light 0, and the ground beside it showed a black face until the section was stored
-					// again. The open voxels along the diagonal are mostly under the sky.
+					// 没有所有者和镜像时，pos 就是体素自身的位置，客户端在楔形之外那里没有天空光照。
+					// 那里的空气光照为 0，旁边的地面会显示一个黑色的面，直到该区段被再次
+					// 存储。沿对角线的开放体素大多位于天空之下。
 					if (!known && !fromVoxy && !mirrored) {
 						data[i] = Mapper.withLight(data[i], 15);
 					}
@@ -743,7 +742,7 @@ public final class VoxyFaces {
 		return section;
 	}
 
-	/** Whether chunk section {@code sx sy sz} lies all inside the wedge of its face. The wedge is convex, so its corners tell. */
+	/** 区块区段 {@code sx sy sz} 是否完全位于其面的楔形之内。楔形是凸的，所以看它的角点即可。 */
 	private static boolean insideWedge(SeamLayout layout, int sx, int sy, int sz) {
 		for (int c = 0; c < 8; c++) {
 			if (!layout.insideWedge((sx << 4) + (c & 1) * 15, (sy << 4) + (c >> 1 & 1) * 15, (sz << 4) + (c >> 2) * 15)) {
@@ -753,13 +752,13 @@ public final class VoxyFaces {
 		return true;
 	}
 
-	/** Reads the level 0 voxels that Voxy holds, for a fill whose owner the client does not have. Holds one section at a time. */
+	/** 读取 Voxy 持有的 0 级体素，用于客户端没有所有者的填充。一次只持有一个区段。 */
 	private static final class Stored implements AutoCloseable {
 		private final @Nullable WorldEngine engine;
 		private @Nullable WorldSection held;
 		private long heldKey = Long.MIN_VALUE;
 		private final Long2ByteOpenHashMap filled = new Long2ByteOpenHashMap();
-		/** The voxel that the last {@link #read} found. */
+		/** 上一次 {@link #read} 找到的体素。 */
 		long voxel;
 
 		Stored() {
@@ -768,7 +767,7 @@ public final class VoxyFaces {
 			this.filled.defaultReturnValue((byte) -1);
 		}
 
-		/** Whether Voxy holds the chunk section of {@code x y z}, and so {@link #voxel} for {@code x y z}. */
+		/** Voxy 是否持有 {@code x y z} 所在的区块区段，从而也持有 {@code x y z} 的 {@link #voxel}。 */
 		boolean read(int x, int y, int z) {
 			if (this.engine == null) {
 				return false;
@@ -788,7 +787,7 @@ public final class VoxyFaces {
 			if (has < 0) {
 				has = 0;
 				for (int i = 0; i < 4096 && has == 0; i++) {
-					// Voxy stores open air with its light, so only a section it never stored, or one without light, is all 0.
+					// Voxy 会连同光照存储开放的空气，因此只有它从未存储过的区段，或没有光照的区段，才会全部为 0。
 					if (data[WorldSection.getIndex((x & 16) + (i & 15), (y & 16) + (i >> 8), (z & 16) + (i >> 4 & 15))] != 0) {
 						has = 1;
 					}
@@ -813,8 +812,8 @@ public final class VoxyFaces {
 	}
 
 	/**
-	 * Fills past the wedge a section that Voxy stored as 0 because it held only air and no light. Without a light layer
-	 * the sky is full there, but Voxy stored light 0, and the fill never ran: the ground beside it showed black faces.
+	 * 对 Voxy 因只含空气且没有光照而存储为 0 的区段，填充其楔形之外的部分。没有光照层时
+	 * 那里的天空光照是满的，但 Voxy 存储的光照为 0，而填充从未运行：旁边的地面显示出黑色的面。
 	 */
 	public static VoxelizedSection fillZero(VoxelizedSection section) {
 		SeamLayout layout = SeamClient.layout;
@@ -834,8 +833,8 @@ public final class VoxyFaces {
 	private static final ThreadLocal<VoxelizedSection> REFILL = ThreadLocal.withInitial(VoxelizedSection::createEmpty);
 
 	/**
-	 * Fills again the voxels past the wedge of the sections of other faces whose owners lie in {@code section}, which Voxy
-	 * just stored. Filled before it, they took a guess, and nothing stored them again while the client never loaded them.
+	 * 重新填充其他面的区段中超出楔形的体素，这些体素的所有者位于 Voxy 刚刚存储的
+	 * {@code section} 中。在此之前填充时它们采用了猜测，而只要客户端从未加载它们，就没有任何东西再次存储它们。
 	 */
 	public static void refillAcrossSeam(WorldEngine world, VoxelizedSection section) {
 		SeamLayout layout = SeamClient.layout;
@@ -881,7 +880,7 @@ public final class VoxyFaces {
 			} finally {
 				stored.release();
 			}
-			// A section that Voxy never stored has nothing to fill again.
+			// Voxy 从未存储过的区段没有需要重新填充的内容。
 			if (!any) {
 				continue;
 			}
@@ -894,14 +893,14 @@ public final class VoxyFaces {
 	}
 
 	/**
-	 * Whether the client holds chunk {@code x z}. ClientLevel.hasChunk is true for every chunk, so a fill read the far
-	 * chunks that Voxygen stores as known, and the next face across them as air: the sea showed in steps along the diagonal.
+	 * 客户端是否持有区块 {@code x z}。ClientLevel.hasChunk 对每个区块都为 true，因此填充会把
+	 * Voxygen 存储的远处区块视为已知，并把其对面的下一个面当作空气：海洋会沿对角线呈台阶状显示。
 	 */
 	private static boolean loaded(ClientLevel level, int x, int z) {
 		return level.getChunkSource().getChunk(x, z, ChunkStatus.FULL, false) != null;
 	}
 
-	/** Whether {@code x y z} holds a fluid, read from the section where it lies in it, else from the client. */
+	/** {@code x y z} 处是否有流体；若该位置位于区段内则从区段读取，否则从客户端读取。 */
 	private static boolean fluidAt(ClientLevel level, Mapper mapper, long[] data, int bx, int by, int bz, int x, int y, int z) {
 		if (x - bx >= 0 && x - bx < 16 && y - by >= 0 && y - by < 16 && z - bz >= 0 && z - bz < 16) {
 			long voxel = data[(y - by) << 8 | (z - bz) << 4 | (x - bx)];
@@ -910,7 +909,7 @@ public final class VoxyFaces {
 		return loaded(level, x >> 4, z >> 4) && !level.getFluidState(new BlockPos(x, y, z)).isEmpty();
 	}
 
-	/** Whether Voxy holds blocks for chunk section {@code x y z} already, from an earlier visit or session. */
+	/** Voxy 是否已经持有区块区段 {@code x y z} 的方块，来自之前的访问或会话。 */
 	public static boolean storedBefore(int x, int y, int z) {
 		VoxyRenderSystem system = IVoxyRenderSystemHolder.getNullable();
 		WorldSection stored = system == null ? null : system.getEngine().acquireIfExists(0, x >> 1, y >> 1, z >> 1);
@@ -932,8 +931,8 @@ public final class VoxyFaces {
 	}
 
 	/**
-	 * Debug, for {@code /cubevoxy voxel}: the voxel that Voxy holds at {@code x y z} and at the six beside it, with what
-	 * the client has there and, past the wedge, the owner that {@link #fillPastWedge} reads.
+	 * 调试用，供 {@code /cubevoxy voxel} 使用：Voxy 在 {@code x y z} 及其旁边六个位置持有的体素，以及
+	 * 客户端在那里的内容，以及在楔形之外由 {@link #fillPastWedge} 读取的所有者。
 	 */
 	public static java.util.List<String> describe(int x, int y, int z) {
 		java.util.List<String> lines = new java.util.ArrayList<>();
@@ -990,20 +989,20 @@ public final class VoxyFaces {
 		return lines;
 	}
 
-	/** The voxel of {@code state}, with light {@code lit} if it is not negative, else the light at {@code pos}. */
+	/** {@code state} 的体素，若 {@code lit} 非负则使用光照 {@code lit}，否则使用 {@code pos} 处的光照。 */
 	private static long voxel(Mapper mapper, int lit, LayerLightEventListener sky, LayerLightEventListener block, BlockPos pos, BlockState state, long biomeOf) {
 		return lit < 0 ? voxel(mapper, sky, block, pos, state, biomeOf) : Mapper.composeMappingId((byte) lit, mapper.getIdForBlockState(state), Mapper.getBiomeId(biomeOf));
 	}
 
-	/** The voxel of {@code state} at {@code pos}, with its light and the biome of {@code biomeOf}. */
+	/** {@code pos} 处 {@code state} 的体素，带有其光照以及 {@code biomeOf} 的生物群系。 */
 	private static long voxel(Mapper mapper, LayerLightEventListener sky, LayerLightEventListener block, BlockPos pos, BlockState state, long biomeOf) {
 		int light = Math.min(15, sky.getLightValue(pos)) | Math.min(15, block.getLightValue(pos)) << 4;
 		return Mapper.composeMappingId((byte) light, mapper.getIdForBlockState(state), Mapper.getBiomeId(biomeOf));
 	}
 
 	/**
-	 * Has Voxy store again the chunks of other faces whose voxels past their wedge are filled from the chunk that just
-	 * loaded, see {@link #fillPastWedge}. Those voxels lie within a section of the diagonal of their own face.
+	 * 让 Voxy 重新存储其他面的区块，这些区块中超出楔形的体素是从刚刚加载的区块填充的，
+	 * 参见 {@link #fillPastWedge}。这些体素位于其自身面对角线上的某个区段内。
 	 */
 	public static void reingestAcrossSeam(ClientLevel level, int chunkX, int chunkZ) {
 		SeamLayout layout = SeamClient.layout;
@@ -1029,9 +1028,9 @@ public final class VoxyFaces {
 				}
 			}
 		}
-		// A chunk counts as ready in Sodium once it and its neighbors have their blocks and their light. Stored before its
-		// light arrived, a chunk across the seam was dark and stayed dark until a block in it changed. Voxy stores it
-		// itself when it is ready.
+		// 在 Sodium 中，区块及其相邻区块都有了方块和光照后才算就绪。若在光照到达之前
+		// 就被存储，接缝对面的区块会是暗的，并一直保持暗色，直到其中某个方块发生变化。Voxy 会在它
+		// 就绪时自行存储它。
 		LongCollection ready = ChunkTrackerHolder.get(level).getReadyChunks();
 		for (long key : chunks) {
 			LevelChunk chunk = ready.contains(key) ? level.getChunkSource().getChunk(ChunkPos.getX(key), ChunkPos.getZ(key), ChunkStatus.FULL, false) : null;

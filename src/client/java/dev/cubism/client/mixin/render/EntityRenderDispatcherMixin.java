@@ -18,7 +18,7 @@ public class EntityRenderDispatcherMixin {
 		dev.cubism.client.debug.DebugTrace.entity(entity, partialTicks);
 	}
 
-	// Name tags show only near the camera. An entity of another face region shows next to it, not where it is stored.
+	// 名称标签只在相机附近显示。其他面区域的实体显示在相机旁边，而不是其存储位置。
 	@ModifyReturnValue(method = "distanceToSqr(Lnet/minecraft/world/entity/Entity;)D", at = @At("RETURN"))
 	private double cubism$distanceAcrossSeam(double distance, @Local(argsOnly = true) Entity entity) {
 		SeamLayout layout = SeamClient.layout;

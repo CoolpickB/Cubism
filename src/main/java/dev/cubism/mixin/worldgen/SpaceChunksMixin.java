@@ -26,8 +26,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import java.util.concurrent.CompletableFuture;
 
 /**
- * The chunks of the space region, and the chunks past every face region, stay empty: the void biome, no structures,
- * no features. The terrain and the mobs of the noise generator are skipped in {@code NoiseBasedChunkGeneratorMixin}.
+ * 太空区域的区块以及每个面区域之外的区块保持为空：虚空生物群系，没有结构，
+ * 没有地物。噪声生成器的地形和生物在 {@code NoiseBasedChunkGeneratorMixin} 中被跳过。
  */
 @Mixin(ChunkGenerator.class)
 public abstract class SpaceChunksMixin {

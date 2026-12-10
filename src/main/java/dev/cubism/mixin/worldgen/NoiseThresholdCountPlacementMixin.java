@@ -12,10 +12,10 @@ import org.spongepowered.asm.mixin.Shadow;
 
 import java.util.function.Consumer;
 
-/** Patches of flowers and grass read their noise at the cube surface point over the chunk, as coral reefs do. */
+/** 花丛和草丛在区块上方的立方体表面点读取其噪声，与珊瑚礁相同。 */
 @Mixin(NoiseThresholdCountPlacement.class)
 public abstract class NoiseThresholdCountPlacementMixin implements RepeatingPlacement {
-	/** The noise scale of vanilla. */
+	/** 原版的噪声缩放。 */
 	private static final double CUBISM$FACTOR = 200.0;
 
 	@Shadow

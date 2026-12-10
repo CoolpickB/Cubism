@@ -17,10 +17,9 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * The experimental minecart physics goes on past the end of the track in the same tick, and the rest of the movement
- * threw the cart off the edge before the crossing could put it on the rail across. A cart with a rail across the edge
- * ahead waits at the end of the track for the crossing (SeamCrossing.railHandoff). Rail slopes pull along the turned
- * gravity over a rounded edge (SeamCrossing.slopePull).
+ * 实验性矿车物理会在同一刻内越过轨道末端继续运动，而剩余的运动会在越棱处理把矿车放到另一侧铁轨上之前，
+ * 就把它抛出棱外。前方越过棱有铁轨的矿车会在轨道末端等待越棱（SeamCrossing.railHandoff）。
+ * 在圆角的棱上方，铁轨斜坡沿旋转后的重力方向牵引（SeamCrossing.slopePull）。
  */
 @Mixin(NewMinecartBehavior.class)
 public abstract class NewMinecartBehaviorMixin extends MinecartBehavior {
@@ -30,7 +29,7 @@ public abstract class NewMinecartBehaviorMixin extends MinecartBehavior {
 
 	@Inject(method = "calculateSlopeSpeed", require = 1, at = @At("HEAD"), cancellable = true)
 	private void cubism$turnedSlope(Vec3 deltaMovement, RailShape shape, CallbackInfoReturnable<Vec3> cir) {
-		// The slide speed of vanilla.
+		// 原版的滑行速度。
 		double slideSpeed = Math.max(0.0078125, deltaMovement.horizontalDistance() * 0.02) * (this.minecart.isInWater() ? 0.2 : 1.0);
 		Vec3 pull = SeamCrossing.slopePull(this.minecart, shape, slideSpeed);
 		if (pull != null) {

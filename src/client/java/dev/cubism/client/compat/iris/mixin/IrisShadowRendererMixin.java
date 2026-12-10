@@ -8,8 +8,8 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * Iris renders the shadows after the main setup of the terrain and before the main draw. It ends the shadow state of the
- * manager that Sodium holds, so the managers of the other faces must leave it at the same point.
+ * Iris 在地形的主设置之后、主绘制之前渲染阴影。它会结束 Sodium 持有的管理器的阴影状态，
+ * 因此其他面的管理器必须在同一时刻退出该状态。
  */
 @Mixin(value = ShadowRenderer.class, remap = false)
 public abstract class IrisShadowRendererMixin {

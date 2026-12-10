@@ -17,44 +17,43 @@ import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Minecarts that go from the rail before an edge to the rail across it, where no rail is under them. A cart of the old
- * physics eases there and points along its way, as on a slope: vanilla drew it flat in the frame of the new face. A cart
- * of the experimental physics crosses on the client when it gets to the diagonal, see {@link #crossWhenThere}.
+ * 从棱前的铁轨驶向棱对面铁轨、下方没有铁轨的矿车。旧物理的矿车在此处平滑过渡，并像在斜坡上一样
+ * 指向行进方向：原版会把它在新面的框架中平放绘制。实验性物理的矿车在到达对角线时于客户端跨越，
+ * 参见 {@link #crossWhenThere}。
  */
 public final class CrossingCarts {
 	/**
-	 * An entity that crossed on the server, carried into the new region: where it was, its old position, and for a
-	 * cart of the old physics the way along the rail it left, turned (see {@link #easing}).
+	 * 在服务端已跨越、被带入新区域的实体：它原来所在的位置、旧坐标，以及对旧物理的矿车而言，
+	 * 它离开的那段铁轨的方向（已转向，参见 {@link #easing}）。
 	 */
 	public record Carried(Vec3 position, Vec3 old, @Nullable Vec3 railWay) {}
 
-	/** The carts that crossed, with the tick of the crossing and the last pose, yaw and pitch. */
+	/** 已跨越的矿车，附带跨越时的刻以及最后的姿态、偏航角和俯仰角。 */
 	private static final Map<AbstractMinecart, Easing> EASING = new WeakHashMap<>();
 	/**
-	 * A crossing cart that finds no rail in this many ticks is off the track, and is drawn as vanilla draws it. It coasts
-	 * for as long. A slow cart takes about 3 s over the gap at an edge, and at 2 s it went flat on the way.
+	 * 跨越中的矿车若在这么多刻内找不到铁轨，就视为脱轨，并按原版方式绘制。它滑行的时长也是这么多。
+	 * 慢速矿车越过棱处的空隙约需 3 秒，而设为 2 秒时它会在途中变平。
 	 */
 	private static final int MAX_TICKS = 200;
-	/** A crossing cart moves on by its last step for at most this many ticks without an update of the server. */
+	/** 跨越中的矿车在没有服务端更新的情况下，最多按其最后一步继续移动这么多刻。 */
 	private static final int MAX_COAST = 2;
 
-	/** The client draws a cart about three ticks behind the server, and some more after a slow update. */
+	/** 客户端绘制的矿车比服务端落后约三刻，在一次缓慢的更新后还会再多落后一些。 */
 	private static final int MAX_HELD_TICKS = 40;
 
-	/** A crossing from region {@code from} to {@code to}. One that does not get there in {@link #MAX_HELD_TICKS} crosses where it is. */
+	/** 从区域 {@code from} 到 {@code to} 的一次跨越。在 {@link #MAX_HELD_TICKS} 内未到达的，就在原地跨越。 */
 	private record Held(int from, int to, int since) {}
 
-	/** Carts of the experimental physics that crossed on the server and not yet here, see {@link #crossWhenThere}. */
+	/** 在服务端已跨越、但在这里尚未跨越的实验性物理矿车，参见 {@link #crossWhenThere}。 */
 	private static final Map<AbstractMinecart, Held> HELD = new WeakHashMap<>();
-	/** Carts of the experimental physics that crossed here and have not found a rail since, with the tick of the crossing. */
+	/** 在这里已跨越、此后尚未找到铁轨的实验性物理矿车，附带跨越时的刻。 */
 	private static final Map<AbstractMinecart, Integer> OVER_GAP = new WeakHashMap<>();
 
 	private CrossingCarts() {}
 
 	/**
-	 * Whether a cart of the experimental physics is on its way over the gap at an edge, where it has no rail. Vanilla
-	 * stops the sound of such a cart off its rail, and takes the speed of the sound from the horizontal move, which is
-	 * none where the cart goes straight up or down: the sound cut out at each crossing.
+	 * 实验性物理的矿车是否正越过棱处没有铁轨的空隙。原版会让脱轨矿车的声音停止，并根据水平移动
+	 * 计算声音的速度，而矿车竖直上下行驶时水平移动为零：每次跨越时声音都会中断。
 	 */
 	public static boolean overGap(AbstractMinecart cart) {
 		if (HELD.containsKey(cart)) {
@@ -72,8 +71,8 @@ public final class CrossingCarts {
 	}
 
 	/**
-	 * Holds the crossing of a cart of the experimental physics from region {@code from} to {@code to}. A crossing back
-	 * before the cart got there cancels the held one.
+	 * 暂缓实验性物理矿车从区域 {@code from} 到 {@code to} 的跨越。在矿车到达之前发生的反向跨越
+	 * 会取消被暂缓的那次。
 	 */
 	public static void holdCrossing(AbstractMinecart cart, int from, int to) {
 		Held held = HELD.get(cart);
@@ -84,18 +83,17 @@ public final class CrossingCarts {
 		}
 	}
 
-	/** The face motion from the region a held cart goes to back to the one it is in, or null when it is not held. */
+	/** 从被暂缓矿车将要前往的区域回到其当前所在区域的面变换；未被暂缓时为 null。 */
 	public static int @Nullable [] heldMotionBack(AbstractMinecart cart, SeamLayout layout) {
 		Held held = HELD.get(cart);
 		return held == null ? null : layout.motion(held.to, held.from);
 	}
 
 	/**
-	 * Where a cart of the experimental physics, or one who rides it, is drawn in addition to vanilla, or null. A
-	 * crossing turns the cart about the middle of its box, as on the server, and vanilla hangs the model below that
-	 * middle along the up of the face. That up turns by 90 degrees at the diagonal, so the model and its rider jumped
-	 * half a block back along the way at each crossing. Over the curve of an edge the model hangs along the up of the
-	 * curve instead, which is the same in both regions at the diagonal and the up of the face where the face is flat.
+	 * 实验性物理的矿车或其乘客在原版基础上额外绘制的位置，或为 null。跨越会像在服务端一样让矿车绕其
+	 * 碰撞箱中心转动，而原版会沿面的上方把模型挂在该中心之下。这个上方在对角线处转过 90 度，因此每次
+	 * 跨越时模型及其乘客都会沿行进方向向后跳半格。在棱的曲面上，模型改为沿曲面的上方悬挂：它在对角线处
+	 * 对两个区域都相同，而在面平坦的地方就是面的上方。
 	 */
 	public static @Nullable Vec3 curveOffset(Entity entity, float partialTicks) {
 		AbstractMinecart cart = entity instanceof AbstractMinecart self ? self : entity.getVehicle() instanceof AbstractMinecart vehicle ? vehicle : null;
@@ -115,11 +113,10 @@ public final class CrossingCarts {
 	}
 
 	/**
-	 * Runs after the interpolation of a tick. The client draws a cart of the experimental physics up to three ticks
-	 * behind the server, so the crossing reaches it before the edge. The cart, its steps and its rider move into the
-	 * new region when the middle of the cart passes the diagonal. The server hands a cart on a rail across before the
-	 * diagonal, but there the camera tilt of the two faces is not the same: crossed at that place, the camera of the
-	 * rider jumped by 15 degrees. A cart that stands with no steps left crosses where it is, or it stayed in the wall.
+	 * 在一刻的插值之后运行。客户端绘制实验性物理的矿车最多比服务端落后三刻，因此跨越会在矿车到达棱之前
+	 * 传到客户端。当矿车中心越过对角线时，矿车、它的步进和乘客会移入新区域。服务端会在对角线之前就把铁轨
+	 * 上的矿车交接过去，但在那里两个面的相机倾斜并不相同：在那个位置跨越时，乘客的相机会跳动 15 度。
+	 * 没有剩余步进、静止的矿车会在原地跨越，否则它会卡在墙里。
 	 */
 	public static void crossWhenThere(AbstractMinecart cart) {
 		Held held = HELD.get(cart);
@@ -143,7 +140,7 @@ public final class CrossingCarts {
 		behavior.lerpSteps.replaceAll(step -> SeamCrossing.turnedStep(m, step, cart));
 		behavior.currentLerpSteps.replaceAll(step -> SeamCrossing.turnedStep(m, step, cart));
 		behavior.oldLerp = SeamCrossing.turnedStep(m, behavior.oldLerp, cart);
-		// Without steps left the cart is drawn with its own rotation, which was still the one of the old region.
+		// 没有剩余步进时，矿车按其自身的旋转绘制，而那仍是旧区域的旋转。
 		NewMinecartBehavior.MinecartStep pose = SeamCrossing.turnedStep(m, new NewMinecartBehavior.MinecartStep(cart.position(), Vec3.ZERO, cart.getYRot(), cart.getXRot(), 0.0F), cart);
 		cart.setYRot(pose.yRot());
 		cart.setXRot(pose.xRot());
@@ -159,27 +156,27 @@ public final class CrossingCarts {
 		private Vec3 step = Vec3.ZERO;
 		private int coasted;
 		private Vec3 beforeCoast = Vec3.ZERO;
-		/** The cart went back to where it stopped, and coasts again only after an update of the server. */
+		/** 矿车已回到它停下的位置，只有在服务端更新后才会再次滑行。 */
 		private boolean stopped;
 		private boolean onRail;
-		/** The unit way that the pose points along, or null before the first. */
+		/** 姿态所指向的单位方向，在第一次之前为 null。 */
 		private @Nullable Vec3 way;
 
 		private Easing(int since) {
 			this.since = since;
 		}
 
-		/** Vanilla points a cart on a rail the same, by its unit way. */
+		/** 原版也同样按单位方向来指向铁轨上的矿车。 */
 		private void point(Vec3 way) {
 			this.way = way;
 			this.yRot = (float) Math.toDegrees(Math.atan2(way.z, way.x));
-			// Vanilla takes atan(y) * 73, which is close to the true angle up to the 45 degrees of a rail and stops at 57.
-			// Over the curve the way gets upright, and a cart there lay 33 degrees off the face it was on.
+			// 原版取 atan(y) * 73，在铁轨的 45 度以内接近真实角度，并在 57 度处封顶。
+			// 在曲面上方向会变得竖直，矿车在那里会偏离它所在的面 33 度。
 			this.xRot = (float) Math.toDegrees(Math.asin(Mth.clamp(way.y, -1.0, 1.0)));
 		}
 	}
 
-	/** Starts the pose of a crossing cart along {@code way}, the rail it left turned into the new region, if known. */
+	/** 让跨越中矿车的姿态沿 {@code way} 开始，即它离开的铁轨转入新区域后的方向（若已知）。 */
 	public static void easing(AbstractMinecart cart, @Nullable Vec3 way) {
 		Easing easing = new Easing(cart.tickCount);
 		way = way == null ? null : acrossEdge(cart, way);
@@ -190,10 +187,9 @@ public final class CrossingCarts {
 	}
 
 	/**
-	 * Runs after the interpolation of a tick. The crossing reaches the client between two updates of the server, so
-	 * the cart eased to it and then stood still until the next update, and it stood still again when the server lagged.
-	 * A crossing cart without a move moves on by its last step. If no update comes, it goes back to where it stopped:
-	 * the server sends nothing for a cart that stands still.
+	 * 在一刻的插值之后运行。跨越在服务端的两次更新之间传到客户端，因此矿车会平滑移到该处，然后静止到
+	 * 下一次更新，服务端卡顿时又会静止。没有移动的跨越中矿车会按其最后一步继续移动。若一直没有更新，
+	 * 它会回到停下的位置：服务端不会为静止的矿车发送任何数据。
 	 */
 	public static void coast(AbstractMinecart cart) {
 		Easing easing = EASING.get(cart);
@@ -215,7 +211,7 @@ public final class CrossingCarts {
 		if (moved.lengthSqr() >= 1.0E-6 && easing.coasted == 0) {
 			easing.step = moved;
 		} else if (cart.getInterpolation().hasActiveInterpolation()) {
-			// An update came while the cart coasted.
+			// 矿车滑行期间收到了更新。
 			easing.coasted = 0;
 		} else if (easing.coasted < MAX_COAST && easing.step.lengthSqr() >= 1.0E-6) {
 			if (easing.coasted++ == 0) {
@@ -231,9 +227,8 @@ public final class CrossingCarts {
 	}
 
 	/**
-	 * Vanilla draws a cart on a rail at the middle of the rail 0.3 blocks ahead and behind, and takes the cart itself
-	 * for a side with no rail. On the last rail before the gap at an edge the cart then floated or sank by 0.15 blocks
-	 * and tilted half as much. The missing side goes on in a straight line instead.
+	 * 原版把铁轨上的矿车绘制在前后各 0.3 格处铁轨的中点，没有铁轨的一侧则取矿车本身。于是在棱处空隙之前
+	 * 的最后一段铁轨上，矿车会上浮或下沉 0.15 格，并倾斜一半的角度。现在缺失的一侧改为沿直线延伸。
 	 */
 	private static void endOfRail(MinecartRenderState state) {
 		if (state.posOnRail == null || state.frontPos == null || state.backPos == null || state.frontPos == state.backPos) {
@@ -247,10 +242,9 @@ public final class CrossingCarts {
 	}
 
 	/**
-	 * The way of a cart over the curve of an edge: straight across the edge and along the curve, to the side the cart
-	 * goes. A pose has a yaw and a pitch but no roll, so it lies on the curve only while it points straight across the
-	 * edge. A cart that came off a corner rail at the edge also went along the edge, and it was drawn on its side. The
-	 * server also moves the cart steeper than the curve there, and a pose along that move stood the cart on its end.
+	 * 矿车在棱的曲面上的方向：笔直横跨棱并沿着曲面，朝矿车行进的一侧。姿态只有偏航角和俯仰角而没有
+	 * 翻滚角，因此只有在笔直指向横跨棱的方向时才贴合曲面。从棱处的弯轨驶出的矿车也会沿棱行进，于是
+	 * 被侧翻着绘制。服务端在那里还会让矿车以比曲面更陡的角度移动，而沿该移动的姿态会让矿车竖立起来。
 	 */
 	private static Vec3 acrossEdge(AbstractMinecart cart, Vec3 way) {
 		SeamLayout layout = SeamLayout.of(cart.level());
@@ -267,16 +261,15 @@ public final class CrossingCarts {
 			return way;
 		}
 		across = across.scale(Math.signum(side));
-		// Past the diagonal the curve stands upright in this region, and a yaw from a way straight up or down is noise:
-		// the cart turned along the edge, onto its side. It leans the way the curve comes from, down the way gravity pulls.
+		// 越过对角线后，曲面在该区域中是竖直的，由竖直向上或向下的方向得到的偏航角只是噪声：
+		// 矿车会沿棱转向而侧翻。它朝曲面延伸而来的方向倾斜，即顺着重力向下。
 		Vec3 lean = new Vec3(gravity.x, 0.0, gravity.z).normalize().scale(-Math.signum(across.y));
 		return across.add(lean.scale(1.0E-3));
 	}
 
 	/**
-	 * Vanilla finds the rail of a drawn cart in the block of the cart and the block below. A cart that came up the
-	 * curve of an edge onto a slope is drawn a little below the rail at the top of the slope, in the block below
-	 * that rail, and for a frame it was drawn with no rail: flat and turned around.
+	 * 原版在所绘制矿车所在的方块及其下方方块中查找铁轨。沿棱的曲面驶上斜坡的矿车，在斜坡顶端会被
+	 * 绘制得略低于铁轨，位于该铁轨下方的方块中，于是有一帧它被当作没有铁轨来绘制：平放且掉头。
 	 */
 	private static void railBelowTop(AbstractMinecart cart, MinecartRenderState state) {
 		if (state.posOnRail != null || !(cart.getBehavior() instanceof OldMinecartBehavior behavior) || SeamLayout.of(cart.level()) == null) {
@@ -293,7 +286,7 @@ public final class CrossingCarts {
 		}
 	}
 
-	/** Points a cart of the old physics that crossed, until it is on a rail again, along its way; vanilla tilts it on a rail the same. */
+	/** 让已跨越的旧物理矿车沿其方向指向，直到它重新上轨；原版在铁轨上也同样让它倾斜。 */
 	public static void pose(AbstractMinecart cart, MinecartRenderState state) {
 		railBelowTop(cart, state);
 		endOfRail(state);
@@ -301,18 +294,18 @@ public final class CrossingCarts {
 		if (easing == null) {
 			return;
 		}
-		// The interpolation of vanilla stops between the updates of the server, so it does not tell when the way ends.
-		// The cart stays listed after it finds a rail, for coast().
+		// 原版的插值会在服务端两次更新之间停止，因此无法判断方向何时结束。
+		// 矿车找到铁轨后仍保留在列表中，供 coast() 使用。
 		easing.onRail |= state.posOnRail != null;
 		if (easing.onRail || cart.tickCount - easing.since > MAX_TICKS) {
 			return;
 		}
 		Vec3 way = acrossEdge(cart, cart.position().subtract(cart.oldPosition()));
-		// A tick without a move, while the client waits for the server, keeps the last pose. Vanilla drew it flat.
+		// 客户端等待服务端时没有移动的一刻，会保持最后的姿态。原版会把它平放绘制。
 		if (way.lengthSqr() >= 1.0E-6) {
 			way = way.normalize();
-			// Vanilla points a cart along its rail, at times against the way it goes. The pose keeps the end it had,
-			// or the cart turned around on the way into the gap and again on the rail across, and its shading flipped.
+			// 原版让矿车沿铁轨指向，有时与其行进方向相反。姿态保持它原有的朝向端，
+			// 否则矿车会在驶入空隙时掉头，在对面的铁轨上又掉头一次，其明暗也会翻转。
 			if (easing.way != null && way.dot(easing.way) < 0.0) {
 				way = way.scale(-1.0);
 			}

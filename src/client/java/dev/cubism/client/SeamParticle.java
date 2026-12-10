@@ -1,11 +1,11 @@
 package dev.cubism.client;
 
-/** A particle that can move into the face region of the camera. */
+/** 可以移入相机所在面区域的粒子。 */
 public interface SeamParticle {
 	double cubism$x();
 
 	double cubism$z();
 
-	/** Applies a seam motion to the position, the last position and the velocity. */
+	/** 对坐标、上一坐标和速度应用接缝变换。 */
 	void cubism$move(int[] motion);
 }

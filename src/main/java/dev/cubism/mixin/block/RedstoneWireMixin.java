@@ -13,8 +13,8 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
 /**
- * Dust connects to dust across a seam. Seen from one face, the dust at the edge of the next face lies on the side of
- * the edge block one step down, so the two lines join as dust joins down a step in vanilla.
+ * 红石粉会越过接缝连接红石粉。从一个面看，下一个面边缘的红石粉位于下一级台阶的边缘方块的侧面上，
+ * 因此两条线的连接方式与原版中红石粉向下一级台阶连接的方式相同。
  */
 @Mixin(RedstoneWireBlock.class)
 public abstract class RedstoneWireMixin {
@@ -29,7 +29,7 @@ public abstract class RedstoneWireMixin {
 		return SeamContact.wire(level, pos, original.call(level, pos));
 	}
 
-	/** The dust one step down or up across a seam hears that this dust changed its shape, and joins back. */
+	/** 越过接缝低一级或高一级的红石粉会得知此红石粉改变了形状，并反向连接。 */
 	@WrapOperation(
 		method = "updateIndirectNeighbourShapes",
 		at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/LevelAccessor;getBlockState(Lnet/minecraft/core/BlockPos;)Lnet/minecraft/world/level/block/state/BlockState;")
@@ -38,7 +38,7 @@ public abstract class RedstoneWireMixin {
 		return SeamContact.wire(level, pos, original.call(level, pos));
 	}
 
-	/** The dust one step down or up across a seam hears that this dust was placed or removed, and takes its power again. */
+	/** 越过接缝低一级或高一级的红石粉会得知此红石粉被放置或移除，并重新获取能量。 */
 	@WrapOperation(
 		method = "checkCornerChangeAt",
 		at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/Level;getBlockState(Lnet/minecraft/core/BlockPos;)Lnet/minecraft/world/level/block/state/BlockState;")

@@ -11,7 +11,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 
-/** The border of a cube level is the whole cube, so {@code /chunky worldborder} selects every face. */
+/** 立方体世界的边界是整个立方体，因此 {@code /chunky worldborder} 会选中每个面。 */
 @Mixin(value = FabricWorld.class, remap = false)
 public abstract class FabricWorldMixin {
 	@Shadow

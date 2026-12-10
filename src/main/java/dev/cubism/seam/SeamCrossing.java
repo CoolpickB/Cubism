@@ -36,52 +36,52 @@ import java.util.Map;
 import java.util.WeakHashMap;
 
 /**
- * Moves entities that pass the diagonal of their wedge into the region of the face that owns their position. The
- * position, velocity and look all go through the same rigid motion as the seam rendering, so the view does not
- * jump; only the direction of gravity changes.
+ * 将越过其楔形对角线的实体移入拥有其位置的那个面的区域。位置、
+ * 速度和视角都经过与接缝渲染相同的刚体变换，因此视野不会
+ * 跳变；只有重力方向会改变。
  */
 public final class SeamCrossing {
 	/**
-	 * How far past the diagonal the center of an entity must be before it crosses, in blocks. Under the gravity of
-	 * either face, the rounded edge slopes down to the diagonal, so an entity in that valley moves across it often.
+	 * 实体中心必须越过对角线多远才会穿越，以方块为单位。在任一面的重力下，
+	 * 圆角棱都向对角线倾斜下降，因此处于这道谷中的实体会频繁地来回穿越。
 	 */
 	public static final double MARGIN = 1.0;
 	/**
-	 * Past this distance an entity crosses without ground under it. Otherwise a fall that goes deep past the diagonal
-	 * could leave the entity on a slope with no floor in the new frame, held by the gravity of the wrong face.
+	 * 超过此距离时，实体即使下方没有地面也会穿越。否则，深深越过对角线的坠落
+	 * 可能让实体停留在新坐标系中没有地面的斜坡上，被错误面的重力所牵引。
 	 */
 	public static final double FORCED_MARGIN = 3.0;
-	/** Spectators fly near the corners, where three diagonals meet and each crossing turns the view. */
+	/** 旁观者会在角落附近飞行，那里三条对角线交汇，每次穿越都会旋转视角。 */
 	private static final double SPECTATOR_MARGIN = 4.0;
 	/**
-	 * A player crosses on its own client, at {@link #MARGIN}, and the server follows with the first movement in the new
-	 * region. The server crosses a player itself only when the client did not, so that its late teleport does not pull
-	 * back a client that crossed already. The same goes for a vehicle that a player steers.
+	 * 玩家在自己的客户端上于 {@link #MARGIN} 处穿越，服务器随新区域中的第一次移动
+	 * 跟随。只有当客户端没有穿越时，服务器才会自行让玩家穿越，这样它迟到的传送不会把
+	 * 已经穿越的客户端拉回去。玩家操控的载具同理。
 	 */
 	private static final double PLAYER_BACKUP_MARGIN = 4.0;
-	/** The client moves its player into and out of space, and the server does it only this many blocks later. */
+	/** 客户端将其玩家移入和移出太空，服务器则只在晚这么多格之后才这样做。 */
 	private static final double PLAYER_SPACE_SLACK = 4.0;
-	/** How far below the feet the ground must be in the new frame, in blocks. */
+	/** 在新坐标系中，地面必须位于脚下多远以内，以方块为单位。 */
 	private static final double GROUND_DEPTH = 0.5;
 
-	/** How far from the middle of the rail across an edge, toward the edge, a minecart arrives at most, in blocks. */
+	/** 矿车到达时，距跨越棱的铁轨中点朝棱方向最多多远，以方块为单位。 */
 	private static final double RAIL_EDGE_INSET = 0.45;
-	/** The level top of an edge for a minecart: this far either side of the diagonal, in blocks, the rail across a cut corner and one beside it. */
+	/** 矿车所用的棱的水平顶部：在对角线两侧各这么多格，即横跨切角的铁轨以及其旁边的一条铁轨。 */
 	private static final double LEVEL_TOP = 1.5;
 
 	/**
-	 * A minecart on its way from the rail before an edge to the rail across it, see {@link #guideAcross}.
-	 * {@code velocity} is the level velocity of the cart per block of its steps, which it gets back on the rail across.
+	 * 正从棱前的铁轨前往棱对面铁轨途中的矿车，见 {@link #guideAcross}。
+	 * {@code velocity} 是矿车每步每格的水平速度，它在对面的铁轨上会恢复该速度。
 	 */
 	private record Guide(TeleportTransition arrival, double speed, double velocity) {}
 
 	private static final Map<AbstractMinecart, Guide> GUIDED = new WeakHashMap<>();
 	/**
-	 * A cart slower than this speeds up to it over the gap, in blocks per tick, so it does not stop on the edge. At a
-	 * fixed 0.05 from the start, a cart that crept over the top of the edge shot across the gap and stopped on the rail.
+	 * 比此速度慢的矿车会在越过间隙时加速到该速度，以每刻方块数计，这样它不会停在棱上。若从
+	 * 起点固定为 0.05，缓慢爬过棱顶的矿车会冲过间隙并停在铁轨上。
 	 */
 	private static final double MIN_GUIDE_SPEED = 0.03;
-	/** How much a slow cart speeds up over the gap each tick, in blocks per tick. */
+	/** 慢速矿车在越过间隙时每刻加速多少，以每刻方块数计。 */
 	private static final double GUIDE_ACCELERATION = 0.002;
 
 	private SeamCrossing() {}
@@ -93,13 +93,13 @@ public final class SeamCrossing {
 		}
 		List<Entity> crossing = new ArrayList<>();
 		List<TeleportTransition> transitions = new ArrayList<>();
-		// landsOn can wait for a chunk to load, and the tasks that run meanwhile add entities to the level.
+		// landsOn 可能会等待区块加载，期间运行的任务会向 level 添加实体。
 		List<Entity> entities = new ArrayList<>();
 		level.getAllEntities().forEach(entities::add);
 		for (Entity entity : entities) {
-			// A passenger crosses with the vehicle that carries it. A player in flight crosses on its own client, which
-			// the server follows when the movement arrives: a crossing from here would pull a fast glider back.
-			// A guided cart is past the diagonal on its way to the rail across, and stays in that face.
+			// 乘客随承载它的载具一起穿越。飞行中的玩家在自己的客户端上穿越，
+			// 服务器在移动到达时跟随：从这里发起穿越会把快速滑翔的玩家拉回。
+			// 受引导的矿车正越过对角线前往对面的铁轨，并留在该面。
 			if (entity.isPassenger() || entity instanceof Player player && flies(player) || entity instanceof AbstractMinecart guided && GUIDED.containsKey(guided)) {
 				continue;
 			}
@@ -111,11 +111,11 @@ public final class SeamCrossing {
 				transitions.add(transition(level, layout, entity, toSpace));
 				continue;
 			}
-			// In space no diagonal is near, and a lock pulls along the down of its face (see GravityLock.lockFace).
+			// 在太空中附近没有对角线，锁定会沿其面的下方牵引（见 GravityLock.lockFace）。
 			if (region == SeamLayout.SPACE) {
 				continue;
 			}
-			// A forced face moves the entity there at once. A player moves on its own client, as for a crossing.
+			// 强制指定的面会立即把实体移到那里。玩家在自己的客户端上移动，与穿越时相同。
 			int forced = GravityLock.forcedFace(entity);
 			if (forced >= 0 && !(entity instanceof Player) && forced != SeamInteraction.regionFace(layout, entity.getX(), entity.getZ())) {
 				crossing.add(entity);
@@ -127,10 +127,10 @@ public final class SeamCrossing {
 			}
 			TeleportTransition onRail = railHandoff(level, layout, entity, region);
 			if (onRail != null) {
-				// The cart turns over the edge as any body, and travels the gap to the rail across from there.
+				// 矿车像任何物体一样越过棱翻转，并从那里穿过间隙前往对面的铁轨。
 				AbstractMinecart cart = (AbstractMinecart) entity;
-				// The gap goes at the speed the cart went on the rail: its last step. Vanilla moves a fast cart less than
-				// its velocity, at most 0.4 blocks a tick level, so the velocity was slower on a slope and faster on the flat.
+				// 穿越间隙的速度等于矿车在铁轨上的速度：即它的最后一步。原版移动快速矿车的距离小于
+				// 其速度，水平方向最多每刻 0.4 格，因此速度在斜坡上较慢、在平地上较快。
 				double step = cart.position().distanceTo(new Vec3(cart.xo, cart.yo, cart.zo));
 				double horizontal = cart.getDeltaMovement().horizontalDistance();
 				GUIDED.put(cart, new Guide(onRail, step, step > 1.0E-4 ? horizontal / step : 1.0));
@@ -138,8 +138,8 @@ public final class SeamCrossing {
 					LoadTrace.event("cart " + cart.getId() + " guided to " + onRail.position() + " from step " + step + " velocity " + horizontal);
 				}
 				crossing.add(entity);
-				// The speed along the rail goes on along the rail across. Turned with the body it pointed up or down, and
-				// the client stopped the rolling sound until the next update.
+				// 沿铁轨的速度延续到对面铁轨的方向上。若随物体一起旋转，它会指向上方或下方，
+				// 客户端会停止滚动声音直到下一次更新。
 				Turned turned = turned(layout, entity, SeamInteraction.regionFace(layout, onRail.position().x, onRail.position().z));
 				transitions.add(new TeleportTransition(level, turned.position(), onRail.deltaMovement().scale(cart.getDeltaMovement().horizontalDistance()),
 					turned.yRot(), turned.xRot(), TeleportTransition.DO_NOTHING));
@@ -168,8 +168,8 @@ public final class SeamCrossing {
 			if (toFace == SeamLayout.SPACE) {
 				((GravityEntityAccess) entity).cubism$setSpaceFace(SeamInteraction.regionFace(layout, entity.getX(), entity.getZ()));
 			}
-			// Vanilla moves the passengers by their unturned offset and turns only their yaw. Each passenger gets its
-			// own turned transition after the vehicle, so that a rider keeps its view.
+			// 原版按未旋转的偏移移动乘客，只旋转其偏航角。每个乘客在载具之后
+			// 获得各自旋转后的过渡，这样骑乘者能保持其视角。
 			List<Entity> passengers = new ArrayList<>();
 			entity.getIndirectPassengers().forEach(passengers::add);
 			List<TeleportTransition> passengerTransitions = new ArrayList<>();
@@ -184,35 +184,35 @@ public final class SeamCrossing {
 				carrySteps(layout, cart, behavior, SeamInteraction.regionFace(layout, entity.getX(), entity.getZ()), toFace, transitions.get(i));
 			}
 			stopPath(entity.teleport(transitions.get(i)));
-			// Vanilla sends a rider the teleport of its vehicle at once, between the position updates of every few ticks.
-			// The client eased the vehicle to it and then stood still until the next update, a bob in the ride. The
-			// updates start again from this tick. The client of the experimental minecart physics eases through every
-			// update in three ticks: an update one tick after the last held one step alone, and the cart slowed to a third.
+			// 原版会立即向骑乘者发送其载具的传送，夹在每隔几刻一次的位置更新之间。
+			// 客户端将载具平滑过渡到该位置，然后静止直到下一次更新，造成骑乘时的一次颠簸。
+			// 位置更新从这一刻起重新开始。实验性矿车物理的客户端会在三刻内平滑经过每次
+			// 更新：在上一次之后一刻到达的更新会单独停留一步，矿车速度降为三分之一。
 			if (!passengers.isEmpty() && !(entity instanceof AbstractMinecart cart && cart.getBehavior() instanceof NewMinecartBehavior)) {
 				entity.syncPosition = true;
 			}
 			for (int j = 0; j < passengers.size(); j++) {
 				TeleportTransition passengerTransition = passengerTransitions.get(j);
-				// The client of a rider turns its look when the vehicle arrives in the new region (CubeFlight.carriedAcross).
-				// A rotation packet from here came before the vehicle and turned the view a tick early.
+				// 骑乘者的客户端会在载具到达新区域时旋转其视角（CubeFlight.carriedAcross）。
+				// 从这里发出的旋转数据包会先于载具到达，使视野提前一刻旋转。
 				stopPath(passengers.get(j).teleport(passengerTransition));
 			}
 		}
 	}
 
 	/**
-	 * The steps of the experimental minecart physics that this tick went, which the client eases through, move with the
-	 * cart into the new region, and the place on the rail across ends them. Steps in two regions eased the cart through
-	 * the void between them.
+	 * 本刻中实验性矿车物理所走的各步（客户端会平滑经过它们）随矿车一起
+	 * 移入新区域，并以对面铁轨上的位置作为结束。分处两个区域的步会使矿车平滑穿过
+	 * 它们之间的虚空。
 	 */
 	private static void carrySteps(SeamLayout layout, AbstractMinecart cart, NewMinecartBehavior behavior, int from, int to, TeleportTransition end) {
 		int[] m = layout.motion(from, to);
 		boolean flipped = cart.isFlipped();
 		behavior.lerpSteps.replaceAll(step -> turnedStep(m, step, cart));
-		// The client eases on from where it drew the cart to this end, and does not go to the place of the teleport.
+		// 客户端从它绘制矿车的位置继续平滑过渡到这一终点，而不会前往传送的位置。
 		Vec3 last = behavior.lerpSteps.isEmpty() ? end.position() : behavior.lerpSteps.getLast().position();
 		if (behavior.lerpSteps.isEmpty() || last.distanceToSqr(end.position()) > 1.0E-10) {
-			// The cart points along the way across the gap between the two rails, as on a slope.
+			// 矿车沿着两条铁轨之间穿越间隙的路径朝向，就像在斜坡上一样。
 			Vec3 across = end.position().subtract(last);
 			float[] rotation = across.horizontalDistanceSqr() > 1.0E-10 ? stepRotation(across, flipped) : new float[] {end.yRot(), end.xRot()};
 			behavior.lerpSteps.add(new NewMinecartBehavior.MinecartStep(end.position(), end.deltaMovement(), rotation[0], rotation[1], (float) Math.max(across.length(), 1.0E-3)));
@@ -220,12 +220,12 @@ public final class SeamCrossing {
 	}
 
 	/**
-	 * A step of the experimental minecart physics moved into another face region, with the cart pointing the same way.
-	 * The step turns about the middle of the cart, as the cart does (see {@link #turned}). About its feet the steps came
-	 * out 0.35 blocks from the cart, and the cart went back and forth between them.
+	 * 实验性矿车物理的一步，移入另一个面区域，矿车朝向保持不变。
+	 * 该步绕矿车中部旋转，与矿车本身一样（见 {@link #turned}）。若绕脚部旋转，各步会
+	 * 偏离矿车 0.35 格，矿车会在它们之间来回移动。
 	 * <p>
-	 * The client does not know {@code isFlipped} of the server, but a wrong one reverses the step and then the turned
-	 * step back, which gives the same step.
+	 * 客户端不知道服务器的 {@code isFlipped}，但错误的值会先反转该步，再反转旋转后的
+	 * 步，结果得到相同的步。
 	 */
 	public static NewMinecartBehavior.MinecartStep turnedStep(int[] m, NewMinecartBehavior.MinecartStep step, AbstractMinecart cart) {
 		boolean flipped = cart.isFlipped();
@@ -235,31 +235,31 @@ public final class SeamCrossing {
 		double pitch = Math.toRadians(xRot);
 		Vec3 facing = SeamInteraction.rotate(m, new Vec3(Math.cos(yaw) * Math.cos(pitch), Math.sin(pitch), Math.sin(yaw) * Math.cos(pitch)));
 		Vec3 heading = facing.horizontal();
-		// A cart that goes at the edge points straight up or down in the new region, and the yaw of the rest was noise:
-		// the cart spun from step to step. Up goes on away from the edge, as over the top of it.
+		// 在棱处行驶的矿车在新区域中会直指上方或下方，其余部分的偏航角只是噪声：
+		// 矿车会在各步之间打转。向上方向延续为远离棱的方向，就像越过棱顶一样。
 		if (heading.lengthSqr() < 1.0E-6) {
 			heading = SeamInteraction.rotate(m, new Vec3(0.0, -1.0, 0.0)).horizontal().scale(Math.signum(facing.y));
 		}
-		// The pitch is the one of the turned facing. The pitch of a rail is at most 45 degrees, but a turned one is up
-		// to 90: held to 45, the cart lay flatter than its way near the edge and then tipped over at the crossing.
+		// 俯仰角取旋转后朝向的俯仰角。铁轨的俯仰角最多 45 度，但旋转后的可达
+		// 90 度：若限制在 45 度，矿车在棱附近会比其路径更平，然后在穿越时翻倒。
 		float yRotTurned = stepYaw(heading);
 		float xRotTurned = (float) Math.toDegrees(Math.asin(Math.clamp(facing.y, -1.0, 1.0)));
 		return new NewMinecartBehavior.MinecartStep(turnedFeet(m, cart, step.position()), SeamInteraction.rotate(m, step.movement()),
 			flipped ? yRotTurned + 180.0F : yRotTurned, flipped ? -xRotTurned : xRotTurned, step.weight());
 	}
 
-	/** The feet of {@code entity} at {@code feet} moved by the face motion {@code m} about its middle, as {@link #turned} turns a body. */
+	/** {@code entity} 位于 {@code feet} 的脚部位置，经面变换 {@code m} 绕其中部移动后的结果，与 {@link #turned} 旋转物体的方式相同。 */
 	public static Vec3 turnedFeet(int[] m, Entity entity, Vec3 feet) {
 		double halfHeight = entity.getBbHeight() / 2.0;
 		return SeamInteraction.move(m, feet.add(0.0, halfHeight, 0.0)).subtract(0.0, halfHeight, 0.0);
 	}
 
-	/** The yaw of the experimental minecart physics for a cart that moves along {@code direction}. */
+	/** 实验性矿车物理中，沿 {@code direction} 移动的矿车的偏航角。 */
 	private static float stepYaw(Vec3 direction) {
 		return 180.0F - (float) Math.toDegrees(Math.atan2(direction.z, direction.x));
 	}
 
-	/** The yaw and pitch of the experimental minecart physics for a cart that moves along {@code direction}. */
+	/** 实验性矿车物理中，沿 {@code direction} 移动的矿车的偏航角和俯仰角。 */
 	private static float[] stepRotation(Vec3 direction, boolean flipped) {
 		float yRot = stepYaw(direction);
 		float xRot = Math.clamp((float) Math.toDegrees(Math.atan2(direction.y, direction.horizontalDistance())), -45.0F, 45.0F);
@@ -267,11 +267,11 @@ public final class SeamCrossing {
 	}
 
 	/**
-	 * Moves a minecart from the last rail before an edge onto the rail that goes on across it, or returns null. The
-	 * rail across reads as air from this face, as a rail cannot turn 90 degrees, so vanilla runs the cart off the end:
-	 * it dropped onto the next face with its speed turned downward and rolled back. The handoff starts on the outer
-	 * half of the last rail, where the cart stopped against the next face, and keeps the speed, turned to point away
-	 * from the edge.
+	 * 将矿车从棱前的最后一段铁轨移到越过棱继续延伸的铁轨上，否则返回 null。从这个面
+	 * 看，对面的铁轨读作空气，因为铁轨无法旋转 90 度，所以原版会让矿车驶出末端：
+	 * 它会以朝下旋转的速度落到下一个面上并滚回来。交接从最后一段铁轨的外侧
+	 * 半段开始（矿车在那里抵住下一个面而停下），并保持速度，旋转为指向远离
+	 * 棱的方向。
 	 */
 	public static @Nullable TeleportTransition railHandoff(ServerLevel level, SeamLayout layout, Entity entity, int region) {
 		if (!(entity instanceof AbstractMinecart cart)) {
@@ -283,7 +283,7 @@ public final class SeamCrossing {
 		}
 		BlockPos rail = cart.getCurrentBlockPosOrRailBelow();
 		if (!BaseRailBlock.isRail(level.getBlockState(rail))) {
-			// The experimental physics moves the cart to the end of the last rail before it finds no rail after it.
+			// 实验性物理会先把矿车移到最后一段铁轨的末端，然后才发现其后没有铁轨。
 			BlockPos behind = BlockPos.containing(cart.position().subtract(velocity.horizontal().normalize().scale(0.5)));
 			rail = BaseRailBlock.isRail(level.getBlockState(behind)) ? behind : behind.below();
 		}
@@ -300,7 +300,7 @@ public final class SeamCrossing {
 			}
 			BlockPos next = rail.offset(exit.getX(), 0, exit.getZ());
 			TeleportTransition handoff = null;
-			// The next rail can be a block up or down, as on a slope. A rail on this face there is plain track.
+			// 下一段铁轨可能高一格或低一格，就像在斜坡上一样。那里若是这个面上的铁轨，就是普通轨道。
 			for (BlockPos cell : List.of(next.above(), next, next.below())) {
 				if (layout.insideWedge(cell.getX(), cell.getY(), cell.getZ())) {
 					if (BaseRailBlock.isRail(level.getBlockState(cell))) {
@@ -318,9 +318,9 @@ public final class SeamCrossing {
 	}
 
 	/**
-	 * The place on the rail across an edge near {@code cell}, a position past the wedge of {@code region}: a rail of the
-	 * owner face, within a block of the owner position, that has an exit toward the edge. The nearest one to the turned
-	 * cart wins.
+	 * 在 {@code cell} 附近越过棱的对面铁轨上的位置，{@code cell} 是位于 {@code region} 楔形之外的位置：
+	 * 即所属面上、距所属位置一格以内、且有朝向棱的出口的铁轨。距旋转后
+	 * 矿车最近的那个胜出。
 	 */
 	private static @Nullable TeleportTransition railAcross(ServerLevel level, SeamLayout layout, AbstractMinecart cart, int region, BlockPos cell, Vec3i exit) {
 		BlockPos owner = SeamInteraction.loadedOwner(level, layout, cell);
@@ -351,30 +351,30 @@ public final class SeamCrossing {
 		if (best == null) {
 			return null;
 		}
-		// The cart keeps its yaw relative to the direction it moves in, so its flipped state stays right. The yaw of the
-		// experimental physics turns the other way.
+		// 矿车保持其相对于移动方向的偏航角，因此其翻转状态保持正确。实验性
+		// 物理的偏航角朝相反方向旋转。
 		float turn = (float) Math.toDegrees(Math.atan2(away.z, away.x) - Math.atan2(exit.getZ(), exit.getX()));
 		float yRot = cart.getYRot() + (cart.getBehavior() instanceof NewMinecartBehavior ? -turn : turn);
-		// The cart arrives where the turn put it along the rail, but not closer to the edge than the end of the rail.
+		// 矿车到达旋转后沿铁轨所处的位置，但不会比铁轨末端更靠近棱。
 		RailShape shape = railShape(level.getBlockState(best));
 		double along = (turned.x - best.getX() - 0.5) * away.x + (turned.z - best.getZ() - 0.5) * away.z;
 		along = Math.clamp(along, -RAIL_EDGE_INSET, 0.5);
 		double x = best.getX() + 0.5 + away.x * along;
 		double z = best.getZ() + 0.5 + away.z * along;
 		return new TeleportTransition(level, new Vec3(x, best.getY() + 0.0625 + railHeight(shape, x - best.getX(), z - best.getZ()), z),
-			// The way on from the rail end, which the guide gives the speed of the cart when it gets there.
+			// 从铁轨末端继续前进的方向，引导会在矿车到达时赋予其该方向上的速度。
 			new Vec3(away.x, 0.0, away.z), yRot, cart.getXRot(), TeleportTransition.DO_NOTHING);
 	}
 
-	/** The way away from the edge on the face {@code to}, for something that comes from the face {@code from}: the down of {@code from}, turned. */
+	/** 对于来自面 {@code from} 的物体，在面 {@code to} 上远离棱的方向：即旋转后的 {@code from} 的下方。 */
 	public static Vec3 awayFromEdge(SeamLayout layout, int from, int to) {
 		return SeamInteraction.rotate(layout.motion(from, to), new Vec3(0.0, -1.0, 0.0));
 	}
 
 	/**
-	 * The rail of the next face that a rail at {@code rail} meets across the edge on its side {@code way}, or null. As
-	 * in vanilla, the neighbor rail is beside it, one block up or one block down. Past the wedge, those cells are read
-	 * at their owners. A rail on this face there is a vanilla neighbor, and the result is null.
+	 * 位于 {@code rail} 的铁轨在其 {@code way} 一侧越过棱所连接的下一个面的铁轨，否则为 null。与
+	 * 原版一样，相邻铁轨位于其旁边、高一格或低一格处。在楔形之外，这些格在其所属位置
+	 * 读取。那里若是这个面上的铁轨，则属于原版相邻关系，结果为 null。
 	 */
 	public static @Nullable BlockPos railMeeting(ServerLevel level, SeamLayout layout, BlockPos rail, Direction way) {
 		BlockPos next = rail.relative(way);
@@ -387,33 +387,33 @@ public final class SeamCrossing {
 		return null;
 	}
 
-	/** The side of the rail at {@code across} that faces the edge it shares with the face of {@code from}. */
+	/** 位于 {@code across} 的铁轨朝向其与 {@code from} 所在面共享的棱的那一侧。 */
 	public static Direction towardEdge(SeamLayout layout, BlockPos from, BlockPos across) {
 		Vec3 away = awayFromEdge(layout, layout.faceIndexAt(from.getX()), layout.faceIndexAt(across.getX()));
 		return Direction.getApproximateNearest(-away.x, 0.0, -away.z);
 	}
 
 	/**
-	 * True when the rail at {@code pos} can take a connection on its side {@code side}: it has one there, or it has a
-	 * free end, as in vanilla. A straight rail, such as a powered rail, takes it only in line with the end it keeps.
+	 * 当位于 {@code pos} 的铁轨能在其 {@code side} 一侧接受连接时为 true：它在那里已有连接，或者有一个
+	 * 空闲的端点，与原版相同。直铁轨（例如动力铁轨）只在与其保留的端点成一直线时接受连接。
 	 */
 	public static boolean railCanMeet(ServerLevel level, SeamLayout layout, BlockPos pos, Direction side) {
 		return railShapeMeeting(level, layout, pos, side) != null;
 	}
 
-	/** True when a rail in {@code state} has an end on its side {@code side}. */
+	/** 当处于 {@code state} 的铁轨在其 {@code side} 一侧有端点时为 true。 */
 	public static boolean railShapeEnds(BlockState state, Direction side) {
 		return railEnds(railShape(state)).contains(side);
 	}
 
-	/** The two sides of a rail of {@code shape} that it ends on. */
+	/** 形状为 {@code shape} 的铁轨两端所在的两个侧面。 */
 	private static List<Direction> railEnds(RailShape shape) {
 		Pair<Vec3i, Vec3i> exits = AbstractMinecart.exits(shape);
 		return List.of(Direction.getApproximateNearest(exits.getFirst().getX(), 0.0, exits.getFirst().getZ()),
 			Direction.getApproximateNearest(exits.getSecond().getX(), 0.0, exits.getSecond().getZ()));
 	}
 
-	/** Turns the rail at {@code pos} to connect on its side {@code side}, when it can (see {@link #railCanMeet}). */
+	/** 在可行时（见 {@link #railCanMeet}），将位于 {@code pos} 的铁轨转向，使其在 {@code side} 一侧连接。 */
 	public static void meetRail(ServerLevel level, SeamLayout layout, BlockPos pos, Direction side) {
 		BlockState state = level.getBlockState(pos);
 		RailShape shape = railShapeMeeting(level, layout, pos, side);
@@ -457,14 +457,14 @@ public final class SeamCrossing {
 		return north ? (east ? RailShape.NORTH_EAST : RailShape.NORTH_WEST) : (east ? RailShape.SOUTH_EAST : RailShape.SOUTH_WEST);
 	}
 
-	/** The shape of a rail block. */
+	/** 铁轨方块的形状。 */
 	public static RailShape railShape(BlockState rail) {
 		return rail.getValue(((BaseRailBlock) rail.getBlock()).getShapeProperty());
 	}
 
 	/**
-	 * The way along a rail of {@code shape}, from its first exit to its second: a level unit way, and on an ascending
-	 * rail 1 up or down, as it rises one block over one block though its exits are two blocks apart.
+	 * 沿形状为 {@code shape} 的铁轨从其第一个出口到第二个出口的方向：一个水平单位方向，在上坡
+	 * 铁轨上再加上 1 的上升或下降，因为它在一格内上升一格，尽管其两个出口相距两格。
 	 */
 	public static Vec3 railWay(RailShape shape) {
 		Pair<Vec3i, Vec3i> exits = AbstractMinecart.exits(shape);
@@ -472,7 +472,7 @@ public final class SeamCrossing {
 		return new Vec3(span.getX(), 0.0, span.getZ()).normalize().add(0.0, Math.signum(span.getY()), 0.0);
 	}
 
-	/** How high a cart stands on a rail of {@code shape} above the bottom of the rail, at a place within the block. */
+	/** 矿车在形状为 {@code shape} 的铁轨上、在方块内某处时，高出铁轨底部多少。 */
 	private static double railHeight(RailShape shape, double x, double z) {
 		return switch (shape) {
 			case ASCENDING_EAST -> x;
@@ -484,16 +484,16 @@ public final class SeamCrossing {
 	}
 
 	/**
-	 * The speed that a rail slope adds to a cart under the turned gravity over a rounded edge, or null where gravity
-	 * points straight down and vanilla adds it. Vanilla pulls a cart down an ascending rail by the storage down. Both
-	 * faces fall toward the diagonal in storage, so a cart that crossed an edge met a slope up and rolled back. This
-	 * pull is the part of gravity along the rail: the same as vanilla under straight gravity, so a 45 degree rail on
-	 * the diagonal is level, and a flat rail across the turn is a slope.
+	 * 在圆角棱上旋转后的重力作用下，铁轨坡度给矿车增加的速度；在重力竖直向下、由原版
+	 * 负责增加速度的地方为 null。原版按存储坐标的下方把矿车沿上坡铁轨向下拉。两个
+	 * 面在存储中都朝对角线下落，因此越过棱的矿车会遇到上坡并滚回。这个
+	 * 拉力是重力沿铁轨的分量：在竖直重力下与原版相同，因此对角线上 45 度的铁轨
+	 * 是水平的，而横跨旋转区的平铁轨则是斜坡。
 	 * <p>
-	 * Gravity only reaches 45 degrees on the diagonal, so a 45 degree rail across a cut corner is steeper than level
-	 * on both sides and the seam was the bottom of a dip. An edge rides as a hill instead, like the edge of a cube
-	 * under gravity toward its center: the rails within {@link #LEVEL_TOP} of the diagonal are level, and a rail that
-	 * pulls toward the edge farther out pulls away from it as a flat rail there does.
+	 * 重力只在对角线上才达到 45 度，因此横跨切角的 45 度铁轨在两侧都比水平更陡，
+	 * 接缝曾是一个凹陷的底部。现在棱改为像小丘一样行驶，就像重力指向立方体中心时
+	 * 立方体的棱：距对角线 {@link #LEVEL_TOP} 以内的铁轨是水平的，而更外侧朝棱牵引的
+	 * 铁轨会像那里的平铁轨一样改为向远离棱的方向牵引。
 	 */
 	public static @Nullable Vec3 slopePull(AbstractMinecart cart, RailShape shape, double slideSpeed) {
 		SeamLayout layout = SeamLayout.of(cart.level());
@@ -508,12 +508,12 @@ public final class SeamCrossing {
 		Vec3 way = railWay(shape);
 		Vec3 flat = way.horizontal().normalize();
 		Vec3 along = way.normalize();
-		// On a 45 degree rail under straight gravity this is the horizontal slideSpeed of vanilla.
+		// 在竖直重力下的 45 度铁轨上，这就是原版的水平 slideSpeed。
 		double pull = gravity.dot(along) * 2.0 * slideSpeed;
-		// The level part of gravity points away from the edge.
+		// 重力的水平分量指向远离棱的方向。
 		double level = flat.x * gravity.x + flat.z * gravity.z;
 		double tilt = Math.toDegrees(Math.atan2(Math.abs(level), -gravity.y));
-		// The turn is fastest on the diagonal, about 56 / radius degrees per block (CubeGravity.airGravity).
+		// 在对角线上旋转最快，约为每格 56 / radius 度（CubeGravity.airGravity）。
 		if (tilt >= 45.0 - LEVEL_TOP * 56.0 / layout.gravity.turnRadius()) {
 			return Vec3.ZERO;
 		}
@@ -525,11 +525,11 @@ public final class SeamCrossing {
 	}
 
 	/**
-	 * Moves a cart that crosses an edge one tick along the gap between the rail it left and the rail across, straight
-	 * at its speed, in place of the minecart physics. The gap is a block or two along the curve with no rail in either
-	 * face, and a jump over it sped the cart up for a moment, which the rider felt. Returns -1 when the cart is not
-	 * guided, or else the part of this tick that the minecart physics still moves the cart: more than 0 only on the
-	 * tick it gets to the rail. Else a fast cart lost most of that tick, a hitch.
+	 * 让越过棱的矿车沿其离开的铁轨与对面铁轨之间的间隙以其速度直线移动一刻，
+	 * 以代替矿车物理。该间隙沿曲线有一两格长，两个面上都没有铁轨，
+	 * 跳过它会让矿车瞬间加速，骑乘者能感觉到。当矿车未被引导时返回 -1，
+	 * 否则返回本刻中矿车物理仍要移动矿车的部分：只有在到达铁轨的那一刻才大于 0。
+	 * 否则快速矿车会损失该刻的大部分，造成一次卡顿。
 	 */
 	public static double guideAcross(AbstractMinecart cart) {
 		Guide guide = GUIDED.get(cart);
@@ -544,7 +544,7 @@ public final class SeamCrossing {
 			GUIDED.remove(cart);
 			guidedStep(cart, way);
 			cart.setPos(arrival.position());
-			// The cart goes on at the speed it crossed the gap with, away from the edge.
+			// 矿车以穿越间隙时的速度继续前进，远离棱。
 			cart.setDeltaMovement(arrival.deltaMovement().scale(speed * guide.velocity()));
 			cart.setYRot(arrival.yRot());
 			return 1.0 - left / speed;
@@ -563,10 +563,10 @@ public final class SeamCrossing {
 	}
 
 	/**
-	 * Adds the move of a guided cart of the experimental physics to the steps that the client eases through, weighted
-	 * by its length as the physics weights its steps. A tick without steps went to the client as one step of weight 1,
-	 * and the step of the tick that got to the rail weighed only the part of the physics. The client shares out its
-	 * time by weight: the cart crawled over the gap and then jumped forward by two steps.
+	 * 将实验性物理中受引导矿车的移动加入客户端要平滑经过的各步中，并像物理对其各步
+	 * 加权那样按长度加权。没有步的刻曾以权重为 1 的单步发给客户端，而
+	 * 到达铁轨那一刻的步只按物理所占的部分加权。客户端按权重分配其
+	 * 时间：矿车在间隙上缓慢爬行，然后向前跳了两步。
 	 */
 	private static void guidedStep(AbstractMinecart cart, Vec3 move) {
 		if (cart.getBehavior() instanceof NewMinecartBehavior behavior && move.lengthSqr() > 1.0E-10) {
@@ -576,8 +576,8 @@ public final class SeamCrossing {
 	}
 
 	/**
-	 * The region that an entity in {@code region} moves to for space, see {@link SeamLayout#spaceHandoff}, or -1. A
-	 * Steadfast lock brings it back only to the face of the lock.
+	 * 位于 {@code region} 的实体进入太空时移往的区域，见 {@link SeamLayout#spaceHandoff}，否则为 -1。
+	 * Steadfast 锁定只会把它带回锁定的那个面。
 	 */
 	public static int spaceTarget(SeamLayout layout, Entity entity, int region, double slack) {
 		Vec3 center = entity.getBoundingBox().getCenter();
@@ -585,9 +585,9 @@ public final class SeamCrossing {
 	}
 
 	/**
-	 * The pull on an entity in space, in the frame of the space region, or null when the entity is not in space. A
-	 * Steadfast lock pulls along the down of its face at full strength, without end. Else the pull is
-	 * {@code CubeGravity.spacePull}, which is zero past the exosphere.
+	 * 太空中实体所受的拉力，处于太空区域的坐标系中；当实体不在太空中时为 null。
+	 * Steadfast 锁定以全强度沿其面的下方无限牵引。否则拉力为
+	 * {@code CubeGravity.spacePull}，在外逸层之外为零。
 	 */
 	public static @Nullable Vec3 spacePull(SeamLayout layout, Entity entity) {
 		if (layout.regionAt(Mth.floor(entity.getX()), Mth.floor(entity.getZ())) != SeamLayout.SPACE) {
@@ -603,7 +603,7 @@ public final class SeamCrossing {
 		return pull == null ? Vec3.ZERO : pull;
 	}
 
-	/** False on the server while a chunk under the box is not loaded, where a block read would wait for it. */
+	/** 在服务器上，当包围盒下方的区块未加载时为 false，此时读取方块会等待其加载。 */
 	private static boolean loaded(Level level, AABB box) {
 		if (level instanceof ServerLevel server) {
 			for (int chunkX = SectionPos.blockToSectionCoord(box.minX); chunkX <= SectionPos.blockToSectionCoord(box.maxX); chunkX++) {
@@ -617,7 +617,7 @@ public final class SeamCrossing {
 		return true;
 	}
 
-	/** A path holds block positions of the old region. The mob plans a new one on its next tick. */
+	/** 路径保存的是旧区域的方块坐标。生物会在下一刻规划新路径。 */
 	private static void stopPath(@Nullable Entity entity) {
 		if (entity instanceof Mob mob) {
 			mob.getNavigation().stop();
@@ -625,14 +625,14 @@ public final class SeamCrossing {
 	}
 
 	/**
-	 * True when the entity at the new feet position is free of blocks and has ground under it or a fluid around it in
-	 * the new frame. Without the ground, a jump over the diagonal would cross, fall in the new gravity and cross back.
-	 * A swimmer has no ground, and before the fluid counted it crossed only at the forced margin.
+	 * 当位于新脚部位置的实体不与方块重叠，并且在新坐标系中其下方有地面或周围有流体时为 true。
+	 * 没有地面时，越过对角线的跳跃会穿越过去，在新重力下坠落，然后再穿越回来。
+	 * 游泳者没有地面，在计入流体之前，它只会在强制边距处穿越。
 	 */
 	public static boolean landsOn(Level level, Entity entity, Vec3 feet) {
 		AABB box = entity.getBoundingBox().move(feet.subtract(entity.position()));
-		// A block read in a chunk that is not loaded makes the server thread wait for it, and a chunk that has to
-		// generate first held a tick for 8 s. The entity crosses once the chunk is there.
+		// 在未加载的区块中读取方块会让服务器线程等待它，而必须先生成的区块
+		// 曾使一刻卡住 8 秒。区块就绪后实体才会穿越。
 		if (!loaded(level, box)) {
 			return false;
 		}
@@ -640,19 +640,19 @@ public final class SeamCrossing {
 			&& (!level.noBlockCollision(entity, box.move(0.0, -GROUND_DEPTH, 0.0)) || level.containsAnyLiquid(box));
 	}
 
-	/** The player that steers a vehicle, whose client moves the vehicle and so makes its crossing, else null. */
+	/** 操控载具的玩家，其客户端移动该载具并因此完成其穿越；否则为 null。 */
 	public static @Nullable Player ridden(Entity vehicle) {
 		return vehicle.getControllingPassenger() instanceof Player player ? player : null;
 	}
 
-	/** True when the player flies with an elytra or in creative or spectator mode, which uses the frame of the air. */
+	/** 当玩家使用鞘翅飞行，或处于创造模式或旁观模式飞行（使用空中坐标系）时为 true。 */
 	public static boolean flies(Player player) {
 		return !player.isPassenger() && (player.isFallFlying() || player.getAbilities().flying);
 	}
 
 	/**
-	 * The eye of a player as the client camera shows it: along the up of the air, about the center of the body.
-	 * The crosshair starts there, so rays of the server that must hit the same block start there too.
+	 * 客户端摄像机所显示的玩家眼睛位置：沿空中坐标系的上方，围绕身体中心。
+	 * 准星从那里出发，因此服务器上必须命中同一方块的射线也从那里出发。
 	 */
 	public static Vec3 shownEye(Player player, Vec3 vanillaEye) {
 		SeamLayout layout = SeamLayout.of(player.level());
@@ -665,26 +665,26 @@ public final class SeamCrossing {
 	}
 
 	/**
-	 * Room kept between the eye and a block, so that the corners of the near plane of the view (0.05 ahead) do not
-	 * reach into it either. With a field of view of 110 (Quake Pro) and the sprint widening on a wide screen they lie
-	 * about 0.21 from the eye. The vanilla eye keeps 0.3 to the side of the body box.
+	 * 在眼睛与方块之间保留的空间，使视野近平面（前方 0.05）的角点也不会
+	 * 伸入方块。在视野为 110（Quake Pro）并且在宽屏上叠加疾跑加宽时，它们距
+	 * 眼睛约 0.21。原版眼睛与身体包围盒侧面保持 0.3 的距离。
 	 */
 	private static final double EYE_MARGIN = 0.22;
 
 	/**
-	 * The eye along the up of the air frame, held out of blocks. That eye leaves the upright box of the body over an
-	 * edge, by up to 0.2 blocks at a seam, and against a wall it showed and picked through the wall. It goes back on the
-	 * way to the vanilla eye, which stays inside the box, to the last point where it is clear. The first step is
-	 * found walking, so that a thin block on the way still stops it.
+	 * 沿空中坐标系上方的眼睛位置，保持在方块之外。在棱上，该眼睛位置会离开身体的竖直
+	 * 包围盒，在接缝处最多 0.2 格，贴着墙时会透过墙显示和选取方块。它沿着
+	 * 通往原版眼睛位置（始终在包围盒内）的路径退回到最后一个无遮挡的点。第一步通过
+	 * 逐步行进求得，因此路径上的薄方块仍会阻挡它。
 	 */
 	public static Vec3 clearEye(Entity entity, Vec3 vanillaEye, Vec3 wanted) {
 		if (vanillaEye.distanceToSqr(wanted) < 1.0E-8) {
 			return wanted;
 		}
 		Level level = entity.level();
-		// A block within the margin of the vanilla eye, such as a ceiling at the top of a jump, only stops the eye where
-		// it comes closer than the vanilla eye is. Vanilla shows it well there, and with the full margin the eye snapped
-		// back to the vanilla eye on every jump.
+		// 位于原版眼睛位置边距内的方块（例如跳跃最高点处的天花板），只在比原版眼睛位置
+		// 更近的地方才阻挡眼睛。原版在那里显示得很好，若使用完整边距，眼睛位置会在每次跳跃时
+		// 突然跳回原版眼睛位置。
 		List<AABB> near = boxes(level, entity, vanillaEye);
 		int steps = 8;
 		for (int i = 1; i <= steps; i++) {
@@ -715,7 +715,7 @@ public final class SeamCrossing {
 		return true;
 	}
 
-	/** The distance from a point to a box along the axis where it is largest, as the margin cube measures it. */
+	/** 点到包围盒沿距离最大的轴的距离，与边距立方体的测量方式相同。 */
 	private static double gap(Vec3 p, AABB box) {
 		double x = Math.max(Math.max(box.minX - p.x, p.x - box.maxX), 0.0);
 		double y = Math.max(Math.max(box.minY - p.y, p.y - box.maxY), 0.0);
@@ -736,7 +736,7 @@ public final class SeamCrossing {
 		return boxes;
 	}
 
-	/** Where a crossing to another face puts an entity: its position, velocity and look in the region of that face. */
+	/** 穿越到另一个面时实体被放置的位置：其在该面区域中的位置、速度和视角。 */
 	public record Turned(Vec3 position, Vec3 velocity, float yRot, float xRot) {}
 
 	private static TeleportTransition transition(ServerLevel level, SeamLayout layout, Entity entity, int toFace) {
@@ -746,29 +746,29 @@ public final class SeamCrossing {
 
 	public static Turned turned(SeamLayout layout, Entity entity, int toFace) {
 		int[] m = layout.motion(SeamInteraction.regionFace(layout, entity.getX(), entity.getZ()), toFace);
-		// The body turns about its center, so the entity stands upright in the new frame at the same place.
+		// 身体绕其中心旋转，因此实体在新坐标系中于同一位置直立。
 		double halfHeight = entity.getBbHeight() / 2.0;
 		Vec3 center = SeamInteraction.rotate(m, entity.position().add(0.0, halfHeight, 0.0)).add(m[9], m[10], m[11]);
 		Vec3 look = SeamInteraction.rotate(m, Vec3.directionFromRotation(entity.getXRot(), entity.getYRot()));
-		// The turned downward direction points away from the edge, the way the entity moves on.
+		// 旋转后的向下方向指向远离棱的方向，即实体继续移动的方向。
 		Vec3 away = SeamInteraction.rotate(m, new Vec3(0.0, -1.0, 0.0));
 		float yRot;
 		float xRot;
 		if (entity instanceof Player) {
-			// The camera keeps the exact turned look. A look along the edge normal turns vertical, where it gives no
-			// yaw, so the away direction gives it.
+			// 摄像机保持精确的旋转后视角。沿棱法线方向的视角会旋转为竖直方向，此时无法给出
+			// 偏航角，因此由远离方向给出。
 			Vec3 heading = look.x * look.x + look.z * look.z < 1.0E-6 ? away : look;
 			yRot = (float) Math.toDegrees(Math.atan2(-heading.x, heading.z));
 			xRot = (float) Math.toDegrees(Math.asin(Mth.clamp(-look.y, -1.0, 1.0)));
 		} else if (entity instanceof Projectile && entity.getDeltaMovement().lengthSqr() > 1.0E-7) {
-			// A projectile points along its flight, with its own sign convention, and eases to that direction each
-			// tick. Any other rotation here shows as a swing after the crossing.
+			// 弹射物沿其飞行方向朝向，采用自己的符号约定，并每刻平滑转向该方向。
+			// 此处的任何其他旋转都会在穿越后表现为一次摆动。
 			Vec3 flight = SeamInteraction.rotate(m, entity.getDeltaMovement());
 			yRot = (float) Math.toDegrees(Math.atan2(flight.x, flight.z));
 			xRot = (float) Math.toDegrees(Math.atan2(flight.y, flight.horizontalDistance()));
 		} else {
-			// A body rolls over the edge: the part of its facing toward the edge, which turns up, points away from the
-			// edge instead. Else a boat that comes at the edge a little to the side faces along the edge.
+			// 物体越过棱翻转：其朝向中朝向棱的分量会转为向上，改为指向远离
+			// 棱的方向。否则稍偏一侧驶向棱的船会沿棱方向朝向。
 			Vec3 facing = SeamInteraction.rotate(m, Vec3.directionFromRotation(0.0F, entity.getYRot()));
 			Vec3 heading = new Vec3(facing.x + facing.y * away.x, 0.0, facing.z + facing.y * away.z);
 			yRot = (float) Math.toDegrees(Math.atan2(-heading.x, heading.z));
@@ -778,10 +778,10 @@ public final class SeamCrossing {
 	}
 
 	/**
-	 * The nearest place to the turned feet where the body box is free of blocks, up to {@link #FREE_SEARCH} away. The box
-	 * stands upright in the new frame, and before the crossing it lay along the old one, so a tall box can stick into
-	 * a block beside it. On the client the server then refused the move and set the player back, and the camera looked
-	 * through the world for a frame. A box that stays stuck keeps the turned feet.
+	 * 距旋转后脚部位置最近、身体包围盒不与方块重叠的位置，最远 {@link #FREE_SEARCH}。包围盒
+	 * 在新坐标系中直立，而在穿越之前它沿旧坐标系放置，因此高的包围盒可能会插入
+	 * 旁边的方块。在客户端上，服务器随后会拒绝该移动并将玩家拉回，摄像机会有一帧
+	 * 看穿世界。仍然卡住的包围盒保留旋转后的脚部位置。
 	 */
 	private static Vec3 free(Entity entity, Vec3 feet) {
 		Level level = entity.level();

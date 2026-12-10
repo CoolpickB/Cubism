@@ -1,7 +1,7 @@
 package dev.cubism.client;
 
-/** The player state that the client crossing of {@link CubeFlight} carries into the region of the next face. */
+/** {@link CubeFlight} 的客户端跨越带入下一个面区域的玩家状态。 */
 public interface TurnableAvatarState {
-	/** Applies a seam motion to the stored velocity and cape positions, with the body turning about its center. */
+	/** 对存储的速度和披风位置应用接缝变换，身体绕其中心转动。 */
 	void cubism$turn(int[] motion, double halfHeight);
 }

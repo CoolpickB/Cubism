@@ -9,7 +9,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 
-/** A button for one band of a flat cube, with the icon and name of its block. */
+/** 平坦立方体某一条带的按钮，带有其方块的图标和名称。 */
 final class BandButton extends AbstractButton {
 	private final Runnable onPress;
 	private Block block = Blocks.AIR;

@@ -13,9 +13,8 @@ import net.minecraft.world.level.redstone.Orientation;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Neighbor updates that reach a position outside its wedge go to the block of the face that owns it, in the frame
- * of that face. The block there reacts as it does in vanilla, and reads its neighbors across the seam through the
- * turned states of {@link SeamStates}.
+ * 到达楔形外某位置的邻居更新会转到拥有该位置的面的方块，并处于该面的坐标系中。那里的方块照原版方式响应，
+ * 并通过 {@link SeamStates} 的旋转状态读取接缝对面的邻居。
  */
 public final class SeamUpdates {
 	private SeamUpdates() {}
@@ -31,7 +30,7 @@ public final class SeamUpdates {
 			return;
 		}
 		if (SeamInteraction.loadedOwner((ServerLevel) level, layout, pos) != null) {
-			// The orientation of experimental redstone is in the frame of the source face, so the owner gets none.
+			// 实验性红石的朝向处于源面的坐标系中，所以所有者不获得朝向。
 			original.call(level, level.getBlockState(owner), owner, changed, null, movedByPiston);
 		}
 	}

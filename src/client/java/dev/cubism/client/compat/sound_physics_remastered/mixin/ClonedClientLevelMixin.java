@@ -26,8 +26,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * The copy of the level that Sound Physics reads off the main thread. It copies a square of chunks around the player,
- * and the chunks of the neighbor faces lie elsewhere in storage, so they are copied as well. See {@link SoundSeams}.
+ * Sound Physics 在主线程之外读取的关卡副本。它复制玩家周围的一个正方形范围的区块，
+ * 而相邻面的区块在存储中位于别处，因此也会一并复制。参见 {@link SoundSeams}。
  */
 @Mixin(value = ClonedClientLevel.class, remap = false)
 public abstract class ClonedClientLevelMixin {
@@ -72,7 +72,7 @@ public abstract class ClonedClientLevelMixin {
 		}
 	}
 
-	/** The copied block at a storage position, without the owner lookup. */
+	/** 存储坐标处被复制的方块，不查找所有者。 */
 	@Unique
 	private BlockState cubism$stored(BlockPos pos) {
 		ClonedClientLevel self = (ClonedClientLevel) (Object) this;

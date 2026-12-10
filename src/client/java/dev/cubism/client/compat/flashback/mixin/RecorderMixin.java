@@ -25,10 +25,9 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * A Flashback snapshot rebuilds the join from the state of the client, and the shape of the cube is not part of it.
- * A recording started after the join, and each snapshot after the first, would play back as six wedges in a row. The
- * shape goes right after the login packet, before the chunks, as on a real join: the client chunk cache needs the
- * layout to keep the chunks of the other faces.
+ * Flashback 快照会根据客户端状态重建加入过程，而立方体的形状不在其中。在加入之后开始的录制，以及第一个
+ * 之后的每个快照，回放时都会显示为一排六个楔形。形状紧跟在登录数据包之后、区块之前发送，与真实加入时
+ * 一样：客户端区块缓存需要布局才能保留其他面的区块。
  */
 @Mixin(Recorder.class)
 public abstract class RecorderMixin {
@@ -48,8 +47,7 @@ public abstract class RecorderMixin {
 	}
 
 	/**
-	 * The snapshot reads the chunks of the vanilla storage, and the chunks of neighbor faces are kept outside it. A
-	 * recording started after they loaded would hold only the face of the player.
+	 * 快照读取原版存储中的区块，而相邻面的区块保存在其外。在它们加载之后才开始的录制，将只包含玩家所在的面。
 	 */
 	@Inject(method = "writeChunkDataSnapshot", at = @At("TAIL"))
 	private void cubism$writeSeamChunks(AtomicReferenceArray<LevelChunk> chunksList, ClientChunkCache cache, ClientLevel level,

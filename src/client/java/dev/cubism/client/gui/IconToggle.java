@@ -11,7 +11,7 @@ import net.minecraft.resources.Identifier;
 
 import java.util.function.Consumer;
 
-/** An icon over the cube preview that switches one of its views on and off. A switched off icon is gray. */
+/** 立方体预览上方的图标，用于开关其某个视图。关闭的图标为灰色。 */
 final class IconToggle extends AbstractWidget {
 	private static final int SIZE = 20;
 	private Identifier icon;

@@ -9,7 +9,7 @@ import org.spongepowered.asm.mixin.injection.At;
 
 @Mixin(BlockEntityRenderDispatcher.class)
 public abstract class BlockEntityRenderDispatcherMixin {
-	/** A block entity takes the lightmap of its face, see {@link FaceLightmaps#tag}. */
+	/** 方块实体使用其所在面的光照贴图，参见 {@link FaceLightmaps#tag}。 */
 	@ModifyReturnValue(method = "tryExtractRenderState", at = @At("RETURN"))
 	private <S extends BlockEntityRenderState> S cubism$faceLight(S state) {
 		if (state != null) {

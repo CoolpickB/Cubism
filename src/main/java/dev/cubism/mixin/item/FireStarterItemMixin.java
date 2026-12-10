@@ -12,8 +12,8 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
 /**
- * The fire goes to the owner position of the block beside the clicked face, as the fluid of a bucket does in
- * {@code BucketItemMixin}. Outside the wedge, the client found no place for fire, so it played no sound.
+ * 火会转到被点击面旁边方块的所有者坐标，就像 {@code BucketItemMixin} 中桶的流体那样。
+ * 在楔形之外，客户端找不到放火的位置，因此不会播放声音。
  */
 @Mixin({FlintAndSteelItem.class, FireChargeItem.class})
 public abstract class FireStarterItemMixin {

@@ -20,9 +20,8 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * Outside its wedge, a face region holds cleared air, but the server reads the water and ground of the owner face
- * there. Mobs spawned in that air, and the next tick moved to the owner face. The client showed them for that tick in
- * the cleared air, which is the sky past the edge. The owner face spawns its own mobs.
+ * 在楔形之外，面区域只有被清空的空气，但服务端在那里读取所有者面的水和地面。生物曾在那片空气中生成，
+ * 并在下一刻被移到所有者面。客户端在那一刻把它们显示在被清空的空气中，也就是棱之外的天空。所有者面会生成它自己的生物。
  */
 @Mixin(NaturalSpawner.class)
 public abstract class NaturalSpawnerMixin {
@@ -37,7 +36,7 @@ public abstract class NaturalSpawnerMixin {
 		}
 	}
 
-	/** Mobs placed while a chunk generates take the same rule. */
+	/** 区块生成时放置的生物也遵循相同的规则。 */
 	@WrapOperation(method = "spawnMobsForChunkGeneration", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/SpawnPlacements;isSpawnPositionOk(Lnet/minecraft/world/entity/EntityType;Lnet/minecraft/world/level/LevelReader;Lnet/minecraft/core/BlockPos;)Z"))
 	private static boolean cubism$generatedOnlyInsideWedge(EntityType<?> type, LevelReader reader, BlockPos pos, Operation<Boolean> original, @Local(argsOnly = true) ServerLevelAccessor level) {
 		SeamLayout layout = SeamLayout.of(level.getLevel());

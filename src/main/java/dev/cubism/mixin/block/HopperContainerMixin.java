@@ -16,8 +16,8 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
 /**
- * A hopper or dropper that faces a container across a seam reaches the container of the face that owns the position.
- * The cleared position has no block entity, and a chest cannot turn 90 degrees, so it read as air.
+ * 面向越过接缝的容器的漏斗或投掷器会接触到拥有该坐标的面上的容器。
+ * 被清空的位置没有方块实体，而箱子无法旋转 90 度，因此它被读取为空气。
  */
 @Mixin(HopperBlockEntity.class)
 public abstract class HopperContainerMixin {

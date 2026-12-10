@@ -8,7 +8,7 @@ import net.minecraft.world.item.trading.TradeSet;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Invoker;
 
-/** Lets {@link dev.cubism.loot.ExtraItemSources} add a trade set to the offers of a villager or a trader. */
+/** 让 {@link dev.cubism.loot.ExtraItemSources} 向村民或商人的交易中添加交易组。 */
 @Mixin(AbstractVillager.class)
 public interface AbstractVillagerInvoker {
 	@Invoker("addOffersFromTradeSet")

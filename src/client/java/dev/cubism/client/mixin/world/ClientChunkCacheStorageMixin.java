@@ -36,7 +36,7 @@ public abstract class ClientChunkCacheStorageMixin implements SeamChunkStorageAc
 		if (chunk == null || !SeamClient.isSeamChunk(chunk.getPos().x(), chunk.getPos().z(), centerX, centerZ, radius)) {
 			return null;
 		}
-		// Vanilla drop also unloads the chunk from the level, which clears its block entities and light.
+		// 原版的移除操作还会从关卡中卸载该区块，从而清除其方块实体和光照。
 		if (this.chunks.compareAndSet(index, chunk, null)) {
 			this.chunkCount--;
 			this.onChunkRemoved(chunk);

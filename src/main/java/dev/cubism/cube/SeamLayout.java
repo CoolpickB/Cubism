@@ -25,89 +25,87 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.chunk.ChunkGenerator;
 
 /**
- * Where each cube face is stored in the level. Every face is stored upright, as the pyramid wedge
- * {@code max(|vx|, |vz|) <= vy - centerY}, in its own region along +X. A storage position maps to the cube with
- * {@code cube = A_face * (storage - offset_face - C) + C}, where {@code C = (0, centerY, 0)} and
- * {@code A_face} is the rotation that turns the UP face onto the face.
+ * 每个立方体面在世界中的存储位置。每个面都以直立方式存储，形如金字塔楔形
+ * {@code max(|vx|, |vz|) <= vy - centerY}，位于沿 +X 的各自区域中。存储坐标通过
+ * {@code cube = A_face * (storage - offset_face - C) + C} 映射到立方体，其中 {@code C = (0, centerY, 0)}，
+ * {@code A_face} 是将 UP 面转到该面的旋转。
  */
 public final class SeamLayout {
-	/** Faces in storage order. UP and EAST are next to each other so that their shared edge is the one seam. */
+	/** 按存储顺序排列的面。UP 和 EAST 相邻，因此它们的共享棱就是那一条接缝。 */
 	public static final Direction[] FACES = {Direction.UP, Direction.EAST, Direction.DOWN, Direction.WEST, Direction.SOUTH, Direction.NORTH};
 	/**
-	 * The region of outer space, after the faces. It stores plain cube positions, in the frame of the UP face moved along
-	 * X to {@link #SPACE_X}, so an entity there never crosses a diagonal. It holds what no face can store: the air above
-	 * the top of the storage and the air past the strip of a face, near an edge. Only the overworld has it.
+	 * 外太空区域，位于各面之后。它存储普通的立方体坐标，使用沿 X 移动到 {@link #SPACE_X} 的 UP 面坐标系，因此其中的
+	 * 实体永远不会跨越对角线。它容纳任何面都无法存储的内容：存储顶部之上的空气，以及棱附近面条带之外的空气。
+	 * 只有主世界有它。
 	 */
 	public static final int SPACE = FACES.length;
-	/** The storage X of the cube center in the space region, far from the face strips, which start near 0. */
+	/** 太空区域中立方体中心的存储 X，远离从 0 附近开始的面条带。 */
 	public static final int SPACE_X = -10_000_000;
-	/** Half the width of the space region along X and Z: millions of blocks around the planet. */
+	/** 太空区域沿 X 和 Z 的半宽：行星周围数百万个方块。 */
 	public static final int SPACE_HALF = 8_000_000;
-	/** Blocks above the top of the storage where an entity moves into space, and where it comes back. */
+	/** 实体进入太空以及返回时所在的、高于存储顶部的方块数。 */
 	private static final double SPACE_LEAVE_HEIGHT = 24.0;
 	private static final double SPACE_RETURN_HEIGHT = 8.0;
-	/** Blocks inside the strip edge of a face where an entity moves into space, and where it comes back. */
+	/** 实体进入太空以及返回时所在的、位于面条带边缘以内的方块数。 */
 	private static final double STRIP_LEAVE_MARGIN = 8.0;
 	private static final double STRIP_RETURN_MARGIN = 16.0;
 
-	/** The cube levels that the server sent to this client, by dimension, or null before the first seam payload. */
+	/** 服务端发送给此客户端的立方体世界，按维度存储；在第一个接缝数据包之前为 null。 */
 	private static volatile @Nullable Map<ResourceKey<Level>, SeamLayout> clientLevels;
-	/** The cube levels of the running server. Filled as each level is made, emptied when the server stops. */
+	/** 正在运行的服务端的立方体世界。在每个世界创建时填入，服务端停止时清空。 */
 	private static final Map<ResourceKey<Level>, SeamLayout> SERVER_LEVELS = new ConcurrentHashMap<>();
 	/**
-	 * Layouts of levels that hold a recorded cube without its generator, such as the levels of a Flashback replay. Only
-	 * the tracking of chunks and entities across seams reads them, see {@link #forTracking}. Copied on write: the reads
-	 * are frequent and the writes rare.
+	 * 容纳已录制立方体但没有其生成器的世界的布局，例如 Flashback 回放中的世界。只有跨接缝的区块和实体追踪会读取
+	 * 它们，见 {@link #forTracking}。写时复制：读取频繁而写入罕见。
 	 */
 	private static volatile Map<ServerLevel, SeamLayout> recorded = Map.of();
 	private static final ThreadLocal<Scope> SCOPE = new ThreadLocal<>();
 
-	/** The layout that {@link #withActive} set for this thread. A null layout says that the code works for a generator without a cube. */
+	/** {@link #withActive} 为此线程设置的布局。布局为 null 表示代码服务于没有立方体的生成器。 */
 	private record Scope(@Nullable SeamLayout layout) {}
 
-	/** Below the floor of the Nether, the vanilla heights of its gradients go on one block per block of depth. */
+	/** 在下界地面之下，其梯度的原版高度按每一方块深度对应一个方块继续。 */
 	private static final int NETHER_DEPTH_SPAN = 128;
-	/** Height of the Nether cave, from its floor to the top of its bedrock roof, as in vanilla. */
+	/** 下界洞穴的高度，从其地面到其基岩顶板的顶部，与原版相同。 */
 	private static final int NETHER_CAVE_HEIGHT = 128;
-	/** How much smaller than the overworld face the Nether face is at its lava sea, see {@link #nether}. */
+	/** 下界面在其熔岩海处比主世界面小多少，见 {@link #nether}。 */
 	private static final int NETHER_SCALE = 2;
-	/** The vanilla lava sea level of the Nether. */
+	/** 下界的原版熔岩海平面。 */
 	private static final int NETHER_LAVA_LEVEL = 32;
 	/**
-	 * The least radius of the Nether floor. The Nether of a cube smaller than Dwarf Planet keeps this size, wider than
-	 * half its overworld face, so that its fortress has room.
+	 * 下界地面的最小半径。小于 Dwarf Planet 的立方体的下界保持此尺寸，宽于其主世界面的一半，使其要塞有足够空间。
 	 */
 	private static final int MIN_NETHER_RADIUS = 16;
 
 	public final int radius;
 	public final int centerY;
-	/** The storage Y of the top of a face: the overworld surface, or the floor of the Nether. */
+	/** 面顶部的存储 Y：主世界的地表，或下界的地面。 */
 	public final int surfaceY;
-	/** Height of the open space above the top of a face that the region of the face holds. */
+	/** 面区域所容纳的、面顶部之上开阔空间的高度。 */
 	public final int openHeight;
-	/** True for the Nether, whose 3D terrain noise is read in the frame of each face, see {@link SeamDensity}. */
+	/** 对于下界为 true，其 3D 地形噪声在每个面的坐标系中读取，见 {@link SeamDensity}。 */
 	public final boolean nether;
 	private final int edgeRounding;
 	public final SeamFold fold;
 	public final CubeGravity gravity;
 	public final int innerBedrockRadius;
-	/** Depths under the surface of the top of the deepslate and of the bedrock core, see {@link CubePlanetMath#vanillaDepth}. */
+	/** 深板岩顶部和基岩核心在地表之下的深度，见 {@link CubePlanetMath#vanillaDepth}。 */
 	public final int deepslateDepth;
 	public final int coreDepth;
-	/** Distance between region centers. A wedge is 2(R + open height) + 1 blocks wide at the top, and region edges are chunk-aligned. */
+	/** 区域中心之间的距离。楔形顶部宽 2(R + 开阔高度) + 1 个方块，区域边缘与区块对齐。 */
 	public final int spacing;
 	private int overworldRadius;
 	private Shape shape;
-	/** The land setting of the cube, see {@link CubeSettings#land}. The Nether has no sea, so it keeps 0. */
+	/** 立方体的陆地设置，见 {@link CubeSettings#land}。下界没有海，因此保持为 0。 */
 	private int land;
-	/** The blocks of a flat cube, or null for the terrain of the noise. */
+	/** 平坦立方体的方块；若使用噪声地形则为 null。 */
 	private dev.cubism.worldgen.@Nullable FlatLayers flat;
 	private final int[][] rotations = new int[FACES.length + 1][];
 	private final int[][][] motions = new int[FACES.length + 1][FACES.length + 1][];
-	/** Filled on first use. The search over the 48 rotations ran for each block a collision read across a seam (#19). */
+	/** 首次使用时填充。对 48 种旋转的搜索曾在每个跨接缝读取碰撞的方块上运行（#19）。 */
 	private final @Nullable OctahedralGroup[][] blockRotations = new OctahedralGroup[FACES.length + 1][FACES.length + 1];
 
-	/** The overworld cube of a size with the default rounding and layers. */
+	/** 某尺寸的主世界立方体，使用默认的圆化和分层。 */
 	public SeamLayout(int diameterChunks) {
 		this(diameterChunks, CubePlanetMath.DEFAULT_EDGE_ROUNDING, CubePlanetMath.DEFAULT_DEEPSLATE_DEPTH, CubePlanetMath.DEFAULT_CORE_DEPTH);
 	}
@@ -122,8 +120,8 @@ public final class SeamLayout {
 	}
 
 	/**
-	 * What a client needs to build the same layout as the server: the size, rounding and layers of an overworld cube,
-	 * and whether the layout is the Nether made from that cube. The land and flat settings only shape generation.
+	 * 客户端构建与服务端相同布局所需的信息：主世界立方体的尺寸、圆化和分层，以及该布局是否为由该立方体生成的下界。
+	 * 陆地和平坦设置只影响生成。
 	 */
 	public record Shape(int diameterChunks, int edgeRounding, int deepslateDepth, int coreDepth, boolean nether) {}
 
@@ -139,7 +137,7 @@ public final class SeamLayout {
 	public static SeamLayout of(CubeSettings settings) {
 		int[] depths = settings.layerDepths();
 		SeamLayout layout = new SeamLayout(settings.diameterChunks(), settings.edgeRounding(), depths[0], depths[1]);
-		// A flat cube has no sea, so the land setting would only move the ocean biomes.
+		// 平坦立方体没有海，因此陆地设置只会移动海洋生物群系。
 		layout.land = settings.flat().isPresent() ? 0 : settings.land();
 		layout.flat = settings.flat().orElse(null);
 		return layout;
@@ -147,8 +145,8 @@ public final class SeamLayout {
 
 	private SeamLayout(int radius, int surfaceY, int openHeight, int innerBedrockRadius, int deepslateDepth, int edgeRounding, boolean nether) {
 		this.nether = nether;
-		// The lower bound keeps the vanilla sea level, one block under the surface, on the rounded part of the contour,
-		// where seaLevelAt can solve it.
+		// 下限将原版海平面（地表之下一个方块）保持在等高线的圆化部分上，
+		// 在那里 seaLevelAt 可以求解它。
 		this.edgeRounding = Math.clamp(edgeRounding, CubePlanetMath.MIN_EDGE_ROUNDING, CubePlanetMath.MAX_EDGE_ROUNDING);
 		this.radius = radius;
 		this.overworldRadius = radius;
@@ -173,9 +171,8 @@ public final class SeamLayout {
 	}
 
 	/**
-	 * The Nether of a cube world: a netherrack core whose faces carry the vanilla Nether cave, from the floor at storage
-	 * Y 0 to the roof at 128. Portals map a position on a face to half its distance from the face center, so the core
-	 * is sized for the Nether face at the lava sea to be half as wide as the overworld face.
+	 * 立方体世界的下界：一个下界岩核心，其各面承载原版下界洞穴，从存储 Y 0 处的地面到 128 处的顶板。传送门将面上
+	 * 的位置映射到其与面中心距离的一半处，因此核心的尺寸使下界面在熔岩海处的宽度为主世界面的一半。
 	 */
 	public static SeamLayout nether(SeamLayout overworld) {
 		int radius = Math.max(MIN_NETHER_RADIUS, overworld.radius / NETHER_SCALE - NETHER_LAVA_LEVEL);
@@ -187,37 +184,36 @@ public final class SeamLayout {
 	}
 
 	/**
-	 * The storage Y of a vanilla Y. Ores, carvers, structures and the deepslate rule pick their heights in vanilla Y,
-	 * and the crust bands stretch them to the layers of this cube. Above the surface the two are the same.
+	 * 某个原版 Y 对应的存储 Y。矿石、雕刻器、结构和深板岩规则以原版 Y 选取其高度，地壳层带将它们拉伸到此立方体的
+	 * 各层。在地表之上，两者相同。
 	 */
 	public int storageY(int vanillaY) {
 		int depth = this.surfaceY - vanillaY;
 		return depth <= 0 ? vanillaY : this.surfaceY - Math.round(CubePlanetMath.crustDepth(depth, this.deepslateDepth, this.coreDepth));
 	}
 
-	/** The radius of the overworld cube that this cube belongs to. */
+	/** 此立方体所属的主世界立方体的半径。 */
 	public int overworldRadius() {
 		return this.overworldRadius;
 	}
 
-	/** Blocks that a portal exit stays inside the edges of its face, so that a new portal and its platform fit on the face. */
+	/** 传送门出口与其面的棱保持的方块距离，使新传送门及其平台能放在该面上。 */
 	private static final int PORTAL_EDGE_MARGIN = 8;
 
 	/**
-	 * Where a portal of the overworld or the Nether leads in this level, for an entity at a storage position of
-	 * {@code from}: the same face, with the position on the face scaled by {@link #NETHER_SCALE} about the face center.
-	 * The Nether face is wider than half the overworld face above the lava sea, so its outer part maps past the edge of
-	 * the overworld face. The exit is then moved in to the edge, as vanilla moves an exit in to the world border.
+	 * 在此世界中，主世界或下界的传送门为位于 {@code from} 存储坐标处的实体通往何处：同一个面，面上的位置以面中心
+	 * 为原点按 {@link #NETHER_SCALE} 缩放。下界面在熔岩海之上宽于主世界面的一半，因此其外侧部分会映射到主世界面
+	 * 的棱之外。此时出口会被移回到棱上，就像原版将出口移回世界边界以内一样。
 	 */
 	public BlockPos portalExit(SeamLayout from, double x, double y, double z) {
 		return BlockPos.containing(this.portalPosition(from, x - 0.5, y, z - 0.5).add(0.5, 0.0, 0.5));
 	}
 
-	/** The exact position that {@link #portalExit} maps to, for a position of {@code from} that is not a block. */
+	/** 对于 {@code from} 中非方块的位置，{@link #portalExit} 所映射到的精确位置。 */
 	public Vec3 portalPosition(SeamLayout from, double x, double y, double z) {
 		int face = from.faceIndexAt(Mth.floor(x + 0.5));
 		double scale = this.nether ? 1.0 / NETHER_SCALE : NETHER_SCALE;
-		// The face width at the lava sea, which is also where most portals in the Nether stand.
+		// 熔岩海处的面宽度，这也是下界中大多数传送门所在的位置。
 		double limit = (this.nether ? this.radius + NETHER_LAVA_LEVEL : this.radius) - PORTAL_EDGE_MARGIN;
 		double u = Math.clamp((x - from.offsetX(face)) * scale, -limit, limit);
 		double v = Math.clamp(z * scale, -limit, limit);
@@ -225,8 +221,8 @@ public final class SeamLayout {
 	}
 
 	/**
-	 * The layout that {@link #withActive} set for this thread, or null. Code that runs for a generator but does not
-	 * get it, such as the chunk choice of a structure placement, reads its cube here.
+	 * {@link #withActive} 为此线程设置的布局，或 null。为生成器运行但拿不到生成器的代码，例如结构放置的区块选择，
+	 * 在这里读取其立方体。
 	 */
 	public static @Nullable SeamLayout active() {
 		Scope scope = SCOPE.get();
@@ -234,8 +230,8 @@ public final class SeamLayout {
 	}
 
 	/**
-	 * Runs {@code action} with {@code layout} as the active layout of this thread only, see {@link #active}. The
-	 * Customize screen uses it to generate structures for the settings that it shows, while no level exists.
+	 * 仅在此线程中以 {@code layout} 作为活动布局运行 {@code action}，见 {@link #active}。
+	 * 自定义界面在没有世界存在时用它为其显示的设置生成结构。
 	 */
 	public static <T> T withActive(@Nullable SeamLayout layout, Supplier<T> action) {
 		Scope before = SCOPE.get();
@@ -248,8 +244,7 @@ public final class SeamLayout {
 	}
 
 	/**
-	 * The cube of a generator. A seam generator that made no random state yet, such as the one of the Customize screen,
-	 * has the layout of {@link #withActive}.
+	 * 生成器的立方体。尚未创建随机状态的接缝生成器（例如自定义界面的那个）使用 {@link #withActive} 的布局。
 	 */
 	public static @Nullable SeamLayout of(ChunkGenerator generator) {
 		if (!(generator instanceof NoiseBasedChunkGenerator noise) || !isSeam(noise)) {
@@ -259,7 +254,7 @@ public final class SeamLayout {
 		return own != null ? own : active();
 	}
 
-	/** True for a generator whose settings store a cube in seam regions. */
+	/** 对于其设置将立方体存储在接缝区域中的生成器为 true。 */
 	public static boolean isSeam(NoiseBasedChunkGenerator generator) {
 		return generator.generatorSettings().is(CubismMod.SEAM_SETTINGS) || isNether(generator);
 	}
@@ -268,12 +263,12 @@ public final class SeamLayout {
 		return generator.generatorSettings().is(CubismMod.NETHER_SEAM_SETTINGS);
 	}
 
-	/** The layout of a level whose generator stores the cube in seam regions, or null for any other level. */
+	/** 其生成器将立方体存储在接缝区域中的世界的布局；其他任何世界为 null。 */
 	public static @Nullable SeamLayout of(ServerLevel level) {
 		return of(level.getChunkSource().getGenerator());
 	}
 
-	/** The layout of a level of the running server by its key, for code that has no level, such as map data. */
+	/** 按键获取正在运行的服务端中某个世界的布局，供没有世界的代码（例如地图数据）使用。 */
 	public static @Nullable SeamLayout ofServerLevel(ResourceKey<Level> dimension) {
 		return SERVER_LEVELS.get(dimension);
 	}
@@ -291,9 +286,8 @@ public final class SeamLayout {
 	}
 
 	/**
-	 * The layout for the tracking of chunks and entities across seams: that of the level, or a recorded one. A replay
-	 * sends the recorded chunks of every face, and its levels have no cube generator. The rest of the server code also
-	 * reads the generator, so it keeps to {@link #of(ServerLevel)}.
+	 * 用于跨接缝追踪区块和实体的布局：世界的布局，或已录制的布局。回放会发送每个面的已录制区块，而其世界没有立方体
+	 * 生成器。服务端的其余代码还会读取生成器，因此仍使用 {@link #of(ServerLevel)}。
 	 */
 	public static @Nullable SeamLayout forTracking(Level level) {
 		SeamLayout layout = of(level);
@@ -304,7 +298,7 @@ public final class SeamLayout {
 		return recorded.isEmpty() ? null : recorded.get(serverLevel);
 	}
 
-	/** Sets the layout of a level that holds a recorded cube, or removes it with null. See {@link #forTracking}. */
+	/** 设置容纳已录制立方体的世界的布局，或以 null 移除它。见 {@link #forTracking}。 */
 	public static synchronized void setRecorded(ServerLevel level, @Nullable SeamLayout layout) {
 		Map<ServerLevel, SeamLayout> next = new java.util.HashMap<>(recorded);
 		if (layout == null) {
@@ -315,17 +309,17 @@ public final class SeamLayout {
 		recorded = Map.copyOf(next);
 	}
 
-	/** The cube levels that the server sent to this client, or null. The client sets them on join and clears them on leave. */
+	/** 服务端发送给此客户端的立方体世界，或 null。客户端在加入时设置，在离开时清除。 */
 	public static void setClient(@Nullable Map<ResourceKey<Level>, SeamLayout> levels) {
 		clientLevels = levels == null ? null : Map.copyOf(levels);
 	}
 
-	/** True once this client knows every cube level of the server, so a client level without a layout has no cube. */
+	/** 一旦此客户端知道服务端的每个立方体世界即为 true，因此没有布局的客户端世界就没有立方体。 */
 	public static boolean clientLevelsKnown() {
 		return clientLevels != null;
 	}
 
-	/** The layout of a server or client level, or null when the level has no seams. */
+	/** 服务端或客户端世界的布局；世界没有接缝时为 null。 */
 	public static @Nullable SeamLayout of(Level level) {
 		if (level instanceof ServerLevel serverLevel) {
 			return of(serverLevel);
@@ -337,7 +331,7 @@ public final class SeamLayout {
 		return levels == null ? null : levels.get(level.dimension());
 	}
 
-	/** Row-major 3x3 matrix of the rotation that turns the UP face onto {@code face}. */
+	/** 将 UP 面转到 {@code face} 的旋转的行主序 3x3 矩阵。 */
 	private static int[] rotation(Direction face) {
 		return switch (face) {
 			case UP -> new int[] {1, 0, 0, 0, 1, 0, 0, 0, 1};
@@ -357,7 +351,7 @@ public final class SeamLayout {
 		return faceIndex == SPACE ? SPACE_X : faceIndex * this.spacing;
 	}
 
-	/** True when this cube has a space region: the overworld. The Nether has a roof. */
+	/** 当此立方体有太空区域时为 true：即主世界。下界有顶板。 */
 	public boolean hasSpace() {
 		return !this.nether;
 	}
@@ -366,23 +360,23 @@ public final class SeamLayout {
 		return this.hasSpace() && Math.abs(storageX - SPACE_X) < SPACE_HALF && Math.abs(storageZ) < SPACE_HALF;
 	}
 
-	/** The region of a storage X: {@link #SPACE}, else the face strip, clamped to a valid face as {@link #faceIndexAt}. */
+	/** 某个存储 X 所在的区域：{@link #SPACE}，否则为面条带，并像 {@link #faceIndexAt} 一样限制到有效面。 */
 	public int regionOfX(int storageX) {
 		return this.hasSpace() && Math.abs(storageX - SPACE_X) < SPACE_HALF ? SPACE : this.faceIndexAt(storageX);
 	}
 
-	/** The region of a storage column: a face index, {@link #SPACE}, or -1 for none. */
+	/** 某个存储列所在的区域：面索引、{@link #SPACE}，或表示无区域的 -1。 */
 	public int regionAt(int storageX, int storageZ) {
 		return this.inRegion(storageX, storageZ) ? this.faceIndexAt(storageX) : this.inSpace(storageX, storageZ) ? SPACE : -1;
 	}
 
-	/** Face region that contains storage X. The result is clamped to a valid face. */
+	/** 包含该存储 X 的面区域。结果被限制到有效面。 */
 	public int faceIndexAt(int storageX) {
 		int index = Math.floorDiv(storageX + this.spacing / 2, this.spacing);
 		return Math.clamp(index, 0, FACES.length - 1);
 	}
 
-	/** The fold that carries a storage column past an edge of its face, or null for a column on the face or past a corner. */
+	/** 将存储列带过其面某条棱的折叠；对于位于面上或越过角的列为 null。 */
 	public SeamFold.@Nullable Fold foldOfColumn(int storageX, int storageZ) {
 		if (!this.inRegion(storageX, storageZ)) {
 			return null;
@@ -399,8 +393,8 @@ public final class SeamLayout {
 	}
 
 	/**
-	 * True for a chunk that stays empty: in space, or touching no face region. A region-less chunk would hold only
-	 * what the wedge clearing erases, and a view distance past the region loads many of them (issue #28).
+	 * 对于保持为空的区块为 true：位于太空中，或不接触任何面区域。没有区域的区块只会容纳楔形清除所擦除的内容，
+	 * 而超出区域的视距会加载许多这样的区块（issue #28）。
 	 */
 	public boolean emptyChunk(ChunkPos pos) {
 		if (this.inSpace(pos.getMiddleBlockX(), pos.getMiddleBlockZ())) {
@@ -410,13 +404,12 @@ public final class SeamLayout {
 			&& !this.inRegion(pos.getMinBlockX(), pos.getMaxBlockZ()) && !this.inRegion(pos.getMaxBlockX(), pos.getMaxBlockZ());
 	}
 
-	/** Blocks under the wedge floor that a chunk still generates, for the caves and aquifers next to the wedge wall. */
+	/** 区块在楔形底面之下仍会生成的方块数，用于楔形壁旁边的洞穴和含水层。 */
 	private static final int WEDGE_FLOOR_MARGIN = 16;
 
 	/**
-	 * The storage Y, a section boundary, from which a chunk generates its terrain and biomes: a little under the lowest
-	 * wedge floor in it. Everything under the floor is cleared, and near the side of a face region the floor is high.
-	 * {@link Integer#MIN_VALUE} for a chunk that generates its whole column.
+	 * 区块开始生成其地形和生物群系的存储 Y（一个区段边界）：略低于其中最低的楔形底面。底面之下的一切都会被清除，
+	 * 而在面区域的侧边附近底面很高。对于生成整列的区块为 {@link Integer#MIN_VALUE}。
 	 */
 	public int generationFloor(ChunkPos pos) {
 		if (this.nether || !this.inRegion(pos.getMiddleBlockX(), pos.getMiddleBlockZ())) {
@@ -439,8 +432,8 @@ public final class SeamLayout {
 	}
 
 	/**
-	 * Writes the point of the rounded cube surface over a storage column into {@code out}, centered on the cube. Noise
-	 * that vanilla reads at the x and z of a column reads here instead, so that it goes on across an edge.
+	 * 将存储列上方圆角立方体表面上的点写入 {@code out}，以立方体为中心。原版在列的 x 和 z 处读取的噪声改为在这里
+	 * 读取，使其能跨越棱延续。
 	 */
 	public void surfacePoint(int storageX, int storageZ, double[] out) {
 		int[] cube = new int[3];
@@ -448,7 +441,7 @@ public final class SeamLayout {
 		CubePlanetMath.roundedCubeSurfacePoint(cube[0], cube[1] - this.centerY, cube[2], this.radius, this.edgeRounding(), out);
 	}
 
-	/** Writes the cube position of a storage position of the given face into {@code out}. */
+	/** 将给定面上某个存储坐标的立方体坐标写入 {@code out}。 */
 	public void toCube(int faceIndex, int sx, int sy, int sz, int[] out) {
 		int[] m = this.rotations[faceIndex];
 		int x = sx - this.offsetX(faceIndex);
@@ -458,7 +451,7 @@ public final class SeamLayout {
 		out[2] = m[6] * x + m[7] * y + m[8] * sz;
 	}
 
-	/** Writes the storage position of a cube position, in the region of the given face, into {@code out}. */
+	/** 将某个立方体坐标在给定面区域中的存储坐标写入 {@code out}。 */
 	public void toStorage(int faceIndex, int cx, int cy, int cz, int[] out) {
 		int[] m = this.rotations[faceIndex];
 		int y = cy - this.centerY;
@@ -468,8 +461,8 @@ public final class SeamLayout {
 	}
 
 	/**
-	 * The cube position, in the convention of the F3 screen, of a continuous storage position in the region of the
-	 * given face: centered on the cube, the same axes on every face. The center of the cube is the center of a block.
+	 * 给定面区域中某个连续存储坐标的立方体坐标，采用 F3 界面的约定：以立方体为中心，每个面使用相同的轴。
+	 * 立方体的中心是一个方块的中心。
 	 */
 	public Vec3 storageToCube(int faceIndex, double x, double y, double z) {
 		int[] m = this.rotations[faceIndex];
@@ -483,15 +476,15 @@ public final class SeamLayout {
 		);
 	}
 
-	/** The cube position of a continuous storage position, or null when it lies in no region. */
+	/** 某个连续存储坐标的立方体坐标；不位于任何区域时为 null。 */
 	public @Nullable Vec3 storageToCube(Vec3 storage) {
 		int region = this.regionAt(Mth.floor(storage.x), Mth.floor(storage.z));
 		return region < 0 ? null : this.storageToCube(region, storage.x, storage.y, storage.z);
 	}
 
 	/**
-	 * The storage position of a cube position in the convention of {@link #storageToCube}: in the region of the face
-	 * that owns it, or in space where an entity there would move to space (see {@link #spaceHandoff}).
+	 * 以 {@link #storageToCube} 的约定表示的某个立方体坐标的存储坐标：位于拥有它的面的区域中，或者当处于该处的实体
+	 * 会移入太空时位于太空中（见 {@link #spaceHandoff}）。
 	 */
 	public Vec3 cubeToStorage(double cx, double cy, double cz) {
 		double x = cx - 0.5;
@@ -511,19 +504,18 @@ public final class SeamLayout {
 	}
 
 	/**
-	 * A storage position for reads of biome and sky: a position of space moves into the region of the face that owns
-	 * it, at most as high as the top of the stratosphere. Space chunks are the void biome, which has a dark sky, but
-	 * an entity that falls through space still has the sky and the biome of the face under it. Other positions stay.
+	 * 用于读取生物群系和天空的存储坐标：太空中的位置会移入拥有它的面的区域，最高不超过平流层顶部。太空区块是虚空
+	 * 生物群系，天空是暗的，但穿过太空坠落的实体仍拥有其下方面的天空和生物群系。其他位置保持不变。
 	 */
 	public Vec3 ownerStorage(Vec3 storage) {
 		if (this.regionAt(Mth.floor(storage.x), Mth.floor(storage.z)) != SPACE) {
 			return storage;
 		}
 		Vec3 p = this.cubeOffset(SPACE, storage.x, storage.y, storage.z);
-		// A face region is only this wide, whatever the build height is: a lateral coordinate past it lands in the next region.
+		// 无论建筑高度是多少，面区域都只有这么宽：超出它的横向坐标会落入下一个区域。
 		double top = Math.min(this.stratosphereTop(), this.spacing / 2.0 - 1.0);
-		// Only the part past the core is scaled. The local time follows the direction of that part (see CubeTime.surfaceNormal),
-		// so the owner position has the local time of the position, and no edge of a face lies between them.
+		// 只缩放核心之外的部分。本地时间跟随该部分的方向（见 CubeTime.surfaceNormal），
+		// 因此所有者位置具有该位置的本地时间，并且两者之间不隔着面的棱。
 		double inner = this.radius - CubeTime.EDGE_BLEND;
 		double cx = Mth.clamp(p.x, -inner, inner);
 		double cy = Mth.clamp(p.y, -inner, inner);
@@ -546,8 +538,8 @@ public final class SeamLayout {
 	}
 
 	/**
-	 * Face that owns a cube position. Positions on a diagonal between faces go to the first face in the order
-	 * Y, X, Z, so that every position has exactly one owner.
+	 * 拥有某个立方体坐标的面。位于面之间对角线上的位置按 Y、X、Z 的顺序归属于第一个面，
+	 * 这样每个位置都恰好有一个所有者。
 	 */
 	public int ownerFace(int cx, int cy, int cz) {
 		int x = cx;
@@ -556,7 +548,7 @@ public final class SeamLayout {
 		return dominantFace(x, y, z);
 	}
 
-	/** Face index of the axis with the largest magnitude, with ties broken in the order Y, X, Z. */
+	/** 绝对值最大的轴对应的面索引，相等时按 Y、X、Z 的顺序决定。 */
 	private static int dominantFace(double x, double y, double z) {
 		double ax = Math.abs(x);
 		double ay = Math.abs(y);
@@ -573,17 +565,16 @@ public final class SeamLayout {
 	}
 
 	/**
-	 * The rigid motion {@code s_to = R s_from + t} from the storage frame of one face to the storage frame of
-	 * another, for continuous positions. Returns {@code {R (row-major, 9 values), t (3 values)}}. The block map of
-	 * {@link #toCube} and {@link #toStorage} sends block s to block {@code R s + t0}. A block fills
-	 * {@code [s, s + 1)}, so on each axis that R negates, a continuous position needs one more block than t0. The array
-	 * is shared by all callers and must not be changed.
+	 * 用于连续位置的、从一个面的存储坐标系到另一个面的存储坐标系的刚体变换 {@code s_to = R s_from + t}。返回
+	 * {@code {R (row-major, 9 values), t (3 values)}}。{@link #toCube} 和 {@link #toStorage} 的方块映射将方块 s
+	 * 映射到方块 {@code R s + t0}。一个方块占据 {@code [s, s + 1)}，因此在 R 取反的每个轴上，连续位置比 t0 多需要
+	 * 一个方块。该数组由所有调用方共享，不得修改。
 	 */
 	public int[] motion(int fromFace, int toFace) {
 		return this.motions[fromFace][toFace];
 	}
 
-	/** The block rotation of the face motion between two faces, for shapes that turn about the block center. */
+	/** 两个面之间面变换的方块旋转，用于绕方块中心旋转的形状。 */
 	public OctahedralGroup blockRotation(int fromFace, int toFace) {
 		OctahedralGroup cached = this.blockRotations[fromFace][toFace];
 		if (cached != null) {
@@ -602,19 +593,19 @@ public final class SeamLayout {
 		throw new IllegalStateException("The face motion is not a block rotation");
 	}
 
-	/** The motion from the face region of storage X {@code fromX} to that of {@code toX}. */
+	/** 从存储 X {@code fromX} 所在面区域到 {@code toX} 所在面区域的变换。 */
 	public int[] motionBetween(int fromX, int toX) {
 		return this.motions[this.faceIndexAt(fromX)][this.faceIndexAt(toX)];
 	}
 
-	/** True when two faces meet at an edge: they differ and are not opposite. */
+	/** 当两个面在一条棱处相接时为 true：它们不同且不相对。 */
 	public boolean sharesSeam(int face, int other) {
 		return other != face && this.motions[face][other][4] != -1;
 	}
 
 	/**
-	 * How far a continuous storage position lies past the wedge of the given face, along the face, measured from the
-	 * diagonal: negative inside the wedge. The center of the cube is the center of a block, as in the wedge test.
+	 * 某个连续存储坐标沿面方向超出给定面楔形的距离，从对角线开始测量：在楔形内为负。与楔形测试一样，
+	 * 立方体的中心是一个方块的中心。
 	 */
 	public double pastWedge(int face, double x, double y, double z) {
 		return Math.max(Math.abs(x - this.offsetX(face) - 0.5), Math.abs(z - 0.5)) - (y - this.centerY - 0.5);
@@ -648,9 +639,8 @@ public final class SeamLayout {
 	}
 
 	/**
-	 * The face that a continuous storage position crosses into, or -1 when the position is still in its own wedge
-	 * or less than {@code margin} blocks past it. The margin keeps an entity on the diagonal from crossing back and
-	 * forth: after a crossing, it is that far inside the new wedge.
+	 * 某个连续存储坐标跨入的面；当该位置仍在其自身楔形内或超出不足 {@code margin} 个方块时为 -1。该余量防止位于
+	 * 对角线上的实体来回跨越：跨越之后，它位于新楔形内部这么远的地方。
 	 */
 	public int crossingFace(double x, double y, double z, double margin) {
 		int bx = Mth.floor(x);
@@ -659,7 +649,7 @@ public final class SeamLayout {
 			return -1;
 		}
 		int face = this.faceIndexAt(bx);
-		// Relative to the center of the cube, which is the center of a block in the integer wedge test.
+		// 相对于立方体中心，在整数楔形测试中它是一个方块的中心。
 		if (this.pastWedge(face, x, y, z) <= margin) {
 			return -1;
 		}
@@ -676,8 +666,8 @@ public final class SeamLayout {
 	}
 
 	/**
-	 * The position of a continuous storage position of a region relative to the cube center, in the cube frame. The
-	 * center of the cube is the center of a block, as in {@link #crossingFace}.
+	 * 某区域中连续存储坐标相对于立方体中心的位置，使用立方体坐标系。与 {@link #crossingFace} 中一样，
+	 * 立方体的中心是一个方块的中心。
 	 */
 	public Vec3 cubeOffset(int region, double x, double y, double z) {
 		int[] m = this.rotations[region];
@@ -687,20 +677,19 @@ public final class SeamLayout {
 		return new Vec3(m[0] * lx + m[1] * ly + m[2] * lz, m[3] * lx + m[4] * ly + m[5] * lz, m[6] * lx + m[7] * ly + m[8] * lz);
 	}
 
-	/** The box level of the top of the storage, relative to the cube center: the top of the stratosphere. */
+	/** 存储顶部相对于立方体中心的盒子层级：即平流层顶部。 */
 	public double stratosphereTop() {
 		return CubePlanetMath.BUILD_TOP_Y - this.centerY - 0.5;
 	}
 
-	/** Blocks that the body of the horizon test is smaller than the ground, so hills and trees over the horizon stay in view. */
+	/** 地平线测试所用的形体比地面小的方块数，使地平线上方的山丘和树木保持可见。 */
 	private static final double HORIZON_SLACK = 64.0;
 
 	/**
-	 * False when the planet hides a whole face from a camera at {@code c}, relative to the cube center in the cube frame.
-	 * The ground is a rounded cube, which is convex: a point of the ground can be seen when its normal {@code n} has
-	 * {@code n.c} over the support {@code h(n)} of the body. The normals of the ground of a face are the ones that
-	 * lean to the face axis at least as much as to any other axis, so it tests the corners and the edge centers of that
-	 * cone of normals, and the direction of the camera inside it.
+	 * 当行星对位于 {@code c}（相对于立方体中心，使用立方体坐标系）的相机遮挡了整个面时为 false。地面是圆角立方体，
+	 * 是凸的：当地面上某点的法线 {@code n} 满足 {@code n.c} 大于形体的支撑函数 {@code h(n)} 时，该点可见。一个面
+	 * 的地面法线是那些朝面轴倾斜程度不小于朝任何其他轴的法线，因此它测试该法线锥的角点和棱中点，以及锥内的相机
+	 * 方向。
 	 */
 	public boolean faceCanBeSeen(int face, Vec3 c) {
 		double reach = Math.max(Math.abs(c.x), Math.max(Math.abs(c.y), Math.abs(c.z)));
@@ -723,7 +712,7 @@ public final class SeamLayout {
 				n[b] = i % 3 - 1;
 				n[d] = i / 3 - 1;
 			} else {
-				// The direction of the camera, put inside the cone.
+				// 相机的方向，放入锥内。
 				double along = Math.max(sign * camera[a], 1.0E-9);
 				n[b] = Math.clamp(camera[b] / along, -1.0, 1.0);
 				n[d] = Math.clamp(camera[d] / along, -1.0, 1.0);
@@ -737,18 +726,17 @@ public final class SeamLayout {
 		return false;
 	}
 
-	/** The pull of a face, straight down in its frame, in the cube frame: where a Steadfast lock pulls in space. */
+	/** 某个面的引力（在其坐标系中竖直向下），以立方体坐标系表示：即 Steadfast 锁定在太空中的引力方向。 */
 	public Vec3 faceDown(int face) {
 		int[] m = this.rotations[face];
 		return new Vec3(-m[1], -m[4], -m[7]);
 	}
 
 	/**
-	 * Where an entity whose center is at a storage position of a region moves for space, or -1 when it stays. Above
-	 * the top of the storage, or near the edge of its strip, an entity on a face moves into space. In space it comes
-	 * back once it is low enough and the face can store it well inside the strip: the face that owns its position, or
-	 * {@code lockedFace} for a Steadfast lock. The gaps between the two limits keep it from moving back and forth.
-	 * {@code slack} widens the limits to leave, for the server, which only follows a player that its client moved.
+	 * 中心位于某区域存储坐标处的实体为进入太空而移动到的位置；若保持不动则为 -1。在存储顶部之上，或在其条带边缘
+	 * 附近，面上的实体会移入太空。在太空中，当它足够低且面能将其存储在条带内足够深处时，它会返回：返回到拥有其位置
+	 * 的面，或者在 Steadfast 锁定时返回到 {@code lockedFace}。两个界限之间的间隔防止它来回移动。
+	 * {@code slack} 放宽离开的界限，供服务端使用，因为服务端只跟随其客户端已移动的玩家。
 	 */
 	public int spaceHandoff(int region, double x, double y, double z, int lockedFace, double slack) {
 		if (region < 0 || !this.hasSpace()) {
@@ -766,20 +754,20 @@ public final class SeamLayout {
 		return this.storable(face, p, STRIP_RETURN_MARGIN) ? face : -1;
 	}
 
-	/** The region that a crossing to {@code face} moves an entity at a storage position to: the face, or space when the face cannot store it. */
+	/** 跨越到 {@code face} 时将某存储坐标处的实体移入的区域：该面，或者在该面无法存储它时为太空。 */
 	public int crossingTarget(int region, int face, double x, double y, double z) {
 		return this.hasSpace() && !this.storable(face, this.cubeOffset(region, x, y, z), STRIP_LEAVE_MARGIN) ? SPACE : face;
 	}
 
 	/**
-	 * The second largest distance from the cube center along an axis at which an entity moves to space, whatever its
-	 * height: the side limit of {@link #storable} for the face it is over. Near an edge it is far under the stratosphere.
+	 * 实体无论高度如何都会移入太空时，沿某轴到立方体中心的第二大距离：即其所在面的 {@link #storable} 的侧向界限。
+	 * 在棱附近，它远低于平流层。
 	 */
 	public double sideSpaceLevel() {
 		return this.spacing / 2.0 - STRIP_LEAVE_MARGIN;
 	}
 
-	/** True when a face stores a position relative to the cube center more than {@code margin} blocks inside its strip. */
+	/** 当某个面能将相对于立方体中心的位置存储在其条带内超过 {@code margin} 个方块处时为 true。 */
 	private boolean storable(int face, Vec3 p, double margin) {
 		int[] m = this.rotations[face];
 		double u = m[0] * p.x + m[3] * p.y + m[6] * p.z;
@@ -796,16 +784,16 @@ public final class SeamLayout {
 		throw new IllegalArgumentException(face.toString());
 	}
 
-	/** A structure whose middle lies deeper below the top of a face than this folds about a hinge at its depth. */
+	/** 中部位于面顶部之下比这更深处的结构会绕其所在深度的铰链折叠。 */
 	private static final int UNDERGROUND = 32;
 
-	/** Blocks before an edge at which the faces behind its far side start to load for a viewer. */
+	/** 在距棱这么多方块处，棱远侧之后的面开始为观察者加载。 */
 	private static final int CROSSING_LEAD = 96;
 
 	/**
-	 * The depth of the hinge for a structure whose middle is at {@code y}, or 0 for a structure on the surface (see
-	 * {@link SeamFold.Fold#atDepth}). In the Nether every structure is inside the cave, so it folds about the diagonal
-	 * at its height, which is a negative depth. A fold about the edge of the floor would open a gap as wide as the height.
+	 * 中部位于 {@code y} 的结构的铰链深度；对于地表上的结构为 0（见 {@link SeamFold.Fold#atDepth}）。在下界中，
+	 * 每个结构都位于洞穴内，因此它绕其所在高度的对角线折叠，这是一个负深度。绕地面的棱折叠会打开一个与高度一样宽
+	 * 的缺口。
 	 */
 	public int hingeDepth(int y) {
 		int depth = this.surfaceY - y;
@@ -816,11 +804,10 @@ public final class SeamLayout {
 	}
 
 	/**
-	 * Whether a piece of a structure, laid out on the flat plane of a face, cannot be folded without a cut: it lies in
-	 * the corner past two edges, which has no ground on any face, or it is {@code tall} and lies on both sides of an
-	 * edge row. The fold opens a gap above an edge, so a tall piece there would show a cut. An underground piece folds
-	 * about the diagonal at its depth, which cuts a piece of any height along the diagonal, so only the corner counts
-	 * for it, and the corner starts at the hinge.
+	 * 结构的某个部件（铺在面的平坦平面上）是否无法不经切割地折叠：它位于越过两条棱的角落中，那里在任何面上都没有
+	 * 地面；或者它是 {@code tall} 的且横跨某条棱行的两侧。折叠会在棱上方打开一个缺口，因此那里的高部件会显示切口。
+	 * 地下部件绕其深度处的对角线折叠，这会沿对角线切割任意高度的部件，因此对它而言只有角落才算，且角落从铰链处
+	 * 开始。
 	 */
 	public boolean splitsAtEdge(BoundingBox box, boolean tall) {
 		int offset = this.offsetX(this.faceIndexAt((box.minX() + box.maxX()) / 2));
@@ -842,15 +829,14 @@ public final class SeamLayout {
 	}
 
 	/**
-	 * True where storage holds a real block to draw: in the wedge of a face, or in space, whose chunks hold only blocks
-	 * that no face has room for. Unlike {@link #insideWedge}, it is true in space, where readers of a face block must
-	 * not look.
+	 * 在存储中容纳需要绘制的真实方块的地方为 true：位于面的楔形中，或位于太空中，太空的区块只容纳没有任何面能容纳
+	 * 的方块。与 {@link #insideWedge} 不同，它在太空中为 true，而读取面方块的代码不能去那里查找。
 	 */
 	public boolean drawsBlock(int sx, int sy, int sz) {
 		return this.insideWedge(sx, sy, sz) || this.inSpace(sx, sz);
 	}
 
-	/** True when the storage position is part of the wedge of the face whose region contains it. */
+	/** 当存储坐标属于包含它的面区域的楔形时为 true。 */
 	public boolean insideWedge(int sx, int sy, int sz) {
 		if (!this.inRegion(sx, sz)) {
 			return false;
@@ -862,9 +848,8 @@ public final class SeamLayout {
 	}
 
 	/**
-	 * Writes into {@code out} where the block that a storage position stands for is stored: the position in the
-	 * region of the face that owns its cube position. Outside its wedge, a region holds no real blocks, so readers
-	 * near a seam look there instead. Returns false when the position is in no region.
+	 * 将某个存储坐标所代表的方块的存储位置写入 {@code out}：即其立方体坐标在拥有它的面区域中的位置。在楔形之外，
+	 * 区域不容纳真实方块，因此接缝附近的读取方改为在那里查找。当该位置不在任何区域中时返回 false。
 	 */
 	public boolean ownerStorage(int sx, int sy, int sz, int[] out) {
 		if (!this.inRegion(sx, sz)) {
@@ -876,10 +861,9 @@ public final class SeamLayout {
 	}
 
 	/**
-	 * Writes into {@code out} where a face stores the block that a position of the space region stands for: the
-	 * region of the face that owns its cube position. Near an edge, an entity moves into space well under the top of
-	 * the storage, while the face still stores the terrain around it. Returns false outside space, and where the
-	 * owner face has no room for the position, past its strip.
+	 * 将太空区域中某位置所代表的方块在面中的存储位置写入 {@code out}：即拥有其立方体坐标的面区域。在棱附近，实体在
+	 * 远低于存储顶部的地方就会移入太空，而该面仍存储着它周围的地形。在太空之外，以及所有者面没有空间容纳该位置
+	 * （超出其条带）时，返回 false。
 	 */
 	public boolean spaceOwnerStorage(int sx, int sy, int sz, int[] out) {
 		if (!this.inSpace(sx, sz)) {
@@ -895,7 +879,7 @@ public final class SeamLayout {
 		return this.flat;
 	}
 
-	/** Blocks under the surface at a storage position: 1 for the top block, 0 or less above the ground. */
+	/** 某存储坐标处位于地表之下的方块数：最顶层方块为 1，地面之上为 0 或更小。 */
 	public double depthAt(int sx, int sy, int sz) {
 		int[] cube = new int[3];
 		this.toCube(this.faceIndexAt(sx), sx, sy, sz, cube);
@@ -907,15 +891,14 @@ public final class SeamLayout {
 	}
 
 	/**
-	 * The radius of the rounded edges and corners of this cube, which gravity and the camera also follow. The Nether
-	 * has the smallest rounding at every setting: its cave noise is flat on each face, and a rounded floor sinks under
-	 * storage Y 0. A rounded Nether needs storage below its floor, as the overworld has under its surface.
+	 * 此立方体圆化棱和角的半径，重力和相机也遵循它。下界在所有设置下都使用最小的圆化：其洞穴噪声在每个面上是平的，
+	 * 而圆化的地面会下沉到存储 Y 0 之下。圆化的下界需要在其地面之下有存储空间，就像主世界在其地表之下那样。
 	 */
 	public int edgeRounding() {
 		return this.edgeRounding;
 	}
 
-	/** True when the storage position maps to a cube position below the rounded cube surface. */
+	/** 当存储坐标映射到圆角立方体表面之下的立方体坐标时为 true。 */
 	public boolean belowCubeSurface(int sx, int sy, int sz) {
 		int[] cube = new int[3];
 		this.toCube(this.faceIndexAt(sx), sx, sy, sz, cube);
@@ -923,9 +906,8 @@ public final class SeamLayout {
 	}
 
 	/**
-	 * The storage Y under which a storage column is sea, for a vanilla sea level. The sea surface is the contour of
-	 * the rounded cube at the height of the sea, so it bends over each edge with the terrain, and two faces meet at
-	 * the diagonal at the same level. Past the curve of the sea, the column gets the vanilla level for no fluid.
+	 * 对于某个原版海平面，存储列在其之下为海的存储 Y。海面是圆角立方体在海平面高度处的等高线，因此它随地形弯过
+	 * 每条棱，两个面在对角线处以相同的高度相接。在海的曲面之外，该列获得表示无流体的原版高度。
 	 */
 	public int seaLevelAt(int sx, int sz, int seaLevel) {
 		int rounding = this.edgeRounding();
@@ -937,15 +919,14 @@ public final class SeamLayout {
 		return rise < 0.0 ? DimensionType.MIN_Y * 2 : (int) Math.ceil(this.centerY + core + Math.sqrt(rise));
 	}
 
-	/** True when a storage column lies over the rounded part of an edge, where {@link #seaLevelAt} drops with the column. */
+	/** 当存储列位于棱的圆化部分之上时为 true，在那里 {@link #seaLevelAt} 随列下降。 */
 	public boolean inRoundedEdgeBand(int sx, int sz) {
 		return this.nearEdge(sx, sz, this.edgeRounding());
 	}
 
 	/**
-	 * True when a storage position lies within {@code reach} blocks of the diagonal of its face, measured along the face
-	 * at its own height. At the surface this is the column band of {@link #nearEdge}. That band widens by a block for
-	 * each block of height, to 34 blocks at the lava sea of the Nether, and this one does not.
+	 * 当存储坐标位于其面对角线 {@code reach} 个方块以内时为 true，在其自身高度上沿面测量。在地表，这就是
+	 * {@link #nearEdge} 的列带。那个列带每升高一个方块就加宽一个方块，在下界熔岩海处达到 34 个方块，而这个不会。
 	 */
 	public boolean nearDiagonal(int sx, int sy, int sz, int reach) {
 		if (!this.inRegion(sx, sz)) {
@@ -961,16 +942,15 @@ public final class SeamLayout {
 		return high - middle <= reach;
 	}
 
-	/** True when a storage column lies within {@code reach} blocks of an edge of its face, measured along the face. */
+	/** 当存储列位于其面某条棱 {@code reach} 个方块以内时为 true，沿面测量。 */
 	public boolean nearEdge(int sx, int sz, int reach) {
 		double core = this.radius - reach;
 		return Math.abs(sx - this.offsetX(this.faceIndexAt(sx))) > core || Math.abs(sz) > core;
 	}
 
 	/**
-	 * Adds the chunks of the neighbor faces that a viewer at the storage position can see across a seam. A chunk
-	 * counts when part of its wedge is within {@code viewDistance} chunks of the viewer in cube space. The test runs
-	 * in the frame of the neighbor face, where the viewer stands outside the wedge, next to the shared edge.
+	 * 添加位于该存储坐标的观察者能跨接缝看到的相邻面区块。当一个区块的楔形部分在立方体空间中距观察者
+	 * {@code viewDistance} 个区块以内时计入。该测试在相邻面的坐标系中进行，在那里观察者站在楔形之外、共享棱旁边。
 	 */
 	public void collectNeighborChunks(int sx, int sy, int sz, int viewDistance, LongSet out) {
 		int region = this.regionAt(sx, sz);
@@ -984,8 +964,8 @@ public final class SeamLayout {
 		if (this.hasSpace()) {
 			this.collectSpace(face, cube, Math.min(viewDistance, SPACE_VIEW_CHUNKS), out);
 		}
-		// A face is the opposite of the viewer face only until the viewer crosses an edge. The faces behind the neighbor
-		// that the viewer is about to cross to join early, so that a crossing does not send a whole face at once.
+		// 一个面只有在观察者跨过一条棱之前才是观察者所在面的对面。观察者即将跨入的相邻面之后的
+		// 那些面会提前加入，这样一次跨越不会一下子发送整个面。
 		for (int g = 0; g < FACES.length; g++) {
 			if (g != face && FACES[g] != FACES[face].getOpposite() && this.edgeDistance(g, cube) < CROSSING_LEAD) {
 				this.collectAround(g, cube, viewDistance, out);
@@ -993,20 +973,19 @@ public final class SeamLayout {
 		}
 	}
 
-	/** Blocks from a cube position to the edge that its face shares with the given neighbor face. */
+	/** 从某个立方体坐标到其面与给定相邻面共享的棱的方块数。 */
 	private int edgeDistance(int neighbor, int[] cube) {
 		Direction side = FACES[neighbor];
 		return this.radius - (side.getStepX() * cube[0] + side.getStepY() * (cube[1] - this.centerY) + side.getStepZ() * cube[2]);
 	}
 
 	/**
-	 * Chunks of space that a viewer on a face sees within this many chunks. Space shows only near its lower edge, and
-	 * a face viewer loads its chunks only there, as each chunk costs the same as a chunk of ground to send. They let a
-	 * viewer see the entities in space, and they are there when the viewer moves into space.
+	 * 面上的观察者在这么多区块以内能看到的太空区块。太空只在其下缘附近显示，面上的观察者也只在那里加载其区块，因为
+	 * 每个区块的发送开销与地面区块相同。它们让观察者能看到太空中的实体，并在观察者移入太空时已经就绪。
 	 */
 	private static final int SPACE_VIEW_CHUNKS = 6;
 
-	/** Adds the chunks of space around the cube position of a viewer on a face, when space is within the distance. */
+	/** 当太空在距离以内时，添加面上观察者立方体坐标周围的太空区块。 */
 	private void collectSpace(int face, int[] cube, int viewDistance, LongSet out) {
 		int reach = viewDistance * 16;
 		Vec3 p = new Vec3(cube[0], cube[1] - this.centerY, cube[2]);
@@ -1027,15 +1006,15 @@ public final class SeamLayout {
 		}
 	}
 
-	/** The neighbor chunks of a viewer, as if the viewer stood on the given face at the cube position. In space every face counts. */
+	/** 观察者的相邻区块，就像观察者以该立方体坐标站在给定面上一样。在太空中，每个面都计入。 */
 	private void collectAround(int face, int[] cube, int viewDistance, LongSet out) {
 		int[] viewer = new int[3];
 		int reach = viewDistance * 16;
 		int top = this.surfaceY + this.openHeight;
 		int half = this.spacing / 2;
 		for (int g = 0; g < FACES.length; g++) {
-			// The opposite face counts too: its wedge meets this one only at the center, so the distance test below keeps it
-			// out from the surface of a large cube and lets it in near the core.
+			// 对面也计入：它的楔形只在中心与本楔形相接，因此下面的距离测试会在大立方体的地表
+			// 将其排除，而在核心附近将其纳入。
 			if (face != SPACE && g == face) {
 				continue;
 			}
@@ -1051,7 +1030,7 @@ public final class SeamLayout {
 					int midZ = chunkZ * 16 + 8;
 					long dx = Math.max(0, Math.abs(viewer[0] - midX) - 8);
 					long dz = Math.max(0, Math.abs(viewer[2] - midZ) - 8);
-					// The wedge floor under the chunk, lowered by the half width of the chunk.
+					// 区块下方的楔形底面，降低了区块半宽的距离。
 					int floor = this.centerY + Math.max(Math.abs(midX - offset), Math.abs(midZ)) - 8;
 					long dy = viewer[1] - Math.clamp(viewer[1], floor, top);
 					if (dx * dx + dy * dy + dz * dz <= (long) reach * reach) {

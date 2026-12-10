@@ -25,7 +25,7 @@ import org.spongepowered.asm.mixin.injection.At;
 
 @Mixin(MultiPlayerGameMode.class)
 public abstract class MultiPlayerGameModeMixin {
-	// The server reads the hit as an offset from the entity. A hit across a seam shows outside the region of the entity.
+	// 服务端将命中读取为相对实体的偏移。跨接缝的命中显示在实体所在区域之外。
 	@ModifyExpressionValue(method = "interact", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/phys/EntityHitResult;getLocation()Lnet/minecraft/world/phys/Vec3;"))
 	private Vec3 cubism$hitInEntityRegion(Vec3 location, @Local(argsOnly = true) Entity entity) {
 		SeamLayout layout = SeamLayout.of(entity.level());
@@ -33,9 +33,8 @@ public abstract class MultiPlayerGameModeMixin {
 	}
 
 	/**
-	 * The client predicts a use with the same block logic as the server. Next to a seam that logic reads blocks outside
-	 * the wedge, such as the block under a comparator or around fire, so the prediction reads across the seam as the
-	 * server does. See {@code LevelMixin}.
+	 * 客户端使用与服务端相同的方块逻辑来预测使用操作。在接缝旁，该逻辑会读取楔形之外的方块，
+	 * 例如比较器下方或火焰周围的方块，因此预测会像服务端一样跨接缝读取。参见 {@code LevelMixin}。
 	 */
 	@WrapMethod(method = "useItemOn")
 	private InteractionResult cubism$predictUseOnAcrossSeams(LocalPlayer player, InteractionHand hand, BlockHitResult hit, Operation<InteractionResult> original) {
@@ -47,7 +46,7 @@ public abstract class MultiPlayerGameModeMixin {
 		return SeamInteraction.predict(() -> original.call(player, hand));
 	}
 
-	/** The server aims the item from the eye of the camera, as the crosshair does. See {@link ItemAim}. */
+	/** 服务端从相机的眼睛位置瞄准物品，与准星一致。参见 {@link ItemAim}。 */
 	@WrapOperation(method = "useItem", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/multiplayer/MultiPlayerGameMode;startPrediction(Lnet/minecraft/client/multiplayer/ClientLevel;Lnet/minecraft/client/multiplayer/prediction/PredictiveAction;)V"))
 	private void cubism$sendItemEye(MultiPlayerGameMode gameMode, ClientLevel level, PredictiveAction prediction, Operation<Void> original, @Local(argsOnly = true) Player player) {
 		if (SeamLayout.of(level) == null || !ClientPlayNetworking.canSend(CubeNetworking.ItemEyePayload.TYPE)) {

@@ -16,9 +16,8 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 
 /**
- * Blocks orient themselves from the context in the frame of the clicked position. Across a seam, the player stands
- * in the region of another face, and the hit can come from that region too, so both turn into the frame of the
- * clicked position.
+ * 方块根据被点击位置坐标系中的上下文确定自身朝向。越过接缝时，玩家站在另一个面的区域中，
+ * 命中结果也可能来自该区域，因此两者都会旋转到被点击位置的坐标系中。
  */
 @Mixin(UseOnContext.class)
 public abstract class UseOnContextMixin {
@@ -27,7 +26,7 @@ public abstract class UseOnContextMixin {
 	@Shadow public abstract BlockPos getClickedPos();
 	@Shadow protected abstract BlockHitResult getHitResult();
 
-	/** The motion from the region of the hit to the region of the clicked position. They differ when a block goes across a seam. */
+	/** 从命中结果所在区域到被点击位置所在区域的运动。当方块越过接缝时，两者不同。 */
 	private int @Nullable [] cubism$hitMotion() {
 		SeamLayout layout = SeamLayout.of(this.getLevel());
 		return layout == null ? null : SeamInteraction.blockMotion(layout, this.getHitResult().getBlockPos(), this.getClickedPos());

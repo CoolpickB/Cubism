@@ -20,25 +20,23 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * Light spreads across seams. A face region holds cleared air outside its wedge, so light that stepped there lit
- * nothing on the next face, and sky light that filled that air leaked back into caves next to the seam. A step
- * that leaves the wedge now goes to the block that the position stands for, in the region of the face that owns
- * it, and the cleared air spreads no light. Readers of light outside a wedge already read the owner, see
- * {@code LevelMixin}.
+ * 光照会越过接缝传播。面区域在其楔形之外只有被清空的空气，因此步进到那里的光照不会照亮下一个面上的任何东西，
+ * 而填满那片空气的天空光照会泄漏回接缝旁的洞穴中。现在离开楔形的步进会转到该位置所代表的方块，
+ * 即拥有它的面的区域中的方块，而被清空的空气不传播光照。在楔形之外读取光照的地方已经会读取所有者，
+ * 见 {@code LevelMixin}。
  * <p>
- * The queue entry of a step tells the next node which way it came from, so that it does not step back. Across a
- * seam that direction is in the frame of the other face, so the entry of a turned step lets the node spread in all
- * directions.
+ * 步进的队列条目会告诉下一个节点它来自哪个方向，使其不会往回步进。越过接缝时，该方向处于另一个面的坐标系中，
+ * 因此旋转后步进的条目会让节点向所有方向传播。
  */
 @Mixin({BlockLightEngine.class, SkyLightEngine.class})
 @SuppressWarnings({"rawtypes", "unchecked"})
 public abstract class LightEngineSeamMixin extends LightEngine {
-	/** The direction bits of a queue entry, see {@link LightEngine.QueueEntry}. */
+	/** 队列条目的方向位，见 {@link LightEngine.QueueEntry}。 */
 	@Unique private static final long ALL_DIRECTIONS = 1008L;
 
 	@Unique private @Nullable SeamLayout cubism$layout;
 	@Unique private boolean cubism$layoutResolved;
-	/** True while the current step of a propagation went across a seam. */
+	/** 传播的当前步进越过了接缝时为 true。 */
 	@Unique private boolean cubism$turned;
 	@Unique private final int[] cubism$owner = new int[3];
 
@@ -83,8 +81,8 @@ public abstract class LightEngineSeamMixin extends LightEngine {
 	}
 
 	/**
-	 * The sky engine fills empty sections under a step at a section edge. Its test for the edge uses the direction
-	 * of the step, which is wrong after a seam. The owner face fills its own empty sections when its light changes.
+	 * 天空光照引擎会在区段边缘的步进下方填充空区段。它对边缘的检测使用步进的方向，而越过接缝后该方向是错误的。
+	 * 所有者面会在其光照变化时填充它自己的空区段。
 	 */
 	@Inject(method = "propagateFromEmptySections", at = @At("HEAD"), cancellable = true, require = 0)
 	private void cubism$noEmptySectionsAfterSeam(long toNode, Direction direction, int toLevel, boolean increase, int emptySectionsBelow, CallbackInfo ci) {
@@ -93,7 +91,7 @@ public abstract class LightEngineSeamMixin extends LightEngine {
 		}
 	}
 
-	/** True when the node is outside the wedge of its region, with the node it stands for in {@code cubism$owner}. */
+	/** 当节点位于其区域的楔形之外时为 true，其所代表的节点存放在 {@code cubism$owner} 中。 */
 	@Unique
 	private boolean cubism$outside(long node) {
 		SeamLayout layout = this.cubism$layout();
@@ -107,7 +105,7 @@ public abstract class LightEngineSeamMixin extends LightEngine {
 			return false;
 		}
 		int up = y - layout.centerY;
-		// Above both diagonals of its face, a node is surely in its wedge. This skips the full test on most nodes.
+		// 位于其面的两条对角线上方时，节点必定在其楔形内。这样大多数节点都能跳过完整的检测。
 		if (up > Math.abs(x - layout.offsetX(layout.faceIndexAt(x))) && up > Math.abs(z)) {
 			return false;
 		}
@@ -120,8 +118,7 @@ public abstract class LightEngineSeamMixin extends LightEngine {
 	private @Nullable SeamLayout cubism$layout() {
 		if (!this.cubism$layoutResolved && this.chunkSource.getLevel() instanceof Level level) {
 			this.cubism$layout = SeamLayout.of(level);
-			// The server layout is set when the cube world loads, and the client layout on join. Either can come after
-			// the level exists.
+			// 服务端布局在立方体世界加载时设置，客户端布局在加入时设置。两者都可能在维度存在之后才设置。
 			this.cubism$layoutResolved = level instanceof ServerLevel serverLevel
 				? this.cubism$layout != null
 					|| !(serverLevel.getChunkSource().getGenerator() instanceof NoiseBasedChunkGenerator generator && SeamLayout.isSeam(generator))

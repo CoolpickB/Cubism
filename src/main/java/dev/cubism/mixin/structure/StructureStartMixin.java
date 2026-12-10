@@ -28,9 +28,9 @@ import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 
 /**
- * A start lays out its pieces on the flat plane of the face it started on. It writes only the square of that face,
- * and the flat plane past an edge is written by the copy of the start that the fold made on the next face (see
- * {@link dev.cubism.worldgen.structure.FoldedStarts}). The clip of a copy is saved with it.
+ * 结构起点在其起始面的平面上布局各部件。它只写入该面的正方形，
+ * 越过棱的平面部分由折叠在下一个面上生成的起点副本写入（见
+ * {@link dev.cubism.worldgen.structure.FoldedStarts}）。副本的裁剪范围随其一同保存。
  */
 @Mixin(StructureStart.class)
 public abstract class StructureStartMixin implements StartClip {
@@ -68,8 +68,8 @@ public abstract class StructureStartMixin implements StartClip {
 		if (clip == null) {
 			int face = layout.faceIndexAt(this.chunkPos.getMiddleBlockX());
 			int x = layout.offsetX(face);
-			// The cave of the Nether is above its floor, where the wedge reaches past the square of the face. The
-			// wedge, not the square, ends a structure there.
+			// 下界的洞穴位于其地面之上，在那里楔形延伸到面的正方形之外。在那里，
+			// 结束结构的是楔形，而不是正方形。
 			int half = layout.nether ? layout.radius + layout.openHeight : layout.radius;
 			clip = new BoundingBox(x - half, chunkBB.minY(), -half, x + half, chunkBB.maxY(), half);
 		}
@@ -90,7 +90,7 @@ public abstract class StructureStartMixin implements StartClip {
 		}
 	}
 
-	/** A room of an underground structure is drawn only by the face that holds all of it (see {@link WholeRooms}). */
+	/** 地下结构的房间只由完整包含它的那个面绘制（见 {@link WholeRooms}）。 */
 	@WrapOperation(
 		method = "placeInChunk",
 		at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/levelgen/structure/StructurePiece;postProcess(Lnet/minecraft/world/level/WorldGenLevel;Lnet/minecraft/world/level/StructureManager;Lnet/minecraft/world/level/chunk/ChunkGenerator;Lnet/minecraft/util/RandomSource;Lnet/minecraft/world/level/levelgen/structure/BoundingBox;Lnet/minecraft/world/level/ChunkPos;Lnet/minecraft/core/BlockPos;)V")

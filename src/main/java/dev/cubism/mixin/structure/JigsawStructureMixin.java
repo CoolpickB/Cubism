@@ -33,29 +33,29 @@ import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 
 /**
- * A start projected to a heightmap takes its start height as a vanilla offset above the ground.
+ * 投影到高度图的结构起点把其起始高度视为原版中相对于地面的偏移。
  * <p>
- * The ancient city starts where its biome is. Vanilla puts the start at one height, and the deep dark is there. In a cube
- * world the deep dark begins much lower, so the city would find its biome almost nowhere. The start moves down to the
- * first height where the biome fits, and a city whose biome is nowhere in the column does not generate.
+ * 远古城市从其生物群系所在处开始。原版把起点放在某个高度，深暗之域就在那里。在立方体
+ * 世界中，深暗之域开始得低得多，因此城市几乎在任何地方都找不到其生物群系。起点向下移动到
+ * 生物群系匹配的第一个高度，而列中完全没有其生物群系的城市不会生成。
  * <p>
- * The city then rises out of the lava sea over the bedrock core if it reaches it (#47). Vanilla keeps its floor a few
- * blocks over the lava of the deep. On the cube, the vanilla start height takes the stretch of the layers, so with a thin
- * band between the deepslate and the core it lands in the lava sea and in the bedrock. Its biome stays checked at the start,
- * where it was found. Trial chambers rise the same way, as their vanilla depth also takes the stretch.
+ * 之后，如果城市触及基岩核心上方的熔岩海，就会从熔岩海中升起（#47）。原版让其地面保持在
+ * 深处熔岩之上几格。在立方体上，原版起始高度受到层拉伸的影响，因此当深板岩与核心之间的
+ * 带很薄时，它会落在熔岩海和基岩中。其生物群系仍在起点处检查，即找到它的地方。
+ * 试炼密室以同样的方式升起，因为它们的原版深度同样受到拉伸的影响。
  */
 @Mixin(JigsawStructure.class)
 public abstract class JigsawStructureMixin {
-	/** Room for the center piece below its start: it reaches 24 blocks down, and the lowest 8 are kept free. */
+	/** 中心部件在其起点下方所需的空间：它向下延伸 24 格，最低的 8 格保持空闲。 */
 	private static final int FLOOR_MARGIN = 32;
 	private static final int STEP = 4;
-	/** Blocks of rock between the floor of a risen structure and the top of the lava sea. Vanilla keeps 2 over its lava. */
+	/** 升起的结构的地面与熔岩海顶部之间的岩石格数。原版在其熔岩之上保留 2 格。 */
 	@Unique
 	private static final int LAVA_CLEARANCE = 4;
-	/** Blocks of rock that a risen structure keeps under the surface of the cube. */
+	/** 升起的结构在立方体表面之下保留的岩石格数。 */
 	@Unique
 	private static final int SURFACE_COVER = 16;
-	/** The pieces of a vanilla city reach this far below and above its start. */
+	/** 原版城市的部件在其起点上下延伸的距离。 */
 	@Unique
 	private static final int CITY_BELOW_START = 25;
 	@Unique
@@ -69,8 +69,8 @@ public abstract class JigsawStructureMixin {
 		HeightProvider provider, RandomSource random, WorldGenerationContext heights, Operation<Integer> original,
 		@Local(argsOnly = true) Structure.GenerationContext context
 	) {
-		// With a heightmap, the start height is a distance above the ground, not a vanilla Y, so the layers of the cube
-		// do not move it. Moved, it stood the start of a village or a modded tower in the air, by the stretch at Y 0.
+		// 有高度图时，起始高度是相对于地面的距离，而不是原版 Y，因此立方体的层
+		// 不会移动它。若被移动，村庄或模组高塔的起点会因 Y 0 处的拉伸而悬在空中。
 		if (((JigsawStructureAccessor) this).cubism$projectStartToHeightmap().isPresent()) {
 			VanillaHeights vanilla = (VanillaHeights) heights;
 			SeamLayout layout = vanilla.cubism$layout();
@@ -110,11 +110,11 @@ public abstract class JigsawStructureMixin {
 		if (!city && !BuiltinStructures.TRIAL_CHAMBERS.equals(key)) {
 			return original.call(context, pool, startJigsaw, maxDepth, start, expansionHack, heightmap, maxDistance, aliases, padding, liquids);
 		}
-		// The aquifer fills the lava sea below this Y, see NoiseBasedChunkGeneratorMixin.
+		// 含水层在此 Y 之下填充熔岩海，见 NoiseBasedChunkGeneratorMixin。
 		int floor = layout.centerY + layout.innerBedrockRadius + CoreCavern.BEDROCK_TOP + CoreCavern.LAVA_SEA_HEIGHT + 1 + LAVA_CLEARANCE;
 		int ceiling = layout.surfaceY - SURFACE_COVER;
-		// The pieces join at the risen start. Joined low, the pieces under the bottom of the column were left out, and only
-		// the center piece was left.
+		// 部件在升起后的起点处拼接。若在低处拼接，位于列底部以下的部件会被丢弃，只剩下
+		// 中心部件。
 		int lift = city ? cubism$lift(start.getY() - CITY_BELOW_START, start.getY() + CITY_ABOVE_START, floor, ceiling) : 0;
 		Optional<Structure.GenerationStub> stub = original.call(
 			context, pool, startJigsaw, maxDepth, start.above(lift), expansionHack, heightmap, maxDistance, aliases, padding, liquids
@@ -123,7 +123,7 @@ public abstract class JigsawStructureMixin {
 		if (pieces.isEmpty()) {
 			return stub;
 		}
-		// The biome is checked at the position of the stub, so it stays where the biome was found.
+		// 生物群系在桩点位置检查，因此它保持在找到该生物群系的地方。
 		return Optional.of(new Structure.GenerationStub(stub.get().position().below(lift), builder -> {
 			pieces.get().accept(builder);
 			BoundingBox box = builder.getBoundingBox();
@@ -134,7 +134,7 @@ public abstract class JigsawStructureMixin {
 		}));
 	}
 
-	/** How far a city from {@code bottom} to {@code top} rises to stand on {@code floor}, without its top passing {@code ceiling}. */
+	/** 从 {@code bottom} 到 {@code top} 的城市要升高多少才能立于 {@code floor} 之上，且其顶部不超过 {@code ceiling}。 */
 	@Unique
 	private static int cubism$lift(int bottom, int top, int floor, int ceiling) {
 		return Math.max(0, Math.min(floor - bottom, ceiling - top));

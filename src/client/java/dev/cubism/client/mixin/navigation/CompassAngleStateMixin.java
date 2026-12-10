@@ -10,7 +10,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 
-/** A compass points the way over the edges to a target on another face, as the straight line in the unfolded plane. */
+/** 指南针指向越过棱、位于另一个面上的目标，方向为展开平面中的直线。 */
 @Mixin(CompassAngleState.class)
 public abstract class CompassAngleStateMixin {
 	@ModifyVariable(method = "getAngleFromEntityToPos", at = @At("STORE"), ordinal = 0)

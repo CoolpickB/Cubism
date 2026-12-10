@@ -66,9 +66,9 @@ public abstract class LevelMixin implements CubeTimeLevel, BlockAndLightGetter, 
 	}
 
 	/**
-	 * A redstone signal read at a position outside its wedge is the signal of the block of the face that owns it,
-	 * toward the direction turned into that face. Read through the turned state, a repeater, a lever or dust across
-	 * the seam was air, as they cannot turn 90 degrees. The rest of vanilla redstone reads through these three.
+	 * 在楔形之外的位置读取的红石信号，是拥有该位置的面上方块朝向旋转到该面的方向的信号。
+	 * 若通过旋转后的状态读取，接缝另一侧的中继器、拉杆或红石粉都是空气，因为它们无法旋转 90 度。
+	 * 原版红石的其余部分都通过这三个方法读取。
 	 */
 	@Override
 	public int getSignal(BlockPos pos, Direction direction) {
@@ -76,7 +76,7 @@ public abstract class LevelMixin implements CubeTimeLevel, BlockAndLightGetter, 
 		if (owner != null) {
 			return this.getSignal(owner, SeamContact.turned((Level) (Object) this, pos, owner, direction));
 		}
-		// The body of SignalGetter.getSignal.
+		// SignalGetter.getSignal 的方法体。
 		BlockState state = this.getBlockState(pos);
 		int signal = state.getSignal(this, pos, direction);
 		return state.isRedstoneConductor(this, pos) ? Math.max(signal, this.getDirectSignalTo(pos)) : signal;
@@ -96,7 +96,7 @@ public abstract class LevelMixin implements CubeTimeLevel, BlockAndLightGetter, 
 			: SignalGetter.super.getControlInputSignal(pos, direction, onlyDiodes);
 	}
 
-	/** A daylight detector reads the sky of its own face. */
+	/** 阳光探测器读取它自己所在面的天空。 */
 	@WrapOperation(method = "tickBlockEntities", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/block/entity/TickingBlockEntity;tick()V"))
 	private void cubism$tickAtLocalTime(TickingBlockEntity ticker, Operation<Void> original) {
 		BlockPos pos = ticker.getPos();
@@ -104,8 +104,8 @@ public abstract class LevelMixin implements CubeTimeLevel, BlockAndLightGetter, 
 	}
 
 	/**
-	 * Outside its wedge, a face region holds cleared air with no real light. Particles, mobs and entity rendering
-	 * near a seam read the light there, so a read outside the wedge goes to the face that owns the position.
+	 * 在楔形之外，面区域只有被清空的空气，没有真实的光照。接缝附近的粒子、生物和实体渲染会读取那里的光照，
+	 * 因此楔形之外的读取会转到拥有该位置的面。
 	 */
 	@Override
 	public int getBrightness(LightLayer layer, BlockPos pos) {
@@ -124,7 +124,7 @@ public abstract class LevelMixin implements CubeTimeLevel, BlockAndLightGetter, 
 			return pos;
 		}
 		int up = pos.getY() - layout.centerY;
-		// Above both diagonals of its face, a position is surely in its wedge. This skips the full test on most reads.
+		// 位于其面的两条对角线上方时，位置必定在其楔形内。这样大多数读取都能跳过完整的检测。
 		if (up > Math.abs(pos.getX() - layout.offsetX(layout.faceIndexAt(pos.getX()))) && up > Math.abs(pos.getZ())) {
 			return pos;
 		}
@@ -139,11 +139,10 @@ public abstract class LevelMixin implements CubeTimeLevel, BlockAndLightGetter, 
 	private boolean cubism$seamsResolved;
 
 	/**
-	 * Outside its wedge, a face region holds cleared air. On the server, blocks there read as the blocks of the face
-	 * that owns the position, turned into the frame of this region, so that block logic next to a seam sees the
-	 * blocks across it. The client keeps the cleared air: its rendering, picking and collision read across the seam
-	 * on their own. Only while the client predicts an item use does it read and write as the server does, or its
-	 * prediction fails where the server succeeds, and the player gets no sound and no swing.
+	 * 在楔形之外，面区域只有被清空的空气。在服务端，那里的方块读取为拥有该位置的面上的方块，
+	 * 并旋转到此区域的坐标系中，这样接缝旁的方块逻辑就能看到接缝另一侧的方块。客户端保留被清空的空气：
+	 * 它的渲染、选取和碰撞会自行越过接缝读取。只有在客户端预测物品使用时，它才会像服务端那样读写，
+	 * 否则它的预测会在服务端成功的地方失败，玩家将听不到声音，也没有挥动动作。
 	 */
 	@ModifyReturnValue(method = "getBlockState", at = @At("RETURN"))
 	private BlockState cubism$blockAcrossSeam(BlockState state, @Local(argsOnly = true) BlockPos pos) {
@@ -156,9 +155,8 @@ public abstract class LevelMixin implements CubeTimeLevel, BlockAndLightGetter, 
 	}
 
 	/**
-	 * Fluids read across the seam on the client too. The player moves and swims on its own client, and the camera fog
-	 * and the water sounds come from there. With the cleared air, a player who swam over the diagonal left the water
-	 * and fell through the seam.
+	 * 流体在客户端也会越过接缝读取。玩家在自己的客户端上移动和游泳，相机雾效和水声也来自那里。
+	 * 若使用被清空的空气，游过对角线的玩家会离开水体并从接缝中掉下去。
 	 */
 	@ModifyReturnValue(method = "getFluidState", at = @At("RETURN"))
 	private FluidState cubism$fluidAcrossSeam(FluidState fluid, @Local(argsOnly = true) BlockPos pos) {
@@ -169,7 +167,7 @@ public abstract class LevelMixin implements CubeTimeLevel, BlockAndLightGetter, 
 		return owner == null ? fluid : this.getBlockState(owner).getFluidState();
 	}
 
-	/** The owner position of a position outside its wedge on the client, when its chunk is loaded, else null. */
+	/** 客户端上楔形之外的位置的所有者坐标（当其区块已加载时），否则为 null。 */
 	@Unique
 	private @Nullable BlockPos cubism$clientOwner(BlockPos pos) {
 		Level level = (Level) (Object) this;
@@ -177,8 +175,8 @@ public abstract class LevelMixin implements CubeTimeLevel, BlockAndLightGetter, 
 	}
 
 	/**
-	 * A block that block logic sets outside the wedge goes to the face that owns the position, turned into its frame.
-	 * Where the turn is not possible, nothing changes.
+	 * 方块逻辑在楔形之外设置的方块会转到拥有该位置的面，并旋转到其坐标系中。
+	 * 无法旋转时，不做任何更改。
 	 */
 	@Inject(method = "setBlock(Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;II)Z", at = @At("HEAD"), cancellable = true)
 	private void cubism$setAcrossSeam(BlockPos pos, BlockState state, int flags, int limit, CallbackInfoReturnable<Boolean> cir) {
@@ -207,9 +205,9 @@ public abstract class LevelMixin implements CubeTimeLevel, BlockAndLightGetter, 
 	}
 
 	/**
-	 * A piston sets a moving block and then its block entity at the destination. Across a seam, the block went to
-	 * the owner face, and without its block entity it stayed there as an invisible block that cannot be broken. The
-	 * block entity follows the block, with its direction and moved block turned into the owner frame.
+	 * 活塞先在目标位置设置移动中的方块，然后设置其方块实体。越过接缝时，方块会转到所有者面，
+	 * 而没有方块实体的话，它会作为无法破坏的隐形方块留在那里。方块实体会跟随方块，
+	 * 其方向和被移动的方块会旋转到所有者坐标系中。
 	 */
 	@Inject(method = "setBlockEntity", at = @At("HEAD"), cancellable = true)
 	private void cubism$movingBlockAcrossSeam(BlockEntity blockEntity, CallbackInfo ci) {
@@ -243,10 +241,9 @@ public abstract class LevelMixin implements CubeTimeLevel, BlockAndLightGetter, 
 	}
 
 	/**
-	 * A container or item frame that changes tells the comparators next to it, or one solid block further, in the
-	 * horizontal directions of its face. Across a seam that position reads as the turned state, and a comparator cannot
-	 * turn, so it was never told. The comparator of the owner face is told here. All six directions count: on the
-	 * other face the horizontal of the comparator is turned. Positions that do not cross a seam stay with vanilla.
+	 * 发生变化的容器或物品展示框会在其面的水平方向上通知相邻的比较器，或隔一个固体方块的比较器。
+	 * 越过接缝时，该位置读取为旋转后的状态，而比较器无法旋转，因此它从未收到通知。所有者面的比较器在这里被通知。
+	 * 六个方向都要计入：在另一个面上，比较器的水平方向是旋转过的。不越过接缝的位置仍由原版处理。
 	 */
 	@Inject(method = "updateNeighbourForOutputSignal", at = @At("TAIL"))
 	private void cubism$outputSignalAcrossSeam(BlockPos pos, Block changedBlock, CallbackInfo ci) {
@@ -283,8 +280,8 @@ public abstract class LevelMixin implements CubeTimeLevel, BlockAndLightGetter, 
 	}
 
 	/**
-	 * The client keeps cleared air outside the wedge, and the server never changes it. Block logic that the client runs
-	 * itself, such as a piston move from a block event, would leave blocks there that show over the real ones.
+	 * 客户端在楔形之外保留被清空的空气，服务端也从不更改它。客户端自行运行的方块逻辑，
+	 * 例如来自方块事件的活塞移动，会在那里留下方块，并显示在真实方块之上。
 	 */
 	@Unique
 	private boolean cubism$clientOutside(BlockPos pos) {
@@ -296,7 +293,7 @@ public abstract class LevelMixin implements CubeTimeLevel, BlockAndLightGetter, 
 		return layout != null && layout.inRegion(pos.getX(), pos.getZ()) && !layout.insideWedge(pos.getX(), pos.getY(), pos.getZ());
 	}
 
-	/** The owner position of a position outside its wedge on the server, when its chunk is loaded, else null. */
+	/** 服务端上楔形之外的位置的所有者坐标（当其区块已加载时），否则为 null。 */
 	@Unique
 	private @Nullable BlockPos cubism$loadedOwner(BlockPos pos) {
 		return this.cubism$loadedOwner(this.cubism$seams(), pos);
@@ -321,7 +318,7 @@ public abstract class LevelMixin implements CubeTimeLevel, BlockAndLightGetter, 
 		return ((Level) (Object) this).getChunkSource().getChunkNow(SectionPos.blockToSectionCoord(pos.getX()), SectionPos.blockToSectionCoord(pos.getZ())) != null;
 	}
 
-	/** True for positions in no region and for positions above both diagonals of their face, which skips most reads. */
+	/** 对于不在任何区域中的位置，以及位于其面两条对角线上方的位置为 true，这样可以跳过大多数读取。 */
 	@Unique
 	private static boolean cubism$surelyInside(SeamLayout layout, BlockPos pos) {
 		if (!layout.inRegion(pos.getX(), pos.getZ())) {
@@ -330,7 +327,7 @@ public abstract class LevelMixin implements CubeTimeLevel, BlockAndLightGetter, 
 		return layout.pastWedge(layout.faceIndexAt(pos.getX()), pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5) < 0.0;
 	}
 
-	/** True inside a wedge when a piston line of 12 blocks can reach across a seam. */
+	/** 在楔形内且 12 个方块长的活塞推动线能越过接缝时为 true。 */
 	@Unique
 	private boolean cubism$nearSeam(BlockPos pos) {
 		SeamLayout layout = this.cubism$serverSeams;
@@ -342,7 +339,7 @@ public abstract class LevelMixin implements CubeTimeLevel, BlockAndLightGetter, 
 
 	@Unique
 	private @Nullable SeamLayout cubism$seams() {
-		// The layout of a cube level is known once the level makes its random state. From then on, the answer is final.
+		// 立方体维度的布局在该维度创建其随机状态时就已确定。从那时起，答案就是最终的。
 		if (!this.cubism$seamsResolved && (Object) this instanceof ServerLevel level) {
 			this.cubism$serverSeams = SeamLayout.of(level);
 			this.cubism$seamsResolved = this.cubism$serverSeams != null

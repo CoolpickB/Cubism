@@ -18,7 +18,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import java.util.Collection;
 import java.util.Set;
 
-/** /spreadplayers over the surface of a cube, see {@link SpreadArea}. */
+/** 在立方体表面上执行 /spreadplayers，见 {@link SpreadArea}。 */
 @Mixin(SpreadPlayersCommand.class)
 public abstract class SpreadPlayersCommandMixin {
 	@WrapMethod(method = "spreadPlayers")

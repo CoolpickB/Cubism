@@ -22,8 +22,8 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * Vanilla skips the entities of other face regions, because the level extractor hides them from vanilla. Their
- * hitboxes show here where the seam rendering draws the entity: the box, the eye height and the look direction.
+ * 原版会跳过其他面区域的实体，因为关卡提取器对原版隐藏了它们。它们的碰撞箱在此处
+ * 显示于接缝渲染绘制该实体的位置：碰撞箱、眼睛高度和视线方向。
  */
 @Mixin(EntityHitboxDebugRenderer.class)
 public abstract class EntityHitboxDebugRendererMixin {

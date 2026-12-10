@@ -16,10 +16,9 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
 /**
- * Next to a seam, the side of a block can face the cleared air outside the wedge. A block placed there goes to the
- * owner position, where the seam rendering shows it. The look of the player then turns into the frame of that face.
- * From space, a block goes to the face that stores its position. Where no face stores it, past the strip of a face,
- * nothing draws it, so it cannot be placed: building in space is not part of the mod yet.
+ * 在接缝旁，方块的侧面可能朝向楔形之外被清空的空气。放置在那里的方块会转到所有者坐标，即接缝渲染显示它的位置。
+ * 随后玩家的视线方向会旋转到该面的坐标系中。从太空放置时，方块会转到存储其位置的面。没有面存储它的地方，
+ * 即面的条带之外，没有任何东西绘制它，因此无法放置：在太空中建造还不是本模组的功能。
  */
 @Mixin(BlockPlaceContext.class)
 public abstract class BlockPlaceContextMixin {
@@ -44,7 +43,7 @@ public abstract class BlockPlaceContextMixin {
 		return canPlace && (layout == null || layout.inRegion(pos.getX(), pos.getZ()));
 	}
 
-	// The vanilla order comes from the look of the player. Each direction turns into the frame of the clicked position.
+	// 原版的顺序来自玩家的视线方向。每个方向都会旋转到被点击位置的坐标系中。
 	@ModifyExpressionValue(
 		method = {"getNearestLookingDirection", "getNearestLookingDirections"},
 		at = @At(value = "INVOKE", target = "Lnet/minecraft/core/Direction;orderedByNearest(Lnet/minecraft/world/entity/Entity;)[Lnet/minecraft/core/Direction;")

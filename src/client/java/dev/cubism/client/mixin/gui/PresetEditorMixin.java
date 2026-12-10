@@ -35,8 +35,8 @@ public abstract class PresetEditorMixin {
 	}
 
 	/**
-	 * Re-Create keeps the saved dimensions only for a world type with an editor in the vanilla list. The cube has its
-	 * editor from the method above, so without this the cube settings of the old world went back to the defaults.
+	 * “重新创建”仅对原版列表中带有编辑器的世界类型保留已保存的维度。立方体的编辑器来自上面的方法，因此若没有
+	 * 这个，旧世界的立方体设置会恢复为默认值。
 	 */
 	@WrapOperation(method = "updatePresetLists", at = @At(value = "INVOKE", target = "Ljava/util/Map;get(Ljava/lang/Object;)Ljava/lang/Object;"))
 	private Object cubism$cubeIsCustomizable(Map<?, ?> editors, Object key, Operation<Object> original) {

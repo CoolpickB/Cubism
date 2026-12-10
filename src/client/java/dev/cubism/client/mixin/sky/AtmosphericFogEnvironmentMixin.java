@@ -9,8 +9,8 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
 /**
- * Vanilla tints the fog with the sunrise color when the camera looks toward the sun. On the cube the air shader of
- * {@link CubeSky} draws that glow over each part of the air, so the fog of vanilla gets none.
+ * 相机朝向太阳时，原版用日出颜色给雾着色。在立方体上，{@link CubeSky} 的大气着色器会在大气的
+ * 每个部分绘制这种辉光，因此原版的雾不再获得它。
  */
 @Mixin(AtmosphericFogEnvironment.class)
 public abstract class AtmosphericFogEnvironmentMixin {

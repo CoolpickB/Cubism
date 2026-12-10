@@ -11,7 +11,7 @@ import net.minecraft.world.level.CardinalLighting;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
-/** The shade of block faces over a rounded edge in the vanilla renderer. See {@link CubeShade}. */
+/** 原版渲染器中圆角棱上方块面的明暗。参见 {@link CubeShade}。 */
 @Mixin(BlockModelLighter.class)
 public abstract class BlockModelLighterMixin {
 	@WrapOperation(

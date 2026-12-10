@@ -11,7 +11,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** After the lightmap state of the camera, reads the lightmap state of each face of the cube from the probe of that face. */
+/** 在相机的光照贴图状态之后，从立方体每个面的探针读取该面的光照贴图状态。 */
 @Mixin(LightmapRenderStateExtractor.class)
 public abstract class LightmapExtractorMixin {
 	@Shadow private boolean needsUpdate;

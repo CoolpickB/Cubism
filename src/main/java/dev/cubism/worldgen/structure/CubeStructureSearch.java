@@ -19,35 +19,32 @@ import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The nearest structure of a random spread placement over the surface of the cube, for /locate, maps and dolphins.
+ * 立方体表面上随机分布放置方式的最近结构，用于 /locate、地图和海豚。
  * <p>
- * Vanilla searches rings of placement cells around the storage position and stops at the first ring with a structure.
- * In storage the faces lie side by side, so a structure across the edge of the face was far away and not found, and a
- * structure in the next region of storage, which can be on a far face of the cube, was found first. Here each face is
- * searched in rings around the point of that face nearest to the source, and every structure found is ranked by its
- * distance over the surface. A face stops when its next ring cannot hold a structure nearer than the best one.
+ * 原版围绕存储坐标逐环搜索放置单元格，并在第一个含有结构的环处停止。在存储中各个面并排摆放，因此跨过面棱的结构显得很远而找不到，
+ * 而存储中相邻区域里的结构（可能在立方体较远的面上）反而先被找到。这里每个面都围绕该面上离来源最近的点逐环搜索，找到的每个结构
+ * 都按其沿表面的距离排序。当一个面的下一环不可能包含比当前最佳更近的结构时，该面停止搜索。
  */
 public final class CubeStructureSearch {
 	private CubeStructureSearch() {
 	}
 
-	/** Must run with the layout active, so that the placements squeeze their chunks as the generator does. */
+	/** 必须在布局激活时运行，以使放置方式像生成器那样压缩其区块。 */
 	public static @Nullable Pair<BlockPos, Holder<Structure>> nearest(
 		ServerLevel level, SeamLayout layout, long seed, Map<RandomSpreadStructurePlacement, Set<Holder<Structure>>> placements,
 		BlockPos source, int maxRadius, boolean createReference
 	) {
 		Vec3 from = Vec3.atCenterOf(source);
 		if (!layout.inRegion(source.getX(), source.getZ())) {
-			// From space, the face under the source.
+			// 从太空中时，取来源下方的面。
 			from = layout.ownerStorage(from);
 			if (!layout.inRegion(Mth.floor(from.x), Mth.floor(from.z))) {
 				return null;
 			}
 		}
 		int ownFace = layout.faceIndexAt(Mth.floor(from.x));
-		// The distance over the surface is measured between points on the planes of the faces, see SeamPaths.distance. So the
-		// bounds start from the source moved onto the plane of its face: from its real height, a source under the ground or on
-		// a mountain lay nearer to or farther from the other faces, and the search could stop before a nearer structure.
+		// 沿表面的距离是在各面所在平面上的点之间测量的，见 SeamPaths.distance。因此边界从移到其面所在平面上的来源开始：
+		// 若从其真实高度开始，位于地下或山上的来源会离其他面更近或更远，搜索可能在找到更近的结构之前就停止。
 		Vec3 cube = layout.storageToCube(ownFace, from.x, layout.centerY + layout.radius + 0.5, from.z);
 		int half = layout.spacing / 2;
 		int faces = SeamLayout.FACES.length;
@@ -56,9 +53,9 @@ public final class CubeStructureSearch {
 		double[] below = new double[faces];
 		int[] storage = new int[3];
 		for (int face = 0; face < faces; face++) {
-			// In the storage of a face, X and Z lie in its plane and Y is the height over it. The point of the face nearest
-			// to the source is the source with its height dropped, kept inside the region.
-			// The cube position of storageToCube is centered on the cube, and the one of toStorage on the storage center.
+			// 在一个面的存储中，X 和 Z 位于其平面内，Y 是其上方的高度。该面上离来源最近的点就是去掉高度的来源，
+			// 并限制在区域内。
+			// storageToCube 的立方体坐标以立方体为中心，而 toStorage 的则以存储中心为中心。
 			layout.toStorage(face, Mth.floor(cube.x), Mth.floor(cube.y) + layout.centerY, Mth.floor(cube.z), storage);
 			int offset = layout.offsetX(face);
 			anchorX[face] = offset + Math.clamp(storage[0] - offset, -half + 1, half - 1);
@@ -76,8 +73,8 @@ public final class CubeStructureSearch {
 				int spacing = placement.spacing();
 				int margin = StructureMargins.of(placement);
 				int squeeze = margin == StructureMargins.NONE ? 0 : StructureMargins.maxSqueeze(layout, margin);
-				// A structure in this ring is at least this far from the anchor in the plane of its face. Over the surface
-				// it is no nearer than in a straight line, and that line also crosses the height of the source over the plane.
+				// 此环中的结构在其面所在平面上离锚点至少这么远。沿表面的距离不会比直线距离更近，
+				// 而且这条直线还要跨过来源在平面上方的高度。
 				double inPlane = Math.max(0.0, (ring - 1) * spacing * 16.0 - squeeze - 16.0);
 				for (int face = 0; face < faces; face++) {
 					if (Math.hypot(below[face], inPlane) >= bestDistance) {
@@ -95,7 +92,7 @@ public final class CubeStructureSearch {
 							}
 							int x = cellX + dx;
 							int z = cellZ + dz;
-							// Skip cells outside the region of this face: they belong to other faces or to no face.
+							// 跳过此面区域之外的单元格：它们属于其他面或不属于任何面。
 							if ((x + 1) * spacing * 16 <= offset - half || x * spacing * 16 >= offset + half
 								|| (z + 1) * spacing * 16 <= -half || z * spacing * 16 >= half) {
 								continue;

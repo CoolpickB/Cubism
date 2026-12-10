@@ -12,8 +12,8 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * Voxy collects the sections that Sodium draws into one set, and empties it whenever a Sodium manager builds its list.
- * The cube has a manager per face, so each face gets its own set, filled and emptied by the manager of that face.
+ * Voxy 把 Sodium 绘制的区段收集到一个集合中，并在任何 Sodium 管理器构建其列表时清空它。
+ * 立方体每个面有一个管理器，因此每个面都有自己的集合，由该面的管理器填充和清空。
  */
 @Mixin(value = StreamedBoundStore.class, remap = false)
 public abstract class VoxyBoundStoreMixin {
@@ -35,7 +35,7 @@ public abstract class VoxyBoundStoreMixin {
 			ci.cancel();
 			return;
 		}
-		// Voxy puts only right after a reset, which uploads the set. A chunk that loads between two resets puts too.
+		// Voxy 只在重置之后立即放入，重置会上传该集合。在两次重置之间加载的区块也会放入。
 		this.didChange = true;
 		StreamedBoundStore face = this.cubism$faceStore();
 		if (face != null) {
@@ -44,7 +44,7 @@ public abstract class VoxyBoundStoreMixin {
 		}
 	}
 
-	/** The set of the current face when this is the shared set of Voxy, else null. */
+	/** 当这是 Voxy 的共享集合时为当前面的集合，否则为 null。 */
 	private StreamedBoundStore cubism$faceStore() {
 		VoxyRenderSystem system = IVoxyRenderSystemHolder.getNullable();
 		if (system == null || system.visbleSectionStream != (Object) this || !VoxyFaces.active()) {

@@ -14,7 +14,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** A section of the vanilla view area that moves to another position gives its mesh to the seam renderer, and back. */
+/** 原版视图区域中移动到其他位置的区段会把其网格交给接缝渲染器，之后再交回。 */
 @Mixin(SectionRenderDispatcher.RenderSection.class)
 public abstract class RenderSectionMixin {
 	@Shadow
@@ -41,9 +41,9 @@ public abstract class RenderSectionMixin {
 	}
 
 	/**
-	 * Vanilla installs a mesh when its buffers finish the upload, also when the section moved to another position
-	 * after the compile. The mesh then showed at the new position until the next compile. A moved seam mesh is drawn
-	 * with the motion of its new face, so terrain showed turned in the sky for a moment.
+	 * 原版在缓冲区上传完成时安装网格，即使区段在编译之后已移动到其他位置也是如此。
+	 * 于是网格会在新位置显示，直到下一次编译。移动后的接缝网格以其新面的运动方式绘制，
+	 * 因此地形会短暂地旋转显示在天空中。
 	 */
 	@Inject(method = "checkSectionMesh", at = @At("HEAD"), cancellable = true)
 	private void cubism$dropMovedMesh(CompiledSectionMesh mesh, CallbackInfo ci) {

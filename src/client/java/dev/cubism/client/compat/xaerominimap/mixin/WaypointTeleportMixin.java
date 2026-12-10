@@ -10,8 +10,8 @@ import xaero.common.minimap.waypoints.Waypoint;
 import xaero.hud.minimap.waypoint.WaypointTeleport;
 
 /**
- * The teleport command reads absolute coordinates as cube coordinates, see {@code WorldCoordinatesMixin}, and Xaero
- * fills it with the storage position. This gives it the cube position instead.
+ * 传送命令把绝对坐标读作立方体坐标，参见 {@code WorldCoordinatesMixin}，而 Xaero
+ * 用存储坐标填充它。这里改为提供立方体坐标。
  */
 @Mixin(value = WaypointTeleport.class, remap = false)
 public abstract class WaypointTeleportMixin {
@@ -36,9 +36,9 @@ public abstract class WaypointTeleportMixin {
 	}
 
 	/**
-	 * Without a height, Xaero writes {@code ~}, which a mixed command takes from the cube position of the player: a
-	 * sideways axis on another face. The cube position then uses the height of the player above the waypoint face.
-	 * The first check of the method, the warning about an unknown height, stays as it is.
+	 * 没有高度时，Xaero 写入 {@code ~}，混合命令会从玩家的立方体坐标中取值：
+	 * 在另一个面上这是一条侧向轴。于是立方体坐标改用玩家在路径点所在面上方的高度。
+	 * 该方法的第一个检查，即关于未知高度的警告，保持原样。
 	 */
 	@WrapOperation(method = TELEPORT, at = @At(value = "INVOKE", target = "Lxaero/common/minimap/waypoints/Waypoint;isYIncluded()Z", ordinal = 1))
 	private boolean cubism$cubeHasHeight(Waypoint waypoint, Operation<Boolean> original) {

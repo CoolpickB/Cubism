@@ -13,8 +13,8 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
 /**
- * A section draws only the blocks inside its wedge, or in space, see {@code SectionCompilerMixin}, and tells the slice which block
- * it renders, for the shade of its faces.
+ * 区段只绘制其楔形内部或太空中的方块，参见 {@code SectionCompilerMixin}，并告诉切片它正在渲染
+ * 哪个方块，以决定其各个面的明暗。
  */
 @Mixin(value = ChunkBuilderMeshingTask.class, remap = false)
 public abstract class ChunkBuilderMeshingTaskMixin {

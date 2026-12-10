@@ -8,9 +8,9 @@ import org.spongepowered.asm.mixin.extensibility.IMixinConfigPlugin;
 import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
 
 /**
- * Applies the mixins of one integration only when its mod is loaded, as their targets do not exist otherwise. The mixin
- * config of each integration has the package {@code dev.cubism.[client.]compat.<mod id>.mixin}, and the id comes from it.
- * A package name cannot hold a hyphen, so an underscore in it stands for an underscore or a hyphen in the id.
+ * 仅当某个集成的模组已加载时才应用其 mixin，否则它们的目标不存在。每个集成的 mixin 配置的包为
+ * {@code dev.cubism.[client.]compat.<mod id>.mixin}，id 即取自该包名。
+ * 包名中不能包含连字符，因此其中的下划线代表 id 中的下划线或连字符。
  */
 public final class CompatMixinPlugin implements IMixinConfigPlugin {
 	private boolean modLoaded;

@@ -9,10 +9,10 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 
-/** A cart on its way across an edge moves along the gap there in place of the minecart physics (SeamCrossing.guideAcross). */
+/** 正在越过棱的矿车沿那里的间隙移动，以代替矿车物理（SeamCrossing.guideAcross）。 */
 @Mixin(AbstractMinecart.class)
 public abstract class AbstractMinecartMixin {
-	/** Less than this part of a tick left on arrival is not worth a run of the physics, which scales the speed by its inverse. */
+	/** 到达时剩余不足一刻的这一比例就不值得运行一次物理，因为物理会按其倒数缩放速度。 */
 	@Unique private static final double MIN_REST = 0.25;
 
 	@WrapOperation(method = "tick", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/vehicle/minecart/MinecartBehavior;tick()V"))
@@ -22,7 +22,7 @@ public abstract class AbstractMinecartMixin {
 		if (rest < 0.0) {
 			original.call(behavior);
 		} else if (rest >= MIN_REST) {
-			// The rest of the tick goes along the rail at the part of the speed that is left, which then comes back.
+			// 该刻的剩余部分以剩余比例的速度沿铁轨移动，之后速度会恢复。
 			self.setDeltaMovement(self.getDeltaMovement().scale(rest));
 			original.call(behavior);
 			self.setDeltaMovement(self.getDeltaMovement().scale(1.0 / rest));

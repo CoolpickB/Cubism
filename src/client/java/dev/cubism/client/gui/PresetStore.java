@@ -18,8 +18,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The presets that the player saved, in {@code config/cubism-presets.json}, and the share code of a preset: the same
- * JSON on one line, which the Presets screen shows like the Superflat preset code.
+ * 玩家保存的预设，位于 {@code config/cubism-presets.json}，以及预设的分享代码：即写成一行的相同 JSON，
+ * 预设界面像显示超平坦预设代码那样显示它。
  */
 final class PresetStore {
 	private static final Logger LOGGER = LogUtils.getLogger();
@@ -55,7 +55,7 @@ final class PresetStore {
 		return CustomizeCubismScreen.Preset.CODEC.encodeStart(JsonOps.INSTANCE, preset).getOrThrow().toString();
 	}
 
-	/** The preset of a share code, or null when the text is not one. */
+	/** 分享代码对应的预设；文本不是分享代码时为 null。 */
 	static CustomizeCubismScreen.@Nullable Preset parse(String code) {
 		try {
 			return CustomizeCubismScreen.Preset.CODEC.parse(JsonOps.INSTANCE, JsonParser.parseString(code)).result().orElse(null);

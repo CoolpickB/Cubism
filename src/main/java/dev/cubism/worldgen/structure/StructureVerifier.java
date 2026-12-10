@@ -38,13 +38,11 @@ import java.util.Comparator;
 import java.util.stream.Stream;
 
 /**
- * Tells whether a structure set really generates a structure in a chunk of a cube world, by running the generator of
- * the world on that chunk. The Customize map finds a place from the placement and the biome only. The terrain, the
- * edges and the wedge of a face decide the rest, and only the generator knows them.
+ * 通过在某个区块上运行立方体世界的生成器，判断一个结构集是否真的会在该区块中生成结构。"自定义"地图只根据放置方式和生物群系
+ * 找到位置。地形、棱和面的楔形决定其余部分，而只有生成器知道这些。
  *
- * <p>The verifier has its own noise state with seams, as the server makes it, so its answers are those of a world with
- * the same settings and seed. The code that it runs reads the layout from {@link SeamLayout#active()}, which the
- * verifier sets for its own thread, so searches of different sizes can run at the same time.
+ * <p>验证器拥有自己的带接缝的噪声状态，与服务器创建的相同，因此其答案与具有相同设置和种子的世界一致。它运行的代码从
+ * {@link SeamLayout#active()} 读取布局，验证器为自己的线程设置该值，因此不同尺寸的搜索可以同时运行。
  */
 public final class StructureVerifier {
 	private static final Logger LOGGER = LogUtils.getLogger();
@@ -65,7 +63,7 @@ public final class StructureVerifier {
 		this.registries = registries;
 		this.templates = templates;
 		this.heights = heights;
-		// The generator is new because it keeps the sea level of the first layout that it sees.
+		// 生成器是新建的，因为它会保留它看到的第一个布局的海平面。
 		this.generator = new NoiseBasedChunkGenerator(biomes, settings);
 		RandomState random = RandomState.create(noises, seed, settings.value());
 		SeamRandomState.setUp(random, cube, this.layout, settings.value(), biomes);
@@ -74,13 +72,12 @@ public final class StructureVerifier {
 	}
 
 	/**
-	 * Templates from the data packs of the new world, for the structures that read them. A template that is not found
-	 * loads as empty, and the jigsaw structures of mods can then grow without end (#55).
+	 * 来自新世界数据包的模板，供读取它们的结构使用。找不到的模板会加载为空，这时模组的拼图结构可能无限生长（#55）。
 	 */
 	public static StructureTemplateManager templates(RegistryAccess registries, WorldDataConfiguration packs) throws IOException {
 		Path directory = Files.createTempDirectory("cubism-verify");
 		try (LevelStorageSource.LevelStorageAccess access = LevelStorageSource.createDefault(directory).createAccess("verify")) {
-			// The repository of a world, as the server makes it. Fabric adds the data packs of mods only to this kind.
+			// 世界的仓库，与服务器创建的相同。Fabric 只向这种仓库添加模组的数据包。
 			PackRepository repository = ServerPacksSource.createPackRepository(access);
 			ResourceManager data = new WorldLoader.PackConfig(repository, packs, false, false).createResourceManager().getSecond();
 			return new StructureTemplateManager(
@@ -94,7 +91,7 @@ public final class StructureVerifier {
 		}
 	}
 
-	/** Whether the set makes a valid structure in the chunk. When the generator fails, the answer is yes, so the map stays as it was. */
+	/** 该结构集是否在区块中生成有效结构。当生成器失败时，答案为是，使地图保持原样。 */
 	public boolean generates(Holder<StructureSet> set, int chunkX, int chunkZ) {
 		if (this.failed) {
 			return true;

@@ -16,8 +16,8 @@ import java.util.List;
 import java.util.function.Predicate;
 
 /**
- * A mob finds a target that is not a player across a seam, as a zombie finds a villager. Players need no change: the
- * search for players reads all players and measures with the distance across seams.
+ * 生物在接缝另一侧寻找非玩家的目标，就像僵尸寻找村民那样。玩家无需改动：
+ * 对玩家的搜索会读取所有玩家，并用跨接缝的距离来度量。
  */
 @Mixin(NearestAttackableTargetGoal.class)
 public abstract class TargetSearchMixin extends TargetGoal {

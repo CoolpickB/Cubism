@@ -9,7 +9,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.attribute.EnvironmentAttributes;
 import net.minecraft.world.phys.Vec3;
 
-/** Debug, {@code /cubelight}: prints the values that the light and the sky of the camera come from. */
+/** 调试，{@code /cubelight}：打印相机的光照和天空所依据的值。 */
 public final class DebugLight {
 	private DebugLight() {}
 

@@ -7,17 +7,14 @@ import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 
 /**
- * The flat plane of a face, folded over one of its edges onto the neighbor face. A structure is laid out on the flat
- * plane of its face, so the part past an edge has no ground in its own region. The fold bends that part down the
- * neighbor face: a block at {@code d} past the edge goes to the block {@code d} past the edge on the neighbor face
- * (the edge row is shared), and keeps its height above the surface. As the up direction stays up, the fold is a
- * move in the horizontal plane that keeps Y, and block states need only a turn about the vertical axis.
+ * 面的平坦平面，沿其一条棱折叠到相邻面上。结构在其面的平坦平面上布局，因此越过棱的部分在自己的区域中没有地面。折叠将这部分
+ * 沿相邻面弯折下去：越过棱 {@code d} 格的方块会移到相邻面上越过棱 {@code d} 格的方块（棱行是共享的），并保持其在地表上方的
+ * 高度。由于向上方向保持向上，折叠是在水平面内保持 Y 不变的移动，方块状态只需绕竖直轴旋转。
  *
- * <p>The fold covers the strip past the edge, as wide as the face. The corner space past two edges has no neighbor
- * face in this plane and is not folded.
+ * <p>折叠覆盖棱外的条带，宽度与面相同。越过两条棱的角落空间在此平面中没有相邻面，不会被折叠。
  */
 public final class SeamFold {
-	/** The edges of a face in its local axes: +X, -X, +Z, -Z. */
+	/** 面在其局部轴中的各条棱：+X、-X、+Z、-Z。 */
 	public static final int EDGES = 4;
 
 	private final SeamLayout layout;
@@ -37,8 +34,8 @@ public final class SeamFold {
 	}
 
 	/**
-	 * The fold of the flat plane of {@code from} over one edge. A storage position {@code (x, z)} of the region of
-	 * {@code from} goes to {@code (a x + b z + tx, c x + d z + tz)} in the region of {@code to}.
+	 * {@code from} 的平坦平面沿一条棱的折叠。{@code from} 区域中的存储坐标 {@code (x, z)} 会移到 {@code to} 区域中的
+	 * {@code (a x + b z + tx, c x + d z + tz)}。
 	 */
 	public static final class Fold {
 		public final int from;
@@ -70,10 +67,9 @@ public final class SeamFold {
 		}
 
 		/**
-		 * The fold that turns about the hinge {@code depth} blocks below the surface instead of about the edge row. Under
-		 * an edge the wedge of a face ends at the diagonal, which lies {@code depth} rows short of the edge row on each
-		 * side, so a turn about the edge row would leave a dead band of twice that width. The hinge lies on the diagonal:
-		 * the part past it goes down the neighbor face at the same depth, and its heights are kept.
+		 * 绕地表下方 {@code depth} 格处的铰链、而不是绕棱行转动的折叠。在棱下方，面的楔形止于对角线，对角线在每一侧都距棱行
+		 * {@code depth} 行，因此绕棱行转动会留下两倍宽度的死带。铰链位于对角线上：越过它的部分以相同深度沿相邻面向下，
+		 * 并保持其高度。
 		 */
 		public Fold atDepth(int depth) {
 			if (depth == 0) {
@@ -94,14 +90,14 @@ public final class SeamFold {
 			return new BlockPos(this.x(pos.getX(), pos.getZ()), pos.getY(), this.z(pos.getX(), pos.getZ()));
 		}
 
-		/** The cell of the flat plane of the first face that the fold puts at a storage position of the target face. */
+		/** 折叠放到目标面某个存储坐标上的、第一个面平坦平面中的单元格。 */
 		public BlockPos inverse(BlockPos pos) {
 			int x = pos.getX() - this.tx;
 			int z = pos.getZ() - this.tz;
 			return new BlockPos(this.a * x + this.c * z, pos.getY(), this.b * x + this.d * z);
 		}
 
-		/** The box that the fold makes of a box. */
+		/** 折叠由一个包围盒得到的包围盒。 */
 		public BoundingBox apply(BoundingBox box) {
 			int x0 = this.x(box.minX(), box.minZ());
 			int x1 = this.x(box.maxX(), box.maxZ());
@@ -110,7 +106,7 @@ public final class SeamFold {
 			return new BoundingBox(Math.min(x0, x1), box.minY(), Math.min(z0, z1), Math.max(x0, x1), box.maxY(), Math.max(z0, z1));
 		}
 
-		/** The turn of a structure about the vertical axis when the fold moves it. */
+		/** 折叠移动结构时结构绕竖直轴的旋转。 */
 		public Rotation rotation() {
 			if (this.a == 1) {
 				return Rotation.NONE;
@@ -121,7 +117,7 @@ public final class SeamFold {
 			return this.c == 1 ? Rotation.CLOCKWISE_90 : Rotation.COUNTERCLOCKWISE_90;
 		}
 
-		/** The cells of the target face that this fold fills: the rows from the edge row inward, within the width of the face. */
+		/** 此折叠填充的目标面单元格：从棱行向内的各行，在面的宽度范围内。 */
 		public BoundingBox strip(int minY, int maxY) {
 			return new BoundingBox(this.strip.minX(), minY, this.strip.minZ(), this.strip.maxX(), maxY, this.strip.maxZ());
 		}
@@ -140,12 +136,12 @@ public final class SeamFold {
 		int tz = base[1] - c * ox;
 		int to = this.target(from, edge);
 		int r = this.layout.radius;
-		// The cells of the target face at least one row from the shared edge row, in the axes of the target face.
+		// 目标面中距共享棱行至少一行的单元格，以目标面的轴表示。
 		int[] m = this.layout.rotation(to);
 		int[] f = this.layout.rotation(from);
 		int[] up = {f[1], f[4], f[7]};
 		int off = this.layout.offsetX(to);
-		// In the Nether a structure folds about the diagonal at its height, which lies past the edge of the floor.
+		// 在下界，结构绕其高度处的对角线折叠，该对角线位于地面边缘之外。
 		int reach = this.layout.nether ? this.layout.openHeight : 0;
 		int[] xr = this.range(up, m[0], m[3], m[6], r, reach);
 		int[] zr = this.range(up, m[2], m[5], m[8], r, reach);
@@ -156,9 +152,8 @@ public final class SeamFold {
 	}
 
 	/**
-	 * The range of one local axis of the target face over the strip: one row from the edge row to the far edge, and the face
-	 * width along the edge. In the Nether the face widens with height along the edge too, so a fortress past the side of
-	 * the floor still folds.
+	 * 目标面的一个局部轴在条带上的范围：从棱行起一行到远端的棱，以及沿棱方向的面宽。在下界，面沿棱方向也随高度变宽，
+	 * 因此越过地面侧边的要塞仍会折叠。
 	 */
 	private int[] range(int[] up, int ax, int ay, int az, int r, int reach) {
 		int alongUp = up[0] * ax + up[1] * ay + up[2] * az;
@@ -188,7 +183,7 @@ public final class SeamFold {
 		throw new IllegalStateException("No face over edge " + edge + " of face " + from);
 	}
 
-	/** The position in the region of the target face, for storage (x, z) of the face, from the cube vectors. */
+	/** 由立方体向量计算的、面的存储坐标 (x, z) 在目标面区域中的位置。 */
 	private int[] raw(int from, int edge, int x, int z) {
 		int r = this.layout.radius;
 		int[] f = this.layout.rotation(from);

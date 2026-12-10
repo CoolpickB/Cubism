@@ -10,8 +10,8 @@ import net.minecraft.world.item.ItemStack;
 import org.jspecify.annotations.Nullable;
 
 /**
- * A container with sides, as a hopper across a seam sees it. The hopper names the sides in the frame of its own face,
- * so the furnace of the next face gets them turned: fuel still goes in from the side and items still come out below.
+ * 一个带侧面的容器，如同接缝对面的漏斗所看到的那样。漏斗以自己所在面的坐标系命名侧面，所以相邻面的熔炉
+ * 会得到旋转后的侧面：燃料仍从侧面进入，物品仍从底部出来。
  */
 public record TurnedContainer(WorldlyContainer container, int[] motion) implements WorldlyContainer {
 	private Direction turn(Direction direction) {

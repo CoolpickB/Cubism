@@ -24,9 +24,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * An explosion next to a seam hurts and pushes the entities that show across it. Positions of those entities move
- * into the region of the explosion, and the push turns back into the region of each entity. Blocks across the seam
- * break through the server reads and writes of {@link LevelMixin}.
+ * 接缝旁的爆炸会伤害并推动显示在接缝另一侧的实体。这些实体的位置会移入爆炸所在的区域，
+ * 推动则会旋转回每个实体所在的区域。越过接缝的方块通过 {@link LevelMixin} 的服务端读写被破坏。
  */
 @Mixin(ServerExplosion.class)
 public abstract class ServerExplosionMixin {
@@ -62,7 +61,7 @@ public abstract class ServerExplosionMixin {
 		return original.call(layout == null ? center : SeamInteraction.intoRegionOf(layout, center, entity.getX(), entity.getZ()), entity);
 	}
 
-	// The rays from the entity to the center pass the diagonal, where the blocks are read from their owner face.
+	// 从实体到中心的射线会经过对角线，那里的方块从其所有者面读取。
 	@WrapOperation(method = "getSeenPercent", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/Level;clip(Lnet/minecraft/world/level/ClipContext;)Lnet/minecraft/world/phys/BlockHitResult;"))
 	private static BlockHitResult cubism$exposureRayAcrossSeam(Level level, ClipContext context, Operation<BlockHitResult> original) {
 		SeamLayout layout = SeamLayout.of(level);

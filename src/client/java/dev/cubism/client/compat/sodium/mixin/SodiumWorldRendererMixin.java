@@ -32,8 +32,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * Gives Sodium a section manager per face region, routes chunks and rebuilds to the manager of their face, and draws
- * the faces next to the camera face folded over the seams. Only applies in a world with seams.
+ * 为 Sodium 的每个面区域提供一个区段管理器，将区块和重建请求路由到其所在面的管理器，并把
+ * 相机面旁边的面折叠到接缝另一侧绘制。仅在有接缝的世界中生效。
  */
 @Mixin(value = SodiumWorldRenderer.class, remap = false)
 public abstract class SodiumWorldRendererMixin {
@@ -126,7 +126,7 @@ public abstract class SodiumWorldRendererMixin {
 		}
 	}
 
-	/** The other faces draw their water before the camera face, which is nearest, so that its water does not hide theirs. */
+	/** 其他面在最近的相机面之前绘制它们的水，这样相机面的水就不会遮住它们的水。 */
 	@Inject(method = "drawChunkLayer", at = @At("HEAD"))
 	private void cubism$drawFacesWater(RenderPass pass, ChunkSectionLayerGroup group, ChunkRenderMatrices matrices, double x, double y, double z,
 		GpuSampler sampler, @Nullable OitStage stage, CallbackInfo ci) {
@@ -158,9 +158,9 @@ public abstract class SodiumWorldRendererMixin {
 	}
 
 	/**
-	 * Sodium replaces the block change of vanilla with its own, which comes here and not through setSectionDirty. The
-	 * sections across the seam are marked here too, or a block broken at the diagonal left the blocks of the next face
-	 * without the sides that it uncovered, and the terrain behind them showed through.
+	 * Sodium 用自己的方块变更处理替换了原版的，它会来到这里，而不经过 setSectionDirty。
+	 * 接缝另一侧的区段也在这里被标记，否则在对角线处破坏方块后，下一个面的方块不会显示
+	 * 被暴露出来的侧面，后面的地形就会透出来。
 	 */
 	@Inject(method = "scheduleRebuildForChunk", at = @At("HEAD"), cancellable = true)
 	private void cubism$routeRebuild(int x, int y, int z, boolean playerChanged, CallbackInfo ci) {

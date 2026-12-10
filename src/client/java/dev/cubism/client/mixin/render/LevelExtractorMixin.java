@@ -49,9 +49,9 @@ public abstract class LevelExtractorMixin {
 	}
 
 	/**
-	 * True while a block change marks sections dirty. Seam sections rebuild those first, because a light update can
-	 * wait but a changed block shows at once. A piston block that moves onto the next face is a block entity there,
-	 * and it showed only after the rebuild, when its move was over.
+	 * 方块变化将区段标记为脏时为 true。接缝区段会优先重建这些区段，因为光照更新可以等待，
+	 * 而变化的方块需要立即显示。移动到相邻面的活塞方块在那里是方块实体，
+	 * 它曾只在重建之后、移动结束时才显示。
 	 */
 	@Unique private boolean cubism$blockChanging;
 
@@ -65,21 +65,21 @@ public abstract class LevelExtractorMixin {
 		this.cubism$blockChanging = false;
 	}
 
-	/** Block and light changes in seam sections reach this method too, but vanilla only knows its own view area. */
+	/** 接缝区段中的方块和光照变化也会到达此方法，但原版只知道它自己的视图区域。 */
 	@Inject(method = "setSectionDirty(IIIZ)V", at = @At("HEAD"))
 	private void cubism$markSeamDirty(int sectionX, int sectionY, int sectionZ, boolean playerChanged, CallbackInfo ci) {
 		boolean urgent = playerChanged || this.cubism$blockChanging;
 		LoadTraceClient.count("dirty.sections");
 		SeamRenderer.markDirty(sectionX, sectionY, sectionZ, urgent);
-		// With Sodium, its rebuild marks the sections across the seam (see SodiumWorldRendererMixin).
+		// 有 Sodium 时，由其重建来标记接缝另一侧的区段（参见 SodiumWorldRendererMixin）。
 		if (!SeamClient.SODIUM) {
 			SeamRenderer.markAcrossSeamDirty(sectionX, sectionY, sectionZ, urgent);
 		}
 	}
 
 	/**
-	 * The frame of the cube that shader effects read, set before the sky. Vanilla makes no sky renderer in a level
-	 * without a sky, such as a Nether that the game started in, so the sky extract cannot set it there.
+	 * 着色器效果读取的立方体坐标系，在天空之前设置。在没有天空的关卡中（例如游戏启动时所在的下界），
+	 * 原版不会创建天空渲染器，因此天空提取无法在那里设置它。
 	 */
 	@Inject(method = "extract", at = @At("HEAD"))
 	private void cubism$setCubeFrame(DeltaTracker deltaTracker, Camera camera, float worldPartialTicks, CallbackInfo ci) {
@@ -118,8 +118,8 @@ public abstract class LevelExtractorMixin {
 	}
 
 	/**
-	 * Vanilla hides an entity until the section it stands in is compiled. After a crossing, the section of the player
-	 * waits for a compile in the new region, and the player would vanish for those frames.
+	 * 原版会隐藏实体，直到其所在区段编译完成。跨越之后，玩家所在的区段要等待在新区域中编译，
+	 * 玩家会在这几帧中消失。
 	 */
 	@WrapOperation(method = "isEntityVisible", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/LevelRenderer;isSectionCompiledAndVisible(Lnet/minecraft/core/BlockPos;J)Z"))
 	private boolean cubism$showPlayerWhileCompiling(
@@ -136,7 +136,7 @@ public abstract class LevelExtractorMixin {
 		output.lastEntityRenderStateCount = output.entityRenderStates.size();
 	}
 
-	// The crack of a block across a seam shows next to the camera, not where the block is stored.
+	// 跨接缝方块的破坏裂纹显示在相机旁边，而不是方块的存储位置。
 	@WrapOperation(method = "extractBlockDestroyAnimation", at = @At(value = "INVOKE", target = "Lnet/minecraft/core/BlockPos;distToCenterSqr(DDD)D"))
 	private double cubism$crackDistanceAcrossSeam(BlockPos pos, double x, double y, double z, Operation<Double> original) {
 		BlockPos shown = SeamClient.layout == null ? null : SeamInteraction.inRegionOf(SeamClient.layout, pos, (int) Math.floor(x));

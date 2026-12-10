@@ -10,36 +10,33 @@ import java.util.List;
 import java.util.Random;
 
 /**
- * Where the strongholds of a cube world start. Vanilla puts them on rings around the world origin, and the origin of a
- * cube world is a point on one face. Here the strongholds share the faces out evenly, and the faces come from the seed.
- * The count grows with the size of the cube: one at the smallest size, three at 128 chunks across, and past that one
- * for each area that holds one in the first vanilla ring, up to the 128 of vanilla. A face with more than one splits
- * into a grid with one in each cell. The start is away from the edges of the face, so that the whole stronghold fits
- * in the wedge of the face at its depth.
+ * 立方体世界中要塞的起点位置。原版把它们放在围绕世界原点的环上，而立方体世界的原点是某个面上的一个点。这里要塞均匀分配到各个面，
+ * 面由种子决定。数量随立方体大小增长：最小尺寸时为一个，边长 128 个区块时为三个，超过后按原版第一环中容纳一个要塞的面积每份
+ * 一个，最多为原版的 128 个。拥有多个要塞的面被划分为网格，每个单元格一个。起点远离面的棱，使整个要塞在其深度处都能放入该面的楔形中。
  */
 public final class StrongholdPositions {
 	private static final int MIN_DIAMETER_CHUNKS = 24;
 	private static final int MAX_DIAMETER_CHUNKS = 128;
 	private static final int SMALL_MAX = 3;
 	private static final int MAX_STRONGHOLDS = 128;
-	/** The first vanilla ring holds 3 strongholds within 2816 blocks of the origin, which is 1 in about this many square blocks. */
+	/** 原版第一环在距原点 2816 格内容纳 3 个要塞，约为每这么多平方格 1 个。 */
 	private static final double AREA_PER_STRONGHOLD = 6.0 * 2048 * 2048 / SMALL_MAX;
-	/** In a grid cell, the start keeps this share of the cell clear at each side, so two cells do not put theirs side by side. */
+	/** 在网格单元格中，起点在每一侧保留单元格的这一比例为空，以免两个单元格的要塞紧挨在一起。 */
 	private static final double CELL_MARGIN = 0.2;
-	/** The largest reach of a stronghold from its start, in blocks, and the least depth that vanilla gives it. */
+	/** 要塞从其起点延伸的最大距离（以格为单位），以及原版给予它的最小深度。 */
 	private static final int REACH = 64;
 	private static final int LEAST_DEPTH = 11;
 
 	private StrongholdPositions() {
 	}
 
-	/** 1 up to 49 chunks across, 2 up to 101, and 3 from there. The Nether places its fortresses and bastions by this count. */
+	/** 边长不超过 49 个区块时为 1，不超过 101 时为 2，再往上为 3。下界按此数量放置其要塞和堡垒遗迹。 */
 	public static int smallCount(int diameterChunks) {
 		double step = (double) (diameterChunks - MIN_DIAMETER_CHUNKS) / (MAX_DIAMETER_CHUNKS - MIN_DIAMETER_CHUNKS);
 		return Math.max(1, Math.min(SMALL_MAX, (int) Math.round(1 + (SMALL_MAX - 1) * step)));
 	}
 
-	/** The number of strongholds: {@link #smallCount}, and past 128 chunks across, one for each share of the surface area. */
+	/** 要塞数量：{@link #smallCount}，边长超过 128 个区块后，按表面积每份一个。 */
 	public static int count(int diameterChunks) {
 		double width = diameterChunks * 16.0;
 		int byArea = (int) Math.min(MAX_STRONGHOLDS, Math.round(6.0 * width * width / AREA_PER_STRONGHOLD));
@@ -53,8 +50,8 @@ public final class StrongholdPositions {
 			faces.add(face);
 		}
 		Collections.shuffle(faces, random);
-		// A start this far out keeps all of its reach in the wedge down to REACH + LEAST_DEPTH under the surface. A deeper one
-		// is lifted by StructureMargins#settle. Small cubes keep the middle third, which leaves room for the lift.
+		// 这么靠外的起点在地表下 REACH + LEAST_DEPTH 深度以内都能把整个范围保持在楔形中。更深的会由
+		// StructureMargins#settle 抬升。小立方体保留中间三分之一，为抬升留出空间。
 		int r = layout.radius;
 		int spread = Math.max(0, Math.max(Math.min(r / 3, r - LEAST_DEPTH - REACH), r - LEAST_DEPTH - 2 * REACH));
 		List<ChunkPos> positions = new ArrayList<>();

@@ -1,29 +1,29 @@
 package dev.cubism.cube;
 
 public final class CubePlanetMath {
-	/** Pocket Edition: 112 blocks across, about the surface of an old Pocket Edition world of 256 by 256 blocks. */
+	/** Pocket Edition：宽 112 个方块，约为旧版 Pocket Edition 中 256×256 方块世界的表面积。 */
 	public static final int MIN_DIAMETER_CHUNKS = 7;
-	/** Tiny, the smallest cube with the full vanilla crust under its surface. */
+	/** Tiny，地表之下拥有完整原版地壳的最小立方体。 */
 	public static final int TINY_DIAMETER_CHUNKS = 24;
-	/** About 1,000,000 blocks across. Storage of the six faces then reaches X 5.5M, inside the world limit and clear of {@code SeamLayout.SPACE_X}. */
+	/** 宽约 1,000,000 个方块。此时六个面的存储延伸到 X 5.5M，位于世界限制之内，且避开 {@code SeamLayout.SPACE_X}。 */
 	public static final int MAX_DIAMETER_CHUNKS = 62500;
 	public static final int TOP_SURFACE_Y = 64;
-	/** The deepest crust that fits in the default storage column, from the surface at 64 to the bottom at -64, as in vanilla. */
+	/** 默认存储列中能容纳的最深地壳，与原版一样，从地表 64 到底部 -64。 */
 	public static final int CRUST_THICKNESS = 128;
 	public static final int COLUMN_MIN_Y = -64;
 	/**
-	 * A core deeper than {@link #CRUST_THICKNESS} lowers the bottom of the column in steps of this many blocks. Each
-	 * step has its own dimension type, see {@code CubismMod#cubeOverworldType}.
+	 * 比 {@link #CRUST_THICKNESS} 更深的核心会以这么多方块为步长降低列的底部。每一步都有自己的维度类型，
+	 * 见 {@code CubismMod#cubeOverworldType}。
 	 */
 	public static final int COLUMN_STEP = 64;
-	/** The deepest that the Customize screen sets the bedrock core. Every chunk generates its crust down to it. */
+	/** 自定义界面能将基岩核心设置到的最深位置。每个区块都会将其地壳一直生成到这里。 */
 	public static final int MAX_CRUST_DEPTH = 512;
-	/** The vanilla depths under sea level of the top of the deepslate and of the bedrock floor. */
+	/** 原版中深板岩顶部和基岩地面在海平面以下的深度。 */
 	public static final int DEFAULT_DEEPSLATE_DEPTH = 64;
 	public static final int DEFAULT_CORE_DEPTH = 128;
 	/**
-	 * The storage Y above the top block of the cube dimension (min_y -64, height 384). Space starts above it. It is 256
-	 * blocks over the surface, as in vanilla, so terrain has the room of vanilla mountains (#34).
+	 * 立方体维度最顶层方块之上的存储 Y（min_y -64，高度 384）。太空从其之上开始。它高出地表 256 个方块，与原版
+	 * 一样，因此地形有原版山脉的空间（#34）。
 	 */
 	public static final int BUILD_TOP_Y = 320;
 
@@ -38,24 +38,22 @@ public final class CubePlanetMath {
 	}
 
 	/**
-	 * The storage Y of the bottom of the column for a core depth. Terrain noise runs over the whole column in every
-	 * chunk, so the column reaches only as deep as the core needs.
+	 * 某个核心深度对应的列底部的存储 Y。地形噪声在每个区块中对整列运行，因此列只延伸到核心所需的深度。
 	 */
 	public static int columnMinY(int coreDepth) {
 		int extra = coreDepth - CRUST_THICKNESS;
 		return extra <= 0 ? COLUMN_MIN_Y : COLUMN_MIN_Y - COLUMN_STEP * Math.ceilDiv(extra, COLUMN_STEP);
 	}
 
-	/** The radius of the bedrock core under a crust of {@code coreDepth} blocks. */
+	/** 位于 {@code coreDepth} 个方块地壳之下的基岩核心的半径。 */
 	public static int getInnerBedrockRadius(int diameterChunks, int coreDepth) {
 		int r = getRadiusBlocks(diameterChunks);
 		return Math.max(1, r - coreDepth);
 	}
 
 	/**
-	 * The depth under the surface that keeps vanilla heights in every layout: river beds, lakes and shallow seas lie
-	 * in it. A stretch there would make the rivers of a deep stone layer as deep as canyons. A thin stone layer keeps
-	 * half of itself, so the rest still holds the vanilla stone heights below.
+	 * 在所有布局中都保持原版高度的地表下深度：河床、湖泊和浅海都位于其中。在那里拉伸会使深石层中的河流像峡谷一样深。
+	 * 薄石层保留其自身的一半，使其余部分仍保持下方原版的石头高度。
 	 */
 	private static final float KEPT_DEPTH = 16.0F;
 
@@ -64,9 +62,8 @@ public final class CubePlanetMath {
 	}
 
 	/**
-	 * The vanilla depth under the surface of a crust depth. Vanilla has 64 blocks of stone and 64 of deepslate down to
-	 * its bedrock floor. Below the kept depth, each band stretches over its own depth here, so the defaults keep vanilla heights. Below the
-	 * crust the depth goes on one block per block.
+	 * 某地壳深度对应的原版地表下深度。原版在其基岩地面之上有 64 个方块的石头和 64 个方块的深板岩。在保留深度之下，
+	 * 每一层带在这里被拉伸到其自身的深度，因此默认值保持原版高度。在地壳之下，深度按一个方块对一个方块继续。
 	 */
 	public static float vanillaDepth(float depth, int deepslateDepth, int coreDepth) {
 		float kept = keptDepth(deepslateDepth);
@@ -82,7 +79,7 @@ public final class CubePlanetMath {
 		return 128.0F + depth - coreDepth;
 	}
 
-	/** The crust depth of a vanilla depth under the surface, the inverse of {@link #vanillaDepth}. */
+	/** 某个原版地表下深度对应的地壳深度，是 {@link #vanillaDepth} 的逆运算。 */
 	public static float crustDepth(float vanillaDepth, int deepslateDepth, int coreDepth) {
 		float kept = keptDepth(deepslateDepth);
 		if (vanillaDepth <= kept) {
@@ -102,10 +99,9 @@ public final class CubePlanetMath {
 	public static final int DEFAULT_EDGE_ROUNDING = 16;
 
 	/**
-	 * Signed distance from the cube of half size {@code r} with edges and corners rounded by {@code rounding}.
-	 * The value is negative inside. With this distance as the terrain height, contours of equal height are rounded
-	 * boxes, so terrain near an edge bends over the edge. The Chebyshev distance makes square contours, and terrain
-	 * on them goes on past the edge as a flat shelf in the sky of the next face.
+	 * 到半尺寸为 {@code r}、棱和角以 {@code rounding} 圆化的立方体的有符号距离。
+	 * 内部为负值。以此距离作为地形高度时，等高线是圆角盒子，因此棱附近的地形会弯过棱。切比雪夫距离会产生方形
+	 * 等高线，其上的地形会越过棱，在下一个面的天空中形成一块平坦的台面。
 	 */
 	public static double roundedCubeDistance(double dx, double dy, double dz, double r, int rounding) {
 		double core = r - rounding;
@@ -119,9 +115,8 @@ public final class CubePlanetMath {
 	}
 
 	/**
-	 * Writes the nearest point of the rounded cube surface of {@link #roundedCubeDistance} into {@code out}. A point
-	 * deeper than the rounding maps straight out along its face axis, so the points of a face column share one
-	 * surface point, like a vanilla column. At that depth the map jumps across the diagonal between two faces.
+	 * 将 {@link #roundedCubeDistance} 的圆角立方体表面上的最近点写入 {@code out}。比圆化半径更深的点沿其面轴直接
+	 * 向外映射，因此一个面列中的各点共享同一个表面点，就像原版的列一样。在该深度，映射会在两个面之间的对角线处跳变。
 	 */
 	public static void roundedCubeSurfacePoint(double dx, double dy, double dz, double r, int rounding, double[] out) {
 		double core = r - rounding;

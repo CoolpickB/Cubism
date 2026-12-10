@@ -6,7 +6,7 @@
 
 layout(location = 0) in vec3 Position;
 
-// The view direction in the frame of the camera face.
+// 相机所在面坐标系中的视线方向。
 layout(location = 0) out vec3 faceDirection;
 
 void main() {

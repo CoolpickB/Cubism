@@ -6,19 +6,17 @@ import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Directions and distances over the surface of the cube. Storage coordinates only make sense inside one face region, so
- * a target on another face is unfolded into the flat plane of the face that the viewer stands on, over one edge for a
- * neighbor face and over two edges for the opposite face. A straight line in that plane is the way over the edges.
+ * 立方体表面上的方向和距离。存储坐标只在一个面的区域内有意义，因此另一个面上的目标会被展开到观察者所站的面所在的平面上：
+ * 相邻面越过一条棱展开，对面越过两条棱展开。该平面上的一条直线就是越过棱的路径。
  */
 public final class SeamPaths {
 	private SeamPaths() {
 	}
 
 	/**
-	 * Where a target appears for a viewer, as a storage position in the region of the viewer's face. For a target on the
-	 * viewer's face that is the target itself. For another face it lies past the edge in the direction that leads there
-	 * (usually outside the wedge, which is fine for an angle or a distance). The height is the height of the target.
-	 * Returns the target unchanged when either position lies in no region.
+	 * 目标在观察者眼中的位置，以观察者所在面的区域中的存储坐标表示。对于观察者所在面上的目标，就是目标本身。对于另一个面，
+	 * 它位于通往该面方向上的棱之外（通常在楔形之外，这对于角度或距离来说没有问题）。高度为目标的高度。
+	 * 任一坐标不在任何区域中时，原样返回目标。
 	 */
 	public static Vec3 aim(SeamLayout layout, Vec3 from, Vec3 target) {
 		Vec3 flat = unfold(layout, from, target, false);
@@ -26,10 +24,9 @@ public final class SeamPaths {
 	}
 
 	/**
-	 * As {@link #aim}, for the plane of a map. A target on another face never shows on the face of the map: it stays at
-	 * or past the edge line. Where the face of the map shows the diagonal past that line, both sides meet there without
-	 * a jump. Where the rounded ground at the diagonal shows short of the line, the marker jumps out to the line as the
-	 * target crosses. The {@code y} of {@code target} must be the real height.
+	 * 同 {@link #aim}，但用于地图平面。另一个面上的目标永远不会显示在地图所在的面上：它停留在棱线上或棱线之外。
+	 * 在地图所在的面显示出棱线之外的对角线的地方，两侧在那里无跳变地衔接。在对角线处的圆角地面显示在棱线以内的地方，
+	 * 目标越过时标记会向外跳到棱线上。{@code target} 的 {@code y} 必须是真实高度。
 	 */
 	public static Vec3 aimOnMap(SeamLayout layout, Vec3 from, Vec3 target) {
 		Vec3 flat = unfold(layout, from, target, true);
@@ -37,8 +34,8 @@ public final class SeamPaths {
 	}
 
 	/**
-	 * The heading {@code yaw} of something at {@code target}, as seen on a map of the face of {@code from}. Unfolding
-	 * turns a face by a multiple of 90 degrees, so the heading turns with it.
+	 * 位于 {@code target} 处的事物的朝向 {@code yaw}，在 {@code from} 所在面的地图上看到的样子。展开会将一个面旋转
+	 * 90 度的整数倍，因此朝向也随之旋转。
 	 */
 	public static float aimYaw(SeamLayout layout, Vec3 from, Vec3 target, float yaw) {
 		double radians = Math.toRadians(yaw);
@@ -48,18 +45,16 @@ public final class SeamPaths {
 		return (float) Math.toDegrees(Math.atan2(-(flatAhead.x - flat.x), flatAhead.z - flat.z));
 	}
 
-	/** The distance over the surface, which is the length of the straight line in the unfolded plane, or -1 outside the regions. */
+	/** 表面上的距离，即展开平面中直线的长度；在区域之外时为 -1。 */
 	public static double distance(SeamLayout layout, Vec3 from, Vec3 target) {
 		Vec3 flat = unfold(layout, from, target, false);
 		return flat == null ? -1.0 : Math.hypot(flat.x - from.x, flat.z - from.z);
 	}
 
 	/**
-	 * The inverse of {@link #aim}: the storage position that a position of the flat plane of the face of {@code from}
-	 * stands for. A position past an edge folds down the neighbor face, and on past the next edge to the opposite face.
-	 * The height is kept. Returns null for a position that {@link #aim} does not give: past a corner, beyond the opposite
-	 * face, or on the opposite face where another way over the edges is shorter. So each place on the surface has one
-	 * position in the plane.
+	 * {@link #aim} 的逆运算：{@code from} 所在面的平面上的一个位置所代表的存储坐标。越过一条棱的位置向下折到相邻面，
+	 * 再越过下一条棱则折到对面。高度保持不变。对于 {@link #aim} 不会给出的位置返回 null：越过角点、超出对面，
+	 * 或在对面上但另一条越过棱的路径更短。这样表面上的每个地方在平面中只有一个位置。
 	 */
 	public static @Nullable Vec3 fold(SeamLayout layout, Vec3 from, Vec3 flat) {
 		int fromBlockX = Mth.floor(from.x);
@@ -85,7 +80,7 @@ public final class SeamPaths {
 			if (folds == 2) {
 				return null;
 			}
-			// The inverse of unfold: the part past the edge goes down the next face.
+			// unfold 的逆运算：越过棱的部分沿下一个面向下。
 			double[] n = normal(face);
 			double[] next = normal(past);
 			double over = dot(q, next) - r;
@@ -113,8 +108,8 @@ public final class SeamPaths {
 		int a = layout.faceIndexAt(fromBlockX);
 		int b = layout.faceIndexAt(targetBlockX);
 		if (onMap) {
-			// An entity crosses a diagonal only some way past it, so it can still be stored in the region of the face it
-			// left. The two regions place it differently, and the marker would jump at the crossing.
+			// 实体只有越过对角线一段距离后才算越过，因此它仍可能存储在它刚离开的面的区域中。
+			// 两个区域对它的定位不同，标记会在越过时跳变。
 			Vec3 cube = layout.storageToCube(b, target.x, target.y, target.z);
 			target = layout.cubeToStorage(cube.x, cube.y, cube.z);
 			b = layout.faceIndexAt(Mth.floor(target.x));
@@ -131,13 +126,13 @@ public final class SeamPaths {
 		double[] q = onPlane(centered(goal), nB, r);
 		double[] best;
 		if (dot(nA, nB) == 0.0) {
-			// Neighbor faces: over the one shared edge.
+			// 相邻面：越过那一条共享的棱。
 			best = unfold(nA, nB, q, r);
 			if (onMap) {
-				// Along nB, plain unfolding puts the target at r - overA, and the face side shows the diagonal at r + overB.
-				// A shift of 2 overB makes the two sides meet there, and it fades out over one rounding from the diagonal.
-				// Ground higher than the plane of A lies past the edge line, and plain unfolding folds it back onto the face
-				// of the map. So a marker of another face never comes closer than the edge line.
+				// 沿 nB 方向，普通展开将目标放在 r - overA 处，而面这一侧在 r + overB 处显示对角线。
+				// 平移 2 overB 使两侧在那里衔接，并在距对角线一个圆角的范围内逐渐消失。
+				// 高于 A 平面的地面位于棱线之外，普通展开会把它折回地图所在的面上。
+				// 因此另一个面的标记永远不会比棱线更近。
 				double rounding = layout.edgeRounding();
 				double overA = dot(centered(goal), nA) - r;
 				double overB = dot(centered(goal), nB) - r;
@@ -148,7 +143,7 @@ public final class SeamPaths {
 				}
 			}
 		} else {
-			// Opposite faces: over the edge of the target to a side face, then over the edge of that face to the viewer. The shortest of the four ways wins.
+			// 对面：先越过目标所在面通往一个侧面的棱，再越过该侧面通往观察者的棱。四条路径中最短的胜出。
 			best = null;
 			double bestLength = Double.MAX_VALUE;
 			for (int c = 0; c < SeamLayout.FACES.length; c++) {
@@ -164,7 +159,7 @@ public final class SeamPaths {
 				}
 			}
 		}
-		// The vector lies in the plane of the viewer's face, so in the local axes of that face it has no vertical part.
+		// 该向量位于观察者所在面的平面中，因此在该面的局部坐标轴中它没有竖直分量。
 		int[] m = layout.rotation(a);
 		double vx = best[0] - p[0];
 		double vy = best[1] - p[1];
@@ -174,12 +169,12 @@ public final class SeamPaths {
 		return new Vec3(from.x + localX, target.y, from.z + localZ);
 	}
 
-	/** A point on the plane of a neighbor face, unfolded into the plane of {@code face}. The point {@code x} lies on the plane of {@code next}. */
+	/** 相邻面平面上的一个点，展开到 {@code face} 的平面中。点 {@code x} 位于 {@code next} 的平面上。 */
 	private static double[] unfold(double[] face, double[] next, double[] x, double r) {
 		double alongFace = dot(x, face);
 		double[] result = new double[3];
 		for (int i = 0; i < 3; i++) {
-			// What stays: the part along the shared edge.
+			// 保留的部分：沿共享棱的分量。
 			double edge = x[i] - alongFace * face[i] - r * next[i];
 			result[i] = edge + r * face[i] + (2.0 * r - alongFace) * next[i];
 		}
@@ -190,7 +185,7 @@ public final class SeamPaths {
 		return new double[] {cube.x - 0.5, cube.y - 0.5, cube.z - 0.5};
 	}
 
-	/** The point moved along the normal onto the plane at the surface of the face. */
+	/** 沿法线移动到该面表面所在平面上的点。 */
 	private static double[] onPlane(double[] u, double[] normal, double r) {
 		double along = dot(u, normal);
 		return new double[] {u[0] + (r - along) * normal[0], u[1] + (r - along) * normal[1], u[2] + (r - along) * normal[2]};

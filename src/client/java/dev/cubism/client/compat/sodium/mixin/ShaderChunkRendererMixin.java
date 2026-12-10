@@ -10,7 +10,7 @@ import org.spongepowered.asm.mixin.injection.At;
 
 @Mixin(value = ShaderChunkRenderer.class, remap = false)
 public abstract class ShaderChunkRendererMixin {
-	/** The second layout built there is the light group. The patched terrain shader blends four more lightmaps, see TerrainShaderPatch. */
+	/** 在那里构建的第二个布局是光照组。经过修补的地形着色器会混合另外四张光照贴图，参见 TerrainShaderPatch。 */
 	@WrapOperation(
 		method = "<clinit>",
 		at = @At(value = "INVOKE", target = "Lcom/mojang/renderpearl/api/pipeline/BindGroupLayout$Builder;build()Lcom/mojang/renderpearl/api/pipeline/BindGroupLayout;", ordinal = 1)

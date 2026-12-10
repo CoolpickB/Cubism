@@ -9,9 +9,9 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * Vanilla prepares the draws of all entities, block entities and particles of a frame at once, each with the lightmap
- * that it asks for then. They get the lightmaps of all faces, and each reads the one of its face, see
- * {@link FaceLightmaps#tag}.
+ * 原版一次性准备一帧中所有实体、方块实体和粒子的绘制，每个都带有当时请求的光照贴图。
+ * 它们获得所有面的光照贴图，并各自读取其所在面的那一张，参见
+ * {@link FaceLightmaps#tag}。
  */
 @Mixin(FeatureRenderDispatcher.class)
 public abstract class FeatureRenderDispatcherMixin {

@@ -6,9 +6,8 @@ import org.popcraft.chunky.platform.util.Vector2;
 import org.popcraft.chunky.shape.ShapeType;
 
 /**
- * The border that Chunky reads for a cube level: the rectangle of the six face regions along +X in storage. Chunky
- * centers a selection on a chunk, so it also takes one row of chunks past the rectangle on two sides. These chunks touch
- * no face region and generate empty, see {@link SeamLayout#emptyChunk}.
+ * Chunky 为立方体世界读取的边界：存储中沿 +X 排列的六个面区域构成的矩形。Chunky 会将选区对齐到区块中心，
+ * 因此它还会在两侧多取矩形外的一行区块。这些区块不接触任何面区域，生成为空，见 {@link SeamLayout#emptyChunk}。
  */
 public record CubeBorder(SeamLayout layout) implements Border {
 	@Override

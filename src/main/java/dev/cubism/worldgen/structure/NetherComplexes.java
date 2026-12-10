@@ -24,15 +24,14 @@ import java.util.Random;
 import java.util.function.Predicate;
 
 /**
- * Fortresses and bastions of a cube Nether. With the vanilla spread, a small cube Nether gets one or two in all and
- * often no fortress, which a finite world cannot do without. Here each of them is placed like a stronghold: one per face
- * on faces from the seed, as many as there are strongholds on a small cube, and no face holds both. A cube larger than
- * that keeps these and also gets the vanilla spread, which there gives many more.
+ * 立方体下界的要塞和堡垒遗迹。按原版的分布，小立方体下界总共只有一两个，而且常常没有要塞，而有限的世界不能缺少它。这里每种都像
+ * 要塞那样放置：在由种子决定的面上每面一个，数量与小立方体上的要塞数相同，且没有面同时拥有两种。比这更大的立方体保留这些，
+ * 同时也采用原版分布，在那里会给出多得多的数量。
  */
 public final class NetherComplexes {
 	private static final int FORTRESS_SALT = 30084232;
 	private static final int BASTION_SALT = 30084233;
-	/** The height at which vanilla tests the biome of a bastion start. A fortress can start in every Nether biome. */
+	/** 原版测试堡垒遗迹起点生物群系时所用的高度。要塞可以在任何下界生物群系中开始。 */
 	private static final int BIOME_Y = 33;
 	private static final int[][] BIOME_SAMPLES = {{0, 0}, {24, 24}, {24, -24}, {-24, 24}, {-24, -24}};
 
@@ -40,8 +39,7 @@ public final class NetherComplexes {
 	}
 
 	/**
-	 * The vanilla set of fortresses and bastions, split into one set for each. A set with fixed positions is a set of
-	 * concentric rings, and {@link #positions} gives the positions in place of the rings.
+	 * 原版的要塞和堡垒遗迹结构集，拆分为各自一个结构集。具有固定位置的结构集是同心环结构集，由 {@link #positions} 给出位置以代替环。
 	 */
 	public static List<Holder<StructureSet>> split(List<Holder<StructureSet>> sets, boolean keepVanilla) {
 		List<Holder<StructureSet>> result = new ArrayList<>(sets.size() + 2);
@@ -54,7 +52,7 @@ public final class NetherComplexes {
 			}
 			for (StructureSet.StructureSelectionEntry entry : set.value().structures()) {
 				int salt = entry.structure().is(BuiltinStructures.FORTRESS) ? FORTRESS_SALT : BASTION_SALT;
-				// Count 0 keeps vanilla from searching for ring positions that are replaced anyway.
+				// 数量为 0 可阻止原版搜索那些反正会被替换的环位置。
 				ConcentricRingsStructurePlacement placement = new ConcentricRingsStructurePlacement(
 					Vec3i.ZERO, AbstractSpreadingStructurePlacement.FrequencyReductionMethod.DEFAULT, 1.0F, salt, Optional.empty(), 0, 0, 0, HolderSet.empty()
 				);
@@ -64,17 +62,16 @@ public final class NetherComplexes {
 		return result;
 	}
 
-	/** True for a set that {@link #split} made. */
+	/** 对于由 {@link #split} 生成的结构集为 true。 */
 	public static boolean isComplex(StructureSet set) {
-		// Vanilla never places a fortress or a bastion by rings.
+		// 原版从不按环放置要塞或堡垒遗迹。
 		return set.structures().size() == 1 && set.placement() instanceof ConcentricRingsStructurePlacement
 			&& (set.structures().get(0).structure().is(BuiltinStructures.FORTRESS) || set.structures().get(0).structure().is(BuiltinStructures.BASTION_REMNANT));
 	}
 
 	/**
-	 * The start chunks of a split set. A start in a biome that the structure cannot use (a bastion in basalt deltas) moves
-	 * to the nearest chunk of its face that has one, then to a face that holds neither kind. Some seeds
-	 * have no such chunk, so a bastion of a cube Nether generates in every biome (see StructureMixin).
+	 * 拆分后结构集的起始区块。位于结构无法使用的生物群系中的起点（例如玄武岩三角洲中的堡垒遗迹）会移到其面上最近的合适区块，
+	 * 然后移到两种结构都没有的面上。有些种子没有这样的区块，因此立方体下界的堡垒遗迹可在任何生物群系中生成（见 StructureMixin）。
 	 */
 	public static List<ChunkPos> positions(SeamLayout nether, long seed, StructureSet set, BiomeResolver biomes) {
 		Random random = new Random(seed * 0x9E3779B97F4A7C15L + 0x4E37);
@@ -87,8 +84,7 @@ public final class NetherComplexes {
 		Holder<Structure> structure = set.structures().get(0).structure();
 		boolean fortress = structure.is(BuiltinStructures.FORTRESS);
 		Predicate<ChunkPos> valid = chunk -> {
-			// Vanilla tests the biome at the middle of the start piece, which lies up to about 20 blocks from the corner
-			// of the chunk in a direction that the rotation of the piece decides.
+			// 原版在起始部件的中间测试生物群系，该点距离区块的角最多约 20 格，方向由部件的旋转决定。
 			for (int[] offset : BIOME_SAMPLES) {
 				int x = chunk.getMinBlockX() + offset[0];
 				int z = chunk.getMinBlockZ() + offset[1];
@@ -98,12 +94,12 @@ public final class NetherComplexes {
 			}
 			return true;
 		};
-		// A bastion starts at Y 33, where the wedge is narrower than the face reach. Its start piece lies up to about 24
-		// blocks from the start chunk, and a start outside the wedge does not generate.
+		// 堡垒遗迹从 Y 33 开始，此处楔形比面的范围窄。其起始部件距起始区块最多约 24 格，
+		// 而楔形之外的起点不会生成。
 		int reach = fortress ? StructureMargins.faceReach(nether) : Math.min(StructureMargins.faceReach(nether), nether.radius + BIOME_Y - BIOME_SAMPLES[1][0]);
 		List<ChunkPos> positions = new ArrayList<>();
 		for (int i = 0; i < 2 * count; i++) {
-			// Both kinds draw every position, so the faces of one kind do not move with the count of the other.
+			// 两种结构都抽取每个位置，因此一种结构所在的面不会随另一种的数量而变化。
 			int x = Math.floorDiv(nether.offsetX(faces.get(i)) + towardCenter(random, reach), 16);
 			int z = Math.floorDiv(towardCenter(random, reach), 16);
 			if (i < count == fortress) {
@@ -118,18 +114,16 @@ public final class NetherComplexes {
 	}
 
 	/**
-	 * An offset in [-reach, reach]. A start at the reach stands at the edge of its face halfway up the cave and reaches
-	 * across the diagonal, and the part past it folds onto the next face. The sum of two even draws makes offsets near the middle more likely than near the
-	 * edge, so that fewer structures cross an edge, without a bound that keeps them all in the middle of a large face.
+	 * [-reach, reach] 内的偏移量。位于 reach 处的起点立在其面的边缘、洞穴半高处，并跨过对角线，越过对角线的部分折叠到下一个面上。
+	 * 两次均匀抽取之和使靠近中间的偏移比靠近边缘的更可能出现，从而减少跨棱的结构，又不需要把它们全部限制在大面中间的边界。
 	 */
 	private static int towardCenter(Random random, int reach) {
 		return (int) Math.round((random.nextDouble() + random.nextDouble() - 1) * reach);
 	}
 
 	/**
-	 * The chunk within {@code reach} of the middle of the face, nearest to {@code start}, that passes
-	 * {@code valid}, or null. It searches in square rings out from the start, and stops at the first ring that is farther
-	 * than the best chunk so far: a full scan of a large Nether face took most of a minute.
+	 * 在距面中心 {@code reach} 范围内、离 {@code start} 最近且通过 {@code valid} 的区块，或 null。它从起点向外按正方形环搜索，
+	 * 并在第一个比当前最佳区块更远的环处停止：对一个大下界面做完整扫描曾需要将近一分钟。
 	 */
 	private static @Nullable ChunkPos nearestValid(SeamLayout nether, ChunkPos start, int face, int reach, Predicate<ChunkPos> valid) {
 		int faceChunk = nether.offsetX(face) / 16;
@@ -146,7 +140,7 @@ public final class NetherComplexes {
 				if (x < minX || x > maxX) {
 					continue;
 				}
-				// The rows at both ends of the ring are whole. In between, only the two end chunks lie on the ring.
+				// 环两端的行是完整的。中间各行只有两端的区块位于环上。
 				int step = Math.abs(dx) == ring ? 1 : Math.max(1, 2 * ring);
 				for (int dz = -ring; dz <= ring; dz += step) {
 					int z = start.z() + dz;
@@ -154,7 +148,7 @@ public final class NetherComplexes {
 						continue;
 					}
 					long distance = (long) dx * dx + (long) dz * dz;
-					// Ties go to the lowest x, then the lowest z, as in the old full scan, so that old worlds keep their places.
+					// 距离相同时取 x 最小，再取 z 最小，与旧的完整扫描一致，以便旧世界保持原来的位置。
 					boolean earlier = best != null && (x < best.x() || x == best.x() && z < best.z());
 					if (distance < bestDistance || distance == bestDistance && earlier) {
 						ChunkPos chunk = new ChunkPos(x, z);

@@ -12,8 +12,8 @@ import org.spongepowered.asm.mixin.Unique;
 import java.util.function.Supplier;
 
 /**
- * A position of /spreadplayers lies on the flat plane of {@link SpreadArea}, so it reads the ground of the column it
- * folds onto. A position that stands for no place on the surface has no ground, and vanilla moves it somewhere else.
+ * /spreadplayers 的位置位于 {@link SpreadArea} 的平面上，因此它读取其折叠到的那一列的地面。
+ * 不代表表面上任何地点的位置没有地面，原版会把它移到别处。
  */
 @Mixin(targets = "net.minecraft.server.commands.SpreadPlayersCommand$Position")
 public abstract class SpreadPlayersPositionMixin {
@@ -34,7 +34,7 @@ public abstract class SpreadPlayersPositionMixin {
 		return this.cubism$onColumn(() -> original.call(level, maxHeight), false);
 	}
 
-	/** Runs a read at the folded column. isSafe calls getSpawnY, which then reads at the column already. */
+	/** 在折叠后的列上执行读取。isSafe 会调用 getSpawnY，后者随即已在该列上读取。 */
 	@Unique
 	private <T> T cubism$onColumn(Supplier<T> read, T noGround) {
 		if (this.cubism$onColumn) {

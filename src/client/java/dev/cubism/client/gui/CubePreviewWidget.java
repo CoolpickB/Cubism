@@ -47,43 +47,41 @@ import java.util.List;
 import java.util.function.Function;
 
 /**
- * The surface biomes of the cube, seen from outside in perspective. The cube turns slowly about an axis that it leans
- * on, so that each face comes into view. A drag turns it freely by hand, about any axis, and a drag that starts at the
- * off the cube rolls it. A thrown cube goes on turning and slows down. After a pause the cube turns again about the same axis
- * as at the start, from the orientation that it was left in. The biome under the mouse shows as a tooltip, and a
- * highlighted biome keeps its color while the others dim.
+ * 从外部以透视方式看到的立方体表面生物群系。立方体绕一根倾斜的轴缓慢转动，使每个面都能进入视野。拖动可用手
+ * 绕任意轴自由转动它，从立方体外开始的拖动则让它翻滚。被甩出的立方体会继续转动并逐渐减速。暂停一会儿后，
+ * 立方体会从被留下时的朝向，再次绕与开始时相同的轴转动。鼠标下的生物群系以提示框显示，被高亮的生物群系保持
+ * 其颜色，其他的则变暗。
  *
- * <p>The layer view turns the cube to look at one corner and cuts the octant of that corner out, down to the center. The
- * cut shows the stone, the deepslate and the bedrock core, and a drag of the hexagon at the top of a layer sets its depth.
- * The octant is mined out like a block when the view opens, and put back when it closes.
+ * <p>分层视图把立方体转到正对一个角，并把该角所在的卦限一直切到中心。切面显示石头、深板岩和基岩核心，拖动
+ * 某层顶部的六边形可设置其深度。视图打开时，该卦限像方块一样被挖掉，关闭时再放回。
  */
 final class CubePreviewWidget extends AbstractWidget {
 	private static final float TURN_PER_MS = 0.0003F;
-	/** After a drag, the cube stays still this long before it turns again. */
+	/** 拖动之后，立方体静止这么久才再次转动。 */
 	private static final long PAUSE_AFTER_DRAG_MS = 3000L;
 	private static final float DRAG_SPEED = 0.015F;
-	/** A thrown cube slows down with this time constant. */
+	/** 被甩出的立方体以此时间常数减速。 */
 	private static final float SPIN_DECAY_MS = 1000.0F;
-	/** Below this turn speed, in radians per ms, a thrown cube stops. */
+	/** 被甩出的立方体转速低于此值（弧度每毫秒）时停止。 */
 	private static final float MIN_SPIN = 0.0004F;
 	private static final float MAX_SPIN = 0.1F;
-	/** The speed of the hand is an average over about this long, in ms, so that two moves in one frame do not skew it. */
+	/** 手的速度取约这么长时间（毫秒）内的平均值，以免一帧内的两次移动使其失真。 */
 	private static final float SPEED_WINDOW_MS = 20.0F;
 	/**
-	 * A release throws the cube with the speed of the hand minus this, in radians per ms. A slow hand throws nothing, so
-	 * that the cube stops where the hand stops, and the throw grows from zero with the speed of the hand.
+	 * 松开时以手的速度减去此值（弧度每毫秒）甩出立方体。手慢时不会甩出，使立方体停在手停下的地方，甩出的速度
+	 * 随手速从零开始增长。
 	 */
 	private static final float THROW_DEADZONE = 0.003F;
-	/** A release this long after the last drag movement throws nothing. */
+	/** 在最后一次拖动移动之后这么久才松开，则不会甩出。 */
 	private static final long THROW_WINDOW_MS = 100L;
 	private static final float START_YAW = Mth.PI / 4.0F;
 	private static final float START_PITCH = Mth.PI / 12.0F;
-	/** The axis of the turn of the cube, in the view. */
+	/** 立方体转动的轴，在视图坐标中。 */
 	private static final Vector3f TURN_AXIS = new Matrix3f().rotateX(START_PITCH).transform(new Vector3f(0.0F, 1.0F, 0.0F));
 	private static final float DIMMED = 0.35F;
 	private static final int PIN_COLOR = 0xFFFFD83A;
 	private static final int PIN_COLOR_DIMMED = 0x60FFD83A;
-	/** The height above the center of the cube, in cube radii, of the label of a direction. */
+	/** 方向标签在立方体中心之上的高度，以立方体半径为单位。 */
 	private static final float LABEL_HEIGHT = 1.3F;
 	private static final int DIMMED_LABEL = 0x90FFFFFF;
 	private static final int SELECTED_LABEL = 0xFFFFD83A;
@@ -96,35 +94,33 @@ final class CubePreviewWidget extends AbstractWidget {
 			DIRECTION_AXES[i] = vector(LABEL_FACES[i].getUnitVec3i());
 		}
 	}
-	/** Where the selected face turns to: toward the viewer, and a little up so that its top edge shows. */
+	/** 选中的面要转到的方向：朝向观察者，并略微向上，使其上棱可见。 */
 	private static final Vector3f FOCUS = new Vector3f(0.0F, 0.45F, 1.0F).normalize();
 	private static final float FOCUS_MS = 180.0F;
-	/** A click that moves the mouse less than this is a click, not a drag. */
+	/** 鼠标移动小于此值的点击算作点击，而非拖动。 */
 	private static final double CLICK_SLOP = 3.0;
 	private static final Vector3f LIGHT = new Vector3f(-0.4F, 0.7F, 0.6F).normalize();
 	/**
-	 * The lean of the cube on its turn axis. The view looks down by less than this, so the bottom face also comes into
-	 * view once in each turn.
+	 * 立方体在其转轴上的倾斜。视图向下看的角度小于此值，因此底面在每一圈中也会进入视野一次。
 	 */
 	private static final float LEAN = Mth.PI / 6.0F;
-	/** The distance of the eye from the center, in cube radii. Less is a stronger perspective. */
+	/** 视点到中心的距离，以立方体半径为单位。越小透视越强。 */
 	private static final float EYE_DISTANCE = 5.0F;
 	private static final int CRACK_TEXELS = 16;
 	private static final float SEAM_GROW_PIXELS = 0.5F;
 	private static final float CUBE_CORNER = Mth.sqrt(3.0F);
-	/** The layer view looks at the corner (+X, +Y, +Z) along the diagonal, with up on the cube still up on the screen. */
+	/** 分层视图沿对角线看向角 (+X, +Y, +Z)，立方体的上方在屏幕上仍然朝上。 */
 	private static final Matrix3f CUT_VIEW = new Matrix3f()
 		.setRow(0, new Vector3f(1.0F, 0.0F, -1.0F).normalize())
 		.setRow(1, new Vector3f(-1.0F, 2.0F, -1.0F).normalize())
 		.setRow(2, new Vector3f(1.0F, 1.0F, 1.0F).normalize());
 	private static final Quaternionf CUT_POSE = new Quaternionf().setFromNormalized(CUT_VIEW);
-	/** How long the cube takes to turn to the corner of the layer view and back. */
+	/** 立方体转到分层视图的角并转回所需的时间。 */
 	private static final float CUT_TURN_MS = 500.0F;
-	/** The mining starts when the cube has turned this far to the corner. */
+	/** 立方体转向该角到这个程度时开始挖掘。 */
 	private static final float MINE_FROM_TURN = 0.3F;
 	/**
-	 * On a cube deeper than the deepest crust, the crust takes this share of the radius in the cut and the core the rest.
-	 * True to size, the crust of a large cube is too thin to see.
+	 * 在比最深地壳还深的立方体上，切面中地壳占半径的这一比例，其余为核心。若按真实比例，大立方体的地壳薄得看不见。
 	 */
 	private static final float CRUST_SHARE = 0.75F;
 	private static final int STONE = 0xFF7D7D7D;
@@ -132,8 +128,8 @@ final class CubePreviewWidget extends AbstractWidget {
 	private static final int BEDROCK = 0xFF262626;
 	private static final int LAVA = 0xFFD9661A;
 	/**
-	 * The main ores of the overworld with their vanilla height ranges, which the layer view shows as cells. The world
-	 * places them by the same rule: a range above the bottom counts from the core, an absolute one goes with the layers.
+	 * 主世界的主要矿石及其原版高度范围，分层视图将其显示为格子。世界按相同规则放置它们：相对底部的范围从核心起算，
+	 * 绝对范围则随各层移动。
 	 */
 	private static final Ore COAL = new Ore(0xFF2B2B2B, false, 0, 192);
 	private static final Ore COPPER = new Ore(0xFFE0734D, false, -16, 112);
@@ -143,19 +139,18 @@ final class CubePreviewWidget extends AbstractWidget {
 	private static final Ore REDSTONE = new Ore(0xFFE01515, true, -32, 32);
 	private static final Ore DIAMOND = new Ore(0xFF4AEDD9, true, -80, 80);
 	/**
-	 * The ores of the strip on each cut face, by the axis of the face: one that the world places deep, from the core
-	 * up, and one that it places high, from the surface down. Lapis lies between redstone and coal. The floor of the cut
-	 * has diamonds.
+	 * 每个切面上条带中的矿石，按该面的轴区分：一种是世界放置在深处的，从核心向上；一种是放置在高处的，从地表向下。
+	 * 青金石位于红石和煤之间。切面底部有钻石。
 	 */
 	private static final Ore[][] ORE_STRIPS = {{GOLD, IRON}, {DIAMOND, COPPER}, {REDSTONE, LAPIS, COAL}};
 
-	/** The cells of an ore strip on each side of the diagonal of its cut face. */
+	/** 矿石条带在其切面对角线两侧各占的格子数。 */
 	private static final int ORE_STRIP_CELLS = 6;
-	/** The least height of a thin band in the cut, in cube radii, so that it stays in sight. */
+	/** 切面中细带的最小高度，以立方体半径为单位，使其保持可见。 */
 	private static final float MIN_BAND = 0.015F;
-	/** The surface strip at the top of the cut, in cube radii. */
+	/** 切面顶部的地表条带，以立方体半径为单位。 */
 	private static final float SURFACE_STRIP = 0.03F;
-	/** How long the octant takes to mine, after the cube has turned to the corner. */
+	/** 立方体转到该角之后，挖掉卦限所需的时间。 */
 	private static final float MINE_MS = 700.0F;
 	private static final int CRACK_STAGES = 10;
 	private static final Identifier[] CRACKS = new Identifier[CRACK_STAGES];
@@ -164,26 +159,26 @@ final class CubePreviewWidget extends AbstractWidget {
 			CRACKS[i] = Identifier.withDefaultNamespace("textures/block/destroy_stage_" + i + ".png");
 		}
 	}
-	/** A ring moves in steps of up to this many blocks. Shift moves it by single blocks. */
+	/** 环每步最多移动这么多方块。按住 Shift 时逐方块移动。 */
 	private static final int RING_SNAP = 8;
 	private static final int KNOB = 2;
 	private static final int RING = 0xFFB0B0B0;
 	private static final int RING_ACTIVE = 0xFFFFFFFF;
-	/** A press this close to a ring, in pixels, grabs it. */
+	/** 在距离环这么近（像素）的位置按下即可抓住它。 */
 	private static final float RING_GRAB = 6.0F;
-	/** The three cut faces, as the face axis and the two axes along it. Each faces into the cut. */
+	/** 三个切面，各以面的轴及沿其的两根轴表示。每个面都朝向切口内。 */
 	private static final int[][] CUT_FACES = {{0, 1, 2}, {1, 2, 0}, {2, 0, 1}};
 
 	private @Nullable CubeBiomeMap map;
 	private Component placeholder = Component.empty();
 	private boolean loading;
 	private final Quaternionf orientation = startPose();
-	/** The turn of a thrown cube as a rotation vector per ms, in the view. */
+	/** 被甩出的立方体的转动，以每毫秒的旋转向量表示，在视图坐标中。 */
 	private final Vector3f spin = new Vector3f();
 	private boolean dragging;
 	private List<Vector3f> pins = List.of();
 	private boolean showDirections = true;
-	/** The screen box of each direction label in the last frame, as {x0, y0, x1, y1}, or null when it was not drawn. */
+	/** 上一帧中每个方向标签的屏幕框，格式为 {x0, y0, x1, y1}；未绘制时为 null。 */
 	private final int[][] labelBoxes = new int[LABEL_FACES.length][];
 	private @Nullable Direction selectedFace;
 	private @Nullable FaceListener faceListener;
@@ -192,31 +187,31 @@ final class CubePreviewWidget extends AbstractWidget {
 	private double pressX;
 	private double pressY;
 	private final List<AbstractWidget> overlays = new ArrayList<>();
-	/** Whether the drag in progress started off the cube, and rolls the cube instead of tilting it. */
+	/** 正在进行的拖动是否从立方体外开始，从而让立方体翻滚而非倾斜。 */
 	private boolean rolling;
 	private long lastFrame;
 	private long lastActive;
 	private long lastDragMove;
 	private @Nullable Holder<Biome> highlighted;
-	/** Whether the highlighted biome is on the surface of the map, or null when not known yet. */
+	/** 高亮的生物群系是否位于地图表面；尚未知道时为 null。 */
 	private @Nullable Boolean highlightOnSurface;
 	private boolean cutaway;
-	/** How far the cube has turned to the layer view: 0 not at all, 1 there. */
+	/** 立方体转向分层视图的程度：0 为完全没有，1 为已到位。 */
 	private float cutBlend;
-	/** How far the octant is mined, from 0 to 1. At 1 it is gone. */
+	/** 卦限被挖掉的程度，从 0 到 1。为 1 时它已消失。 */
 	private float mined;
 	private int radiusBlocks = 1;
 	private int defaultDeepslateDepth = CubePlanetMath.DEFAULT_DEEPSLATE_DEPTH;
 	private int defaultCoreDepth = CubePlanetMath.DEFAULT_CORE_DEPTH;
 	private int deepslateDepth = 1;
 	private int coreDepth = 2;
-	/** The blocks of a flat cube, which the cut shows in place of stone, deepslate, ores and lava; null for normal terrain. */
+	/** 平坦立方体的方块，切面中显示它们以代替石头、深板岩、矿石和熔岩；普通地形为 null。 */
 	private @Nullable FlatLayers flat;
 	private @Nullable LayerListener layerListener;
-	/** The ring that a drag moves: 0 the deepslate, 1 the core, or -1 none. */
+	/** 拖动所移动的环：0 为深板岩，1 为核心，-1 为无。 */
 	private int draggedRing = -1;
 
-	/** Takes the depths in blocks of the deepslate and of the core when a drag of a ring ends. */
+	/** 对环的拖动结束时，接收深板岩和核心的深度（以方块计）。 */
 	interface LayerListener {
 		void layersChanged(int deepslateDepth, int coreDepth);
 	}
@@ -232,7 +227,7 @@ final class CubePreviewWidget extends AbstractWidget {
 		this.map = map;
 	}
 
-	/** The biome that keeps its color while the others dim, or null. A biome that is only underground dims nothing. */
+	/** 保持颜色而其他变暗的生物群系，或 null。仅存在于地下的生物群系不会使任何东西变暗。 */
 	void setHighlighted(@Nullable Holder<Biome> highlighted) {
 		if (highlighted != this.highlighted) {
 			this.highlighted = highlighted;
@@ -240,12 +235,12 @@ final class CubePreviewWidget extends AbstractWidget {
 		}
 	}
 
-	/** Marks places on the surface of the cube, as points of a cube with a radius of 1. They show on the faces in view. */
+	/** 在立方体表面上标记位置，以半径为 1 的立方体上的点表示。它们显示在可见的面上。 */
 	void setPins(List<Vector3f> pins) {
 		this.pins = pins;
 	}
 
-	/** Called with the face of a clicked label, or with null for a click beside the cube. */
+	/** 点击标签时以该标签的面调用，点击立方体旁边时以 null 调用。 */
 	interface FaceListener {
 		void faceClicked(@Nullable Direction face);
 	}
@@ -254,12 +249,12 @@ final class CubePreviewWidget extends AbstractWidget {
 		this.faceListener = listener;
 	}
 
-	/** The face that the cube turns to and whose label is marked, or null. */
+	/** 立方体转向的、其标签被标记的面，或 null。 */
 	void setSelectedFace(@Nullable Direction face) {
 		this.selectedFace = face;
 	}
 
-	/** The colors of the small marks under the label of a face: one for each biome that the face is limited to. */
+	/** 面标签下方小标记的颜色：该面限定的每种生物群系各一个。 */
 	void setFaceMarks(Function<Direction, int[]> marks) {
 		this.faceMarks = marks;
 	}
@@ -268,7 +263,7 @@ final class CubePreviewWidget extends AbstractWidget {
 		this.showDirections = showDirections;
 	}
 
-	/** A widget drawn over the preview. A click on it goes to the widget, not to the cube. */
+	/** 绘制在预览上方的控件。点击它时交给该控件，而不是立方体。 */
 	void addOverlay(AbstractWidget overlay) {
 		this.overlays.add(overlay);
 	}
@@ -278,7 +273,7 @@ final class CubePreviewWidget extends AbstractWidget {
 		return super.isMouseOver(x, y) && this.overlays.stream().noneMatch(overlay -> overlay.isMouseOver(x, y));
 	}
 
-	/** Turns the cube to the layer view, or back to its own turn. */
+	/** 把立方体转到分层视图，或转回它自己的转动。 */
 	void setCutaway(boolean cutaway) {
 		this.cutaway = cutaway;
 		this.draggedRing = -1;
@@ -294,7 +289,7 @@ final class CubePreviewWidget extends AbstractWidget {
 		Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(sound, pitch, 0.5F));
 	}
 
-	/** The radius of the cube and the depths of its layers, in blocks, that the layer view shows. */
+	/** 分层视图所显示的立方体半径及其各层深度，以方块计。 */
 	void setLayers(int radiusBlocks, int defaultDeepslateDepth, int defaultCoreDepth, int deepslateDepth, int coreDepth) {
 		if (this.draggedRing < 0) {
 			this.radiusBlocks = Math.max(1, radiusBlocks);
@@ -313,7 +308,7 @@ final class CubePreviewWidget extends AbstractWidget {
 		this.layerListener = listener;
 	}
 
-	/** Holds the cube still, as a drag does, before it turns again. */
+	/** 像拖动那样让立方体保持静止，之后再次转动。 */
 	void pause() {
 		this.spin.zero();
 		this.lastActive = Util.getMillis();
@@ -323,12 +318,12 @@ final class CubePreviewWidget extends AbstractWidget {
 		return new Quaternionf().rotateX(START_PITCH).rotateY(START_YAW).rotateZ(LEAN);
 	}
 
-	/** True while the map is out of date: the placeholder shows over the cube of the last map. */
+	/** 地图过时期间为真：占位内容显示在上一张地图的立方体上方。 */
 	void setLoading(boolean loading) {
 		this.loading = loading;
 	}
 
-	/** Text in place of the cube while there is no map, and over it while it loads. */
+	/** 没有地图时代替立方体显示的文本，加载时则覆盖在其上方。 */
 	void setPlaceholder(Component placeholder) {
 		this.placeholder = placeholder;
 	}
@@ -347,7 +342,7 @@ final class CubePreviewWidget extends AbstractWidget {
 		Matrix3f view = new Matrix3f().set(this.cutBlend <= 0.0F ? this.orientation : new Quaternionf(this.orientation).slerp(CUT_POSE, smooth(this.cutBlend)));
 		int side = map.cells;
 		Holder<Biome> highlighted = this.highlightsSurface(map) ? this.highlighted : null;
-		// At most three faces show, each with at most one run per cell, and the cut has a few more.
+		// 最多显示三个面，每个面每格至多一段，切面还会多几段。
 		int capacity = 3 * side * side + 3 * side + 64 + 3 * (2 * ORE_STRIP_CELLS + 1) * side;
 		float[] quads = new float[capacity * 8];
 		int[] colors = new int[capacity];
@@ -356,7 +351,7 @@ final class CubePreviewWidget extends AbstractWidget {
 		for (int face = 0; face < SeamLayout.FACES.length; face++) {
 			Holder<Biome>[] cells = map.surface[face];
 			Vector3f normal = view.transform(vector(SeamLayout.FACES[face].getUnitVec3i()));
-			// The face plane lies at a distance of 1 from the center.
+			// 面平面距中心为 1。
 			if (cells[0] == null || normal.z * EYE_DISTANCE <= 1.0F) {
 				continue;
 			}
@@ -410,7 +405,7 @@ final class CubePreviewWidget extends AbstractWidget {
 			this.extractRingLabels(graphics, view, hoveredRing);
 		}
 		this.extractPins(graphics, view);
-		// The layer view has no labels, so that they do not cover the ring labels.
+		// 分层视图没有标签，以免它们遮住环的标签。
 		if (this.showDirections && this.cutBlend <= 0.0F) {
 			this.extractDirectionMarkers(graphics, view, mouseX, mouseY);
 		}
@@ -436,7 +431,7 @@ final class CubePreviewWidget extends AbstractWidget {
 		return t * t * (3.0F - 2.0F * t);
 	}
 
-	/** Whether the middle of a cell of a face lies in the octant that the layer view cuts out. */
+	/** 面上某格的中点是否位于分层视图切掉的卦限内。 */
 	private static boolean inCut(int face, int side, int s, int t) {
 		Vec3i n = SeamLayout.FACES[face].getUnitVec3i();
 		Vec3i[] axes = CubeBiomeMap.axes(face);
@@ -447,7 +442,7 @@ final class CubePreviewWidget extends AbstractWidget {
 			&& n.getZ() + axes[0].getZ() * u + axes[1].getZ() * v > 0.0F;
 	}
 
-	/** {@link #inCut} for every cell of a face, so that a frame works it out once per cell. */
+	/** 对一个面的每个格子计算 {@link #inCut}，使每帧每格只算一次。 */
 	private static boolean[] cutCells(int face, int side) {
 		boolean[] cells = new boolean[side * side];
 		for (int s = 0; s < side; s++) {
@@ -459,14 +454,14 @@ final class CubePreviewWidget extends AbstractWidget {
 	}
 
 	/**
-	 * The distance from the center, in cube radii, of the top of a layer at a depth in blocks. A cube no deeper than the
-	 * deepest crust shows true to size. On a larger one the crust takes {@link #CRUST_SHARE} of the radius.
+	 * 某深度（以方块计）处一层顶部到中心的距离，以立方体半径为单位。不深于最深地壳的立方体按真实比例显示。
+	 * 更大的立方体上，地壳占半径的 {@link #CRUST_SHARE}。
 	 */
 	private float ringRadius(float depth) {
 		return 1.0F - depth * this.radiiPerBlock();
 	}
 
-	/** The radius of a ring: 0 for the top of the deepslate, 1 for the top of the core. */
+	/** 环的半径：0 为深板岩顶部，1 为核心顶部。 */
 	private float ringTop(int ring) {
 		return this.ringRadius(ring == 0 ? this.deepslateDepth : this.coreDepth);
 	}
@@ -476,15 +471,15 @@ final class CubePreviewWidget extends AbstractWidget {
 	}
 
 	/**
-	 * The knob on the top corner of each ring, and the name and depth of each ring beside it. The core also says how wide
-	 * it is, since on a large cube the cut does not show it to size, and when it makes chunks slower to generate.
+	 * 每个环顶角上的旋钮，以及其旁边各环的名称和深度。核心还会显示其宽度，因为在大立方体上切面并不按真实比例
+	 * 显示它；以及它何时会让区块生成变慢。
 	 */
 	private void extractRingLabels(GuiGraphicsExtractor graphics, Matrix3f view, int activeRing) {
 		Font font = Minecraft.getInstance().font;
 		int coreLabel = Integer.MAX_VALUE;
 		for (int ring = 1; ring >= 0; ring--) {
 			float[] hexagon = this.ring(view, this.ringTop(ring));
-			// Corner 0 is the top of the hexagon.
+			// 角 0 是六边形的顶部。
 			int x = Math.round(hexagon[0]);
 			int y = Math.round(hexagon[1]);
 			int color = ring == activeRing ? RING_ACTIVE : RING;
@@ -495,22 +490,22 @@ final class CubePreviewWidget extends AbstractWidget {
 				? Component.translatable("cubism.customize.layers.band", BlockPickerScreen.name(this.flat.lower()), this.deepslateDepth)
 				: Component.translatable("cubism.customize.layers.deepslate", this.deepslateDepth)
 				: Component.translatable("cubism.customize.layers.core", this.coreDepth, 2 * (this.radiusBlocks - this.coreDepth) + 1);
-			// The deepslate ring is the outer one, so its label goes over the label of the core when they meet.
+			// 深板岩环在外侧，因此两者相遇时它的标签盖在核心的标签之上。
 			int labelY = Math.min(y - 4, coreLabel - 10);
 			coreLabel = labelY;
 			graphics.text(font, label, x + KNOB + 4, labelY, ring == activeRing ? 0xFFFFFFFF : 0xC0FFFFFF, true);
-			// A core under the default column makes every chunk generate a deeper column.
+			// 位于默认柱高以下的核心会使每个区块生成更深的柱。
 			if (ring == 1 && this.coreDepth > CubePlanetMath.CRUST_THICKNESS) {
 				graphics.text(font, Component.translatable("cubism.customize.layers.slower"), x + KNOB + 4, labelY + 10, 0x90FFFFFF, true);
 			}
 		}
 	}
 
-	/** The crack of the mining stage on the three outer quadrants of the octant, as if the octant were one block. */
+	/** 挖掘阶段的裂纹，画在卦限的三个外侧象限上，仿佛整个卦限是一个方块。 */
 	private void extractCracks(GuiGraphicsExtractor graphics, Matrix3f view, ScreenRectangle bounds) {
 		int stage = Math.min(CRACK_STAGES - 1, (int) (this.mined * CRACK_STAGES));
-		// The GUI maps textures without perspective, so one quad per face bends the crack along its diagonal. A quad per
-		// texel keeps the bend under a texel.
+		// GUI 映射纹理时不做透视，因此每面一个四边形会使裂纹沿对角线弯折。每个纹素一个四边形
+		// 可把弯折控制在一个纹素以内。
 		float[] quads = new float[3 * CRACK_TEXELS * CRACK_TEXELS * 8];
 		float[] uvs = new float[quads.length];
 		int count = 0;
@@ -518,7 +513,7 @@ final class CubePreviewWidget extends AbstractWidget {
 		for (int[] axes : CUT_FACES) {
 			Vector3f normal = new Vector3f();
 			normal.setComponent(axes[0], 1.0F);
-			// While the cube still turns, a face may look away, and its crack would show through the faces in front.
+			// 立方体仍在转动时，某个面可能背向，其裂纹会透过前面的面显示出来。
 			if (view.transform(normal).z * EYE_DISTANCE <= 1.0F) {
 				continue;
 			}
@@ -547,9 +542,8 @@ final class CubePreviewWidget extends AbstractWidget {
 	}
 
 	/**
-	 * The three faces of the cut, each split into the stone, the deepslate and the core. On the face of axis {@code a}, a
-	 * point lies in a layer by the larger of its two other coordinates, so each layer is an L around the corner of the
-	 * core and the three L of a layer meet as a hexagon.
+	 * 切口的三个面，每个面分为石头、深板岩和核心。在轴为 {@code a} 的面上，一个点属于哪一层取决于其另外两个坐标中
+	 * 较大的那个，因此每层是围绕核心角的一个 L 形，而一层的三个 L 形相接成一个六边形。
 	 */
 	private int addCutFaces(float[] quads, int[] colors, int count, Matrix3f view, CubeBiomeMap map, @Nullable Holder<Biome> highlighted) {
 		float deepslate = this.ringRadius(this.deepslateDepth);
@@ -585,9 +579,8 @@ final class CubePreviewWidget extends AbstractWidget {
 	}
 
 	/**
-	 * Ore cells in a strip along the diagonal of a cut face, through the corners of the rings on that face. The cells are
-	 * the cells of the surface map, and each ore fills more of them toward the middle of its range, where the world
-	 * places the most.
+	 * 沿切面对角线、穿过该面上各环角点的条带中的矿石格。这些格子就是表面地图的格子，每种矿石越靠近其范围中部
+	 * （世界放置最多之处）填充的格子越多。
 	 */
 	private int addOreCells(float[] quads, int[] colors, int count, Matrix3f view, int[] axes, float core, float top, float shade, int side) {
 		float cell = 2.0F / side;
@@ -599,7 +592,7 @@ final class CubePreviewWidget extends AbstractWidget {
 					continue;
 				}
 				float depth = this.ringDepth(inner + cell / 2.0F);
-				// A fixed random number per cell, so that the cells hold still while a ring moves.
+				// 每格一个固定的随机数，使环移动时格子保持不动。
 				float pick = (Mth.murmurHash3Mixer(i * 7919 + j * 104729) >>> 8) / (float) (1 << 24);
 				for (Ore ore : ORE_STRIPS[axes[0]]) {
 					float shallow = this.oreDepth(ore, ore.max);
@@ -616,7 +609,7 @@ final class CubePreviewWidget extends AbstractWidget {
 		return count;
 	}
 
-	/** The depth under the surface of a vanilla Y of an ore, as the world places it: see {@code VanillaHeights}. */
+	/** 矿石的原版 Y 值在地表以下的深度，与世界放置时相同：参见 {@code VanillaHeights}。 */
 	private float oreDepth(Ore ore, int y) {
 		if (ore.fromBottom) {
 			return this.coreDepth - y;
@@ -626,22 +619,22 @@ final class CubePreviewWidget extends AbstractWidget {
 	}
 
 	/**
-	 * An ore of the layer view. Its range runs from {@code min} to {@code max}, both above the bottom or both absolute.
+	 * 分层视图中的一种矿石。其范围从 {@code min} 到 {@code max}，两者都相对底部或都为绝对值。
 	 */
 	private record Ore(int color, boolean fromBottom, int min, int max) {}
 
-	/** The share of the cells that an ore fills at the middle of its range. */
+	/** 矿石在其范围中部填充的格子比例。 */
 	private static final float ORE_SHARE = 0.45F;
 
-	/** Blocks of the crust per cube radius in the cut, see {@link #ringRadius}. */
+	/** 切面中每个立方体半径对应的地壳方块数，参见 {@link #ringRadius}。 */
 	private float radiiPerBlock() {
 		int span = Math.min(this.radiusBlocks, CubePlanetMath.MAX_CRUST_DEPTH);
 		return (this.radiusBlocks <= CubePlanetMath.MAX_CRUST_DEPTH ? 1.0F : CRUST_SHARE) / span;
 	}
 
 	/**
-	 * The lava sea over the core, on the two faces of the core that a cut face crosses. It keeps away from the edges of
-	 * the core as the sea of the world does, and a core too small for the margin has none.
+	 * 核心上方的熔岩海，位于切面所穿过的核心的两个面上。它像世界中的海一样远离核心的棱，太小而容不下边距的核心
+	 * 则没有熔岩海。
 	 */
 	private int addLavaSea(float[] quads, int[] colors, int count, Matrix3f view, int[] axes, float core, float shade) {
 		if (this.radiusBlocks - this.coreDepth <= CoreCavern.LAVA_SEA_EDGE_MARGIN) {
@@ -658,8 +651,7 @@ final class CubePreviewWidget extends AbstractWidget {
 	}
 
 	/**
-	 * The top of the cut takes the colors of the biomes of the surface next to it, cell by cell, so that the cut reads as
-	 * a slice of the surface the outer faces show.
+	 * 切面顶部逐格采用其旁边地表的生物群系颜色，使切面看起来像外侧各面所显示地表的一个切片。
 	 */
 	private int addSurfaceStrip(
 		float[] quads, int[] colors, int count, Matrix3f view, int[] axes, float strip, float shade, CubeBiomeMap map, @Nullable Holder<Biome> highlighted
@@ -672,7 +664,7 @@ final class CubePreviewWidget extends AbstractWidget {
 			Holder<Biome>[] cells = map.surface[face];
 			for (float t0 = 0.0F; t0 < 1.0F - strip; t0 += cell) {
 				float t1 = Math.min(t0 + cell, 1.0F - strip);
-				// The cell of the outer face just on the solid side of the cut, at the middle of this piece of the edge.
+				// 外侧面上恰好位于切口实心一侧、在这段棱中点处的格子。
 				Vector3f p = new Vector3f();
 				p.setComponent(axes[0], -cell / 2.0F);
 				p.setComponent(axes[edge], 1.0F);
@@ -687,7 +679,7 @@ final class CubePreviewWidget extends AbstractWidget {
 					: this.addCutRect(quads, colors, count, view, axes, t0, t1, 1.0F - strip, 1.0F, color);
 			}
 		}
-		// The corner where the two edges meet.
+		// 两条棱相交的角。
 		Vector3f corner = new Vector3f();
 		corner.setComponent(axes[0], -cell / 2.0F);
 		corner.setComponent(axes[1], 1.0F);
@@ -701,14 +693,14 @@ final class CubePreviewWidget extends AbstractWidget {
 		return count;
 	}
 
-	/** The color of a surface cell, dimmed when another biome is highlighted. */
+	/** 地表格子的颜色，当另一生物群系被高亮时变暗。 */
 	private int cellColor(Holder<Biome> biome, @Nullable Holder<Biome> highlighted, float shade) {
 		return ARGB.scaleRGB(this.surfaceColor(biome), highlighted == null || biome == highlighted ? shade : shade * DIMMED);
 	}
 
 	/**
-	 * The color of a surface cell. A flat cube shows its top block, which is the surface block, or the first band under
-	 * a hollow one. Grass takes the grass color of the biome, as in the world.
+	 * 地表格子的颜色。平坦立方体显示其顶部方块，即地表方块，若该层为空心则为其下方第一层。草方块取生物群系的
+	 * 草颜色，与世界中一样。
 	 */
 	private int surfaceColor(Holder<Biome> biome) {
 		FlatLayers flat = this.flat;
@@ -727,17 +719,17 @@ final class CubePreviewWidget extends AbstractWidget {
 		return BEDROCK;
 	}
 
-	/** The map color of a block, or 0 for air, which the cut leaves open. */
+	/** 方块的地图颜色，空气为 0，切面中留空。 */
 	private static int blockColor(Block block) {
 		return block == Blocks.AIR ? 0 : ARGB.opaque(block.defaultMapColor().col);
 	}
 
-	/** The index in {@link SeamLayout#FACES} of the face on the positive side of a cube axis. */
+	/** 立方体某轴正方向上的面在 {@link SeamLayout#FACES} 中的索引。 */
 	private static int faceIndex(int axis) {
 		return SeamLayout.indexOf(Direction.fromAxisAndDirection(Direction.Axis.VALUES[axis], Direction.AxisDirection.POSITIVE));
 	}
 
-	/** The index of the surface cell of a face that holds a point on the face plane, clamped to the face. */
+	/** 面上包含面平面某点的地表格子的索引，限制在面内。 */
 	private static int surfaceCell(int face, int side, Vector3f p) {
 		Vec3i[] axes = CubeBiomeMap.axes(face);
 		int s = Mth.clamp(Mth.floor((p.dot(vector(axes[0])) + 1.0F) * side / 2.0F), 0, side - 1);
@@ -745,7 +737,7 @@ final class CubePreviewWidget extends AbstractWidget {
 		return s * side + t;
 	}
 
-	/** A rectangle on a cut face, from u0 to u1 along its first axis and v0 to v1 along its second. */
+	/** 切面上的一个矩形，沿第一根轴从 u0 到 u1，沿第二根轴从 v0 到 v1。 */
 	private int addCutRect(float[] quads, int[] colors, int count, Matrix3f view, int[] axes, float u0, float u1, float v0, float v1, int color) {
 		if (u1 <= u0 || v1 <= v0) {
 			return count;
@@ -763,7 +755,7 @@ final class CubePreviewWidget extends AbstractWidget {
 		return count + 1;
 	}
 
-	/** The six corners on the screen of the hexagon where the cut faces meet the top of the layer of radius {@code r}. */
+	/** 切面与半径为 {@code r} 的层顶相交形成的六边形在屏幕上的六个角。 */
 	private float[] ring(Matrix3f view, float r) {
 		float[][] points = {{0, r, 0}, {0, r, r}, {0, 0, r}, {r, 0, r}, {r, 0, 0}, {r, r, 0}};
 		float[] screen = new float[12];
@@ -782,7 +774,7 @@ final class CubePreviewWidget extends AbstractWidget {
 			float x1 = hexagon[2 * ((i + 1) % 6)];
 			float y1 = hexagon[2 * ((i + 1) % 6) + 1];
 			float length = Math.max(1.0E-3F, Mth.sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0)));
-			// Past each end by the width, so that the corners close.
+			// 两端各延伸一个宽度，使角闭合。
 			float dx = (x1 - x0) / length * width;
 			float dy = (y1 - y0) / length * width;
 			addPolygon(quads, count, new float[] {
@@ -793,7 +785,7 @@ final class CubePreviewWidget extends AbstractWidget {
 		return count;
 	}
 
-	/** The ring that a screen position grabs, the nearer of the two within {@link #RING_GRAB}, or -1. */
+	/** 屏幕位置所抓住的环：在 {@link #RING_GRAB} 范围内两者中较近的那个，或 -1。 */
 	private int ringAt(Matrix3f view, double x, double y) {
 		int best = -1;
 		float bestDistance = RING_GRAB;
@@ -821,7 +813,7 @@ final class CubePreviewWidget extends AbstractWidget {
 		return Mth.sqrt(dx * dx + dy * dy);
 	}
 
-	/** The radius of the ring through a screen position: the hexagon grows with its radius, so a search finds it. */
+	/** 经过某屏幕位置的环的半径：六边形随半径增大，因此可以通过搜索找到它。 */
 	private float ringThrough(Matrix3f view, double x, double y) {
 		float lo = 0.0F;
 		float hi = 1.0F;
@@ -851,7 +843,7 @@ final class CubePreviewWidget extends AbstractWidget {
 		return in;
 	}
 
-	/** Puts the screen position of a point of the cube, with a radius of 1, at {@code out[2 * i]}. */
+	/** 将半径为 1 的立方体上一点的屏幕位置存入 {@code out[2 * i]}。 */
 	private void project(Matrix3f view, Vector3f point, float[] out, int i) {
 		Vector3f p = view.transform(point);
 		float k = this.scale() / (EYE_DISTANCE - p.z);
@@ -859,7 +851,7 @@ final class CubePreviewWidget extends AbstractWidget {
 		out[2 * i + 1] = this.getY() + this.height / 2.0F - p.y * k;
 	}
 
-	/** Adds a quad with four free corners, wound the way the GUI draws its rectangles. */
+	/** 添加一个四角任意的四边形，绕序与 GUI 绘制矩形的方式相同。 */
 	private static void addPolygon(float[] quads, int index, float[] corners) {
 		float area = 0.0F;
 		for (int i = 0; i < 4; i++) {
@@ -878,7 +870,7 @@ final class CubePreviewWidget extends AbstractWidget {
 		float cx = this.getX() + this.width / 2.0F;
 		float cy = this.getY() + this.height / 2.0F;
 		for (Vector3f pin : this.pins) {
-			// The face of a place is the one that its largest coordinate points to. A pin on a face that turns away is dim.
+			// 一个位置所在的面是其最大坐标所指向的面。位于背向面上的图钉会变暗。
 			float ax = Math.abs(pin.x);
 			float ay = Math.abs(pin.y);
 			float az = Math.abs(pin.z);
@@ -895,9 +887,8 @@ final class CubePreviewWidget extends AbstractWidget {
 	}
 
 	/**
-	 * The labels of the six directions, each floating over the middle of its face so that it covers no biome. A label is
-	 * dim while its face turns away from the viewer. A click on a label selects its face, and the marks under it show the
-	 * biomes that the face is limited to.
+	 * 六个方向的标签，每个悬浮在其面的中间上方，不遮挡任何生物群系。面背向观察者时其标签变暗。点击标签会选中
+	 * 其面，其下方的标记显示该面限定的生物群系。
 	 */
 	private void extractDirectionMarkers(GuiGraphicsExtractor graphics, Matrix3f view, int mouseX, int mouseY) {
 		float scale = this.scale();
@@ -930,7 +921,7 @@ final class CubePreviewWidget extends AbstractWidget {
 		}
 	}
 
-	/** The label under a screen position, as an index in {@link #LABEL_FACES}, or -1. The labels in front win. */
+	/** 屏幕位置下的标签，以 {@link #LABEL_FACES} 中的索引表示，或 -1。前方的标签优先。 */
 	private int labelAt(double x, double y) {
 		if (!this.showDirections || this.cutBlend > 0.0F) {
 			Arrays.fill(this.labelBoxes, null);
@@ -945,7 +936,7 @@ final class CubePreviewWidget extends AbstractWidget {
 		return -1;
 	}
 
-	/** Moves the cube by one frame: a thrown spin, or its own turn after a pause, from the orientation it is in. */
+	/** 让立方体走一帧：被甩出的旋转，或暂停后它自己的转动，均从当前朝向开始。 */
 	private void advance(long now, long dt) {
 		this.cutBlend = Mth.clamp(this.cutBlend + (this.cutaway ? dt : -dt) / CUT_TURN_MS, 0.0F, 1.0F);
 		if (this.cutaway && this.cutBlend >= MINE_FROM_TURN && this.mined < 1.0F) {
@@ -959,7 +950,7 @@ final class CubePreviewWidget extends AbstractWidget {
 			}
 		}
 		if (this.cutaway || this.cutBlend > 0.0F) {
-			// The cube holds still in the layer view and on its way there and back, and turns again after the pause.
+			// 立方体在分层视图中以及往返途中保持静止，暂停后再次转动。
 			this.spin.zero();
 			this.lastActive = now;
 			return;
@@ -969,7 +960,7 @@ final class CubePreviewWidget extends AbstractWidget {
 			return;
 		}
 		if (this.selectedFace != null) {
-			// The selected face turns to the viewer by the shortest way, and the cube holds still there.
+			// 选中的面沿最短路径转向观察者，立方体随后在那里保持静止。
 			this.spin.zero();
 			this.lastActive = now;
 			Vector3f facing = this.orientation.transform(vector(this.selectedFace.getUnitVec3i()));
@@ -990,7 +981,7 @@ final class CubePreviewWidget extends AbstractWidget {
 		}
 	}
 
-	/** Turns the cube in the view by an angle about an axis. */
+	/** 让立方体在视图中绕某轴转动一个角度。 */
 	private void turn(Vector3f axis, float angle) {
 		if (angle > 0.0F) {
 			this.orientation.set(new Quaternionf().rotationAxis(angle, axis).mul(new Quaternionf(this.orientation)));
@@ -1013,14 +1004,14 @@ final class CubePreviewWidget extends AbstractWidget {
 		return this.highlightOnSurface;
 	}
 
-	/** The screen scale of a cube radius at the center, so that the whole cube fits in the widget from any side. */
+	/** 中心处一个立方体半径的屏幕比例，使整个立方体从任何角度看都能放进控件。 */
 	private float scale() {
 		return Math.min(this.width, this.height) / 2.0F * Mth.sqrt(EYE_DISTANCE * EYE_DISTANCE - 3.0F) / CUBE_CORNER;
 	}
 
 	/**
-	 * The screen positions of the cell corners of a face, as x and y for corner (s, t) at {@code 2 * (s * (side + 1) + t)}.
-	 * The cube has a radius of 1, and corner (0, 0) is at {@code n - a - b}.
+	 * 面上各格角点的屏幕位置，角 (s, t) 的 x 和 y 位于 {@code 2 * (s * (side + 1) + t)}。
+	 * 立方体半径为 1，角 (0, 0) 位于 {@code n - a - b}。
 	 */
 	private float[] projectGrid(Matrix3f view, int face, int side) {
 		Vec3i[] axes = CubeBiomeMap.axes(face);
@@ -1038,7 +1029,7 @@ final class CubePreviewWidget extends AbstractWidget {
 				origin.fma(s * step, a, p).fma(t * step, b);
 				float k = scale / (EYE_DISTANCE - p.z);
 				int i = 2 * (s * (side + 1) + t);
-				// Screen y grows down.
+				// 屏幕 y 向下增长。
 				grid[i] = cx + p.x * k;
 				grid[i + 1] = cy - p.y * k;
 			}
@@ -1047,8 +1038,8 @@ final class CubePreviewWidget extends AbstractWidget {
 	}
 
 	/**
-	 * Moves each edge of a quad out by a distance. Runs of adjacent rows end at different cells, and the rasterizer leaves
-	 * single-pixel specks along such joins. A small overlap of the runs covers them.
+	 * 把四边形的每条边向外移动一段距离。相邻行的连续段止于不同的格子，光栅化器会沿这些接合处留下单像素的斑点。
+	 * 让各段略微重叠即可盖住它们。
 	 */
 	private static void grow(float[] quads, int index, float distance) {
 		int o = index * 8;
@@ -1063,7 +1054,7 @@ final class CubePreviewWidget extends AbstractWidget {
 				float ny = quads[a] - quads[b];
 				float length = Mth.sqrt(nx * nx + ny * ny);
 				if (length > 0.0F) {
-					// Point the normal away from the center of the quad, whatever its winding.
+					// 无论绕序如何，让法线背离四边形的中心。
 					float sign = nx * (quads[a] - cx) + ny * (quads[a + 1] - cy) < 0.0F ? -1.0F : 1.0F;
 					moved[2 * i] += sign * nx / length * distance;
 					moved[2 * i + 1] += sign * ny / length * distance;
@@ -1075,7 +1066,7 @@ final class CubePreviewWidget extends AbstractWidget {
 		}
 	}
 
-	/** Adds the run of cells from t0 to t1 in row s as a quad, wound the way the GUI draws its rectangles. */
+	/** 把第 s 行从 t0 到 t1 的一段格子作为一个四边形添加，绕序与 GUI 绘制矩形的方式相同。 */
 	private static void addQuad(float[] quads, int index, float[] grid, int side, int s, int t0, int t1) {
 		int[] corners = {s * (side + 1) + t0, (s + 1) * (side + 1) + t0, (s + 1) * (side + 1) + t1, s * (side + 1) + t1};
 		float area = 0.0F;
@@ -1084,7 +1075,7 @@ final class CubePreviewWidget extends AbstractWidget {
 			int n = 2 * corners[(i + 1) % 4];
 			area += grid[c] * grid[n + 1] - grid[n] * grid[c + 1];
 		}
-		// The GUI culls quads of the other winding.
+		// GUI 会剔除另一种绕序的四边形。
 		for (int i = 0; i < 4; i++) {
 			int c = 2 * corners[area < 0.0F ? i : 3 - i];
 			quads[index * 8 + 2 * i] = grid[c];
@@ -1092,7 +1083,7 @@ final class CubePreviewWidget extends AbstractWidget {
 		}
 	}
 
-	/** The cell of a face under a screen position: where the ray from the eye through it meets the face plane. */
+	/** 屏幕位置下的面上格子：从视点穿过该位置的射线与面平面的交点。 */
 	private @Nullable Holder<Biome> cellAt(Matrix3f view, Vector3f normal, int face, Holder<Biome>[] cells, int side, double x, double y, boolean cut) {
 		float scale = this.scale();
 		Vector3f ray = new Vector3f(
@@ -1115,7 +1106,7 @@ final class CubePreviewWidget extends AbstractWidget {
 		return new Vector3f(v.getX(), v.getY(), v.getZ());
 	}
 
-	/** Whether the ray from the eye through a screen position meets the cube, which has its faces at 1 from the center. */
+	/** 从视点穿过某屏幕位置的射线是否与立方体相交，立方体各面距中心为 1。 */
 	private boolean overCube(double x, double y) {
 		float scale = this.scale();
 		Matrix3f toCube = new Matrix3f().set(this.orientation).transpose();
@@ -1142,7 +1133,7 @@ final class CubePreviewWidget extends AbstractWidget {
 		return near <= far && far > 0.0F;
 	}
 
-	/** A right click on a ring of the layer view puts that layer back at its default depth. */
+	/** 在分层视图的环上右键点击，会把该层恢复为默认深度。 */
 	@Override
 	public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
 		if (event.button() != InputConstants.MOUSE_BUTTON_RIGHT || !this.cutaway || this.mined < 1.0F || this.layerListener == null
@@ -1184,9 +1175,8 @@ final class CubePreviewWidget extends AbstractWidget {
 	}
 
 	/**
-	 * A drag turns the cube about the axis across the movement. A drag that started off the cube turns it about the look
-	 * instead, by the angle that the mouse goes around the center. The cube keeps the turn of the last movement as its
-	 * speed. The mode stays for the whole drag, so that no distance of the mouse ends the turn.
+	 * 拖动使立方体绕垂直于移动方向的轴转动。从立方体外开始的拖动则让它绕视线转动，角度为鼠标绕中心转过的角度。
+	 * 立方体把最后一次移动的转动保留为速度。该模式在整个拖动期间保持不变，因此鼠标移动多远都不会结束转动。
 	 */
 	@Override
 	protected void onDrag(MouseButtonEvent event, double dx, double dy) {
@@ -1239,7 +1229,7 @@ final class CubePreviewWidget extends AbstractWidget {
 		long now = Util.getMillis();
 		this.dragging = false;
 		this.lastActive = now;
-		// A click beside the cube, with no drag, lets go of the selected face.
+		// 在立方体旁边点击且不拖动，会取消选中的面。
 		if (this.rolling && this.selectedFace != null && this.faceListener != null
 			&& Math.abs(event.x() - this.pressX) < CLICK_SLOP && Math.abs(event.y() - this.pressY) < CLICK_SLOP) {
 			this.faceListener.faceClicked(null);
@@ -1253,8 +1243,7 @@ final class CubePreviewWidget extends AbstractWidget {
 	}
 
 	/**
-	 * Moves the dragged ring to the mouse. The deepslate stays over the core, and the core keeps a radius of at least 1
-	 * and lies no deeper than the deepest crust.
+	 * 把被拖动的环移到鼠标处。深板岩保持在核心之上，核心半径至少为 1，且不深于最深地壳。
 	 */
 	private void dragRing(double x, double y) {
 		if (this.draggedRing < 0) {
@@ -1262,7 +1251,7 @@ final class CubePreviewWidget extends AbstractWidget {
 		}
 		int depth = Math.round(this.ringDepth(this.ringThrough(CUT_VIEW, x, y)));
 		if (!Minecraft.getInstance().hasShiftDown()) {
-			// Small cubes take finer steps, so that a step stays a small share of the radius.
+			// 小立方体的步长更细，使一步仍只占半径的一小部分。
 			int span = Math.min(this.radiusBlocks, CubePlanetMath.MAX_CRUST_DEPTH);
 			int step = Math.max(1, Math.min(RING_SNAP, Integer.highestOneBit(Math.max(1, span / 32))));
 			depth = Math.round((float) depth / step) * step;
@@ -1284,7 +1273,7 @@ final class CubePreviewWidget extends AbstractWidget {
 		this.defaultButtonNarrationText(output);
 	}
 
-	/** Textured quads with free corners, over the whole texture each. */
+	/** 四角任意的带纹理四边形，每个都覆盖整张纹理。 */
 	private record CrackRenderState(
 		Matrix3x2fc pose, float[] quads, float[] uvs, TextureSetup textureSetup, @Nullable ScreenRectangle scissorArea, @Nullable ScreenRectangle bounds
 	) implements GuiElementRenderState {
@@ -1296,7 +1285,7 @@ final class CubePreviewWidget extends AbstractWidget {
 					int n = (i + 1) % 4;
 					area += this.quads[q * 8 + 2 * i] * this.quads[q * 8 + 2 * n + 1] - this.quads[q * 8 + 2 * n] * this.quads[q * 8 + 2 * i + 1];
 				}
-				// The GUI culls quads of the other winding.
+				// GUI 会剔除另一种绕序的四边形。
 				for (int k = 0; k < 4; k++) {
 					int i = area < 0.0F ? k : 3 - k;
 					vertexConsumer.addVertexWith2DPose(this.pose, this.quads[q * 8 + 2 * i], this.quads[q * 8 + 2 * i + 1])
@@ -1311,7 +1300,7 @@ final class CubePreviewWidget extends AbstractWidget {
 		}
 	}
 
-	/** Flat colored quads with free corners. The rectangles of the GUI take an affine pose, which has no perspective. */
+	/** 四角任意的纯色四边形。GUI 的矩形采用仿射变换，没有透视。 */
 	private record QuadsRenderState(
 		Matrix3x2fc pose, float[] quads, int[] colors, int count, @Nullable ScreenRectangle scissorArea, @Nullable ScreenRectangle bounds
 	) implements GuiElementRenderState {

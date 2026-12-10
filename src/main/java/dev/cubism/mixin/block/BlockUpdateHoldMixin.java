@@ -23,9 +23,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * A block next to a seam can stand on a block of the next face: a rail on the edge row of a face stands on the edge
- * block of its neighbor. While that chunk is not loaded, the support reads as air, and any update popped the rail.
- * As vanilla does not update blocks next to a chunk that is not loaded, the update waits until it is loaded.
+ * 接缝旁的方块可以立在下一个面的方块上：面的边缘行上的铁轨立在其相邻面的边缘方块上。
+ * 当那个区块未加载时，支撑方块读取为空气，任何更新都会使铁轨掉落。
+ * 由于原版不会更新未加载区块旁的方块，更新会等到该区块加载后再进行。
  */
 @Mixin(BlockBehaviour.BlockStateBase.class)
 public abstract class BlockUpdateHoldMixin {

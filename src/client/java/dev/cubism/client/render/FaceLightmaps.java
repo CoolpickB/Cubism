@@ -21,11 +21,10 @@ import org.joml.Vector3fc;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The lightmap of vanilla is one texture for the frame, read at the local time under the camera. The faces of the cube
- * have different local times, so each face gets a lightmap of its own, read at the middle of the face, and it is bound
- * while the terrain and the levels of detail of that face draw. The terrain shader blends them at the diagonals, so a
- * face seen over an edge has its own light, such as day beyond the edge at night. Entities, block entities and
- * particles take the lightmap of their face from {@link #stacked}, see {@link #tag}.
+ * 原版的光照贴图是整帧共用的一张纹理，按相机下方的本地时间读取。立方体的各面本地时间不同，
+ * 因此每个面都有自己的光照贴图，在面的中央读取，并在该面的地形和细节层级绘制时绑定。
+ * 地形着色器在对角线处混合它们，因此越过棱看到的面拥有自己的光照，例如夜晚时棱另一侧的白天。
+ * 实体、方块实体和粒子从 {@link #stacked} 中获取其所在面的光照贴图，参见 {@link #tag}。
  */
 public final class FaceLightmaps {
 	private static final int FACES = SeamLayout.FACES.length;
@@ -34,14 +33,14 @@ public final class FaceLightmaps {
 	private static final EnvironmentAttributeProbe[] PROBES = new EnvironmentAttributeProbe[FACES];
 	private static final boolean[] PENDING = new boolean[FACES];
 	private static boolean ready, rendering, features;
-	/** The weight of the face across an edge, from 0 to a half, in the 5 bits that sample_lightmap.glsl reads. */
+	/** 棱另一侧面的权重，从 0 到二分之一，存放在 sample_lightmap.glsl 读取的 5 个位中。 */
 	private static final int WEIGHT_STEPS = 31;
-	/** The face whose lightmap draws, while {@link #rendering}. */
+	/** 在 {@link #rendering} 期间正在绘制其光照贴图的面。 */
 	private static int drawing;
-	/** The lightmaps for the shaders of vanilla, 16 rows each, in the order of {@link #slot}. */
+	/** 供原版着色器使用的光照贴图，每张 16 行，按 {@link #slot} 的顺序排列。 */
 	private static @Nullable GpuTexture stacked;
 	private static @Nullable GpuTextureView stackedView;
-	/** The probe that the camera gives to the extractor of the lightmap while it reads a face. */
+	/** 光照贴图提取器读取某个面时，相机交给它的探针。 */
 	private static @Nullable EnvironmentAttributeProbe override;
 
 	private FaceLightmaps() {}
@@ -54,11 +53,11 @@ public final class FaceLightmaps {
 		return override != null;
 	}
 
-	/** Called after the extractor filled the state of the camera. {@code fill} reads a state, with the probe that it gets from the camera. */
+	/** 在提取器填充相机状态之后调用。{@code fill} 读取一个状态，使用它从相机获得的探针。 */
 	public static void extract(ClientLevel level, LightmapRenderState camera, BiConsumer<LightmapRenderState, EnvironmentAttributeProbe> fill) {
 		SeamLayout layout = SeamLayout.of(level);
-		// A shader pack draws the terrain without the blend at the diagonals, so there a face would step to its own light
-		// at the edge. The faces keep the light of the camera on the ground and turn to their own with the orbit.
+		// 光影包绘制地形时不在对角线处混合，因此在那里面会在棱处突变为自己的光照。
+		// 在地面上各面保持相机的光照，并随着进入轨道转为自己的光照。
 		float own = SeamClient.IRIS && CubeShaderPatch.packInUse() ? CubeSky.orbit() : 1.0F;
 		ready = false;
 		if (layout == null || own <= 0.0F) {
@@ -69,7 +68,7 @@ public final class FaceLightmaps {
 				PROBES[f] = new EnvironmentAttributeProbe();
 				STATES[f] = new LightmapRenderState();
 			}
-			// The middle of the top of the face: the surface there has the local time of the face.
+			// 面顶部的中央：那里的表面具有该面的本地时间。
 			PROBES[f].tick(level, new Vec3(layout.offsetX(f) + 0.5, layout.centerY + layout.radius, 0.5));
 			override = PROBES[f];
 			try {
@@ -81,7 +80,7 @@ public final class FaceLightmaps {
 			state.skyFactor = Mth.lerp(own, camera.skyFactor, state.skyFactor);
 			state.skyLightColor = lerp(own, camera.skyLightColor, state.skyLightColor);
 			state.ambientColor = lerp(own, camera.ambientColor, state.ambientColor);
-			// Everything else of a face is the same as of the camera.
+			// 面的其他所有内容都与相机的相同。
 			state.blockFactor = camera.blockFactor;
 			state.blockLightTint = camera.blockLightTint;
 			state.brightness = camera.brightness;
@@ -100,8 +99,8 @@ public final class FaceLightmaps {
 	}
 
 	/**
-	 * Called after a lightmap drew: copies it into its rows of {@link #stacked}, and after the one of the camera draws
-	 * the lightmaps of the faces.
+	 * 在一张光照贴图绘制完成后调用：将其复制到 {@link #stacked} 中对应的行，并在相机的光照贴图绘制完成后
+	 * 绘制各面的光照贴图。
 	 */
 	public static void rendered(GpuTexture texture) {
 		if (!ready) {
@@ -113,7 +112,7 @@ public final class FaceLightmaps {
 				GpuFormat.RGBA8_UNORM, Lightmap.TEXTURE_SIZE, Lightmap.TEXTURE_SIZE * slot(FACES, 0), 1, 1);
 			stackedView = device.createTextureView(stacked);
 		}
-		// The copy needs GlCommandEncoderMixin under OpenGL, which vanilla otherwise draws to a wrong place at an offset.
+		// 在 OpenGL 下复制需要 GlCommandEncoderMixin，否则原版会以偏移把它绘制到错误的位置。
 		if (rendering) {
 			copyFace(texture, drawing);
 		} else {
@@ -123,20 +122,19 @@ public final class FaceLightmaps {
 	}
 
 	/**
-	 * The light of an entity, a block entity or a particle at {@code x y z}, with what the shaders of vanilla need to
-	 * blend it in {@link #stacked} as the terrain blends toward the diagonals (see TerrainShaderPatch), in the bits that
-	 * the light leaves free. Over the sky light: its face, and whether the nearer edge in x and in z is the one at -x or
-	 * -z. Over the block light and the top of the sky light: the weights of the faces across those two edges, 5 bits
-	 * each. A shader pack reads the light of its own, so there it stays as it is. A light that vanilla packs again loses
-	 * all this and takes the light of the camera.
+	 * 位于 {@code x y z} 的实体、方块实体或粒子的光照，并在光照未占用的位中附带原版着色器所需的信息，
+	 * 以便像地形向对角线混合那样在 {@link #stacked} 中进行混合（参见 TerrainShaderPatch）。
+	 * 在天空光照之上：其所在面，以及 x 和 z 上较近的棱是否为 -x 或 -z 处的棱。在方块光照和天空光照
+	 * 的顶部之上：越过这两条棱的面的权重，各 5 位。光影包会读取自己的光照，因此在那里保持原样。
+	 * 被原版重新打包的光照会丢失这些信息，并采用相机的光照。
 	 */
 	public static int tag(int lightCoords, double x, double y, double z) {
 		return tagging() ? tagTerrain(lightCoords, x, y, z) : lightCoords;
 	}
 
 	/**
-	 * The light of a vertex of the vanilla terrain, tagged as in {@link #tag}. The mesh keeps it from frame to frame, and a
-	 * lightmap with one row reads only the light bits, so it is tagged whether or not the lightmaps of the faces are ready.
+	 * 原版地形某个顶点的光照，按 {@link #tag} 中的方式标记。网格会在帧与帧之间保留它，而只有一行的
+	 * 光照贴图只读取光照位，因此无论各面的光照贴图是否就绪，它都会被标记。
 	 */
 	public static int tagTerrain(int lightCoords, double x, double y, double z) {
 		SeamLayout layout = SeamClient.layout;
@@ -152,7 +150,7 @@ public final class FaceLightmaps {
 			| wx << 8 | (wz & 7) << 13 | (wz >> 3) << 29;
 	}
 
-	/** The weight of the face across a side at {@code height} over the diagonal: {@link #WEIGHT_STEPS} for a half. */
+	/** 在对角线上方 {@code height} 处越过某一侧的面的权重：二分之一对应 {@link #WEIGHT_STEPS}。 */
 	private static int weight(SeamLayout layout, int face, int side, double height) {
 		if (height >= FaceLightBlend.WIDTH || neighbor(layout, face, side) < 0) {
 			return 0;
@@ -160,7 +158,7 @@ public final class FaceLightmaps {
 		return (int) Math.round((1.0 - Mth.clamp(height / FaceLightBlend.WIDTH, 0.0, 1.0)) * WEIGHT_STEPS);
 	}
 
-	/** The rows of {@link #stacked} where the lightmap of a face goes: its own, and the side of each face it is across. */
+	/** {@link #stacked} 中放置某个面光照贴图的行：它自己的，以及它所越过的每个面的那一侧。 */
 	private static void copyFace(GpuTexture texture, int face) {
 		SeamLayout layout = SeamClient.layout;
 		copy(texture, slot(face, 0));
@@ -176,7 +174,7 @@ public final class FaceLightmaps {
 		}
 	}
 
-	/** Slot 0 is the lightmap of the camera; then for each face its own and the ones across +X, -X, +Z and -Z. */
+	/** 槽位 0 是相机的光照贴图；然后对每个面依次是它自己的，以及越过 +X、-X、+Z 和 -Z 的光照贴图。 */
 	private static int slot(int face, int part) {
 		return 1 + face * 5 + part;
 	}
@@ -190,12 +188,12 @@ public final class FaceLightmaps {
 		return ready && stackedView != null && !(SeamClient.IRIS && CubeShaderPatch.packInUse());
 	}
 
-	/** Set while vanilla prepares the entities, block entities and particles of a frame, which then get {@link #stacked}. */
+	/** 在原版准备一帧的实体、方块实体和粒子时设置，此时它们获得 {@link #stacked}。 */
 	public static void preparingFeatures(boolean preparing) {
 		features = preparing;
 	}
 
-	/** Draws the lightmaps of the faces, right after the lightmap of the camera. */
+	/** 紧接在相机的光照贴图之后绘制各面的光照贴图。 */
 	private static void render() {
 		if (rendering || !ready) {
 			return;
@@ -222,8 +220,8 @@ public final class FaceLightmaps {
 	}
 
 	/**
-	 * The lightmaps of the faces across the +X, -X, +Z and -Z edges of a face in its storage frame, for the terrain
-	 * shader to blend toward near the diagonals. A face without a lightmap gets {@code fallback}.
+	 * 在面的存储坐标系中，越过其 +X、-X、+Z 和 -Z 棱的各面的光照贴图，供地形着色器在对角线附近
+	 * 向其混合。没有光照贴图的面获得 {@code fallback}。
 	 */
 	public static GpuTextureView[] neighbors(int face, GpuTextureView fallback) {
 		GpuTextureView[] views = {fallback, fallback, fallback, fallback};
@@ -240,7 +238,7 @@ public final class FaceLightmaps {
 		return views;
 	}
 
-	/** The face across the +X, -X, +Z or -Z edge of a face in its storage frame, or -1. */
+	/** 在面的存储坐标系中，越过其 +X、-X、+Z 或 -Z 棱的面，或为 -1。 */
 	private static int neighbor(SeamLayout layout, int face, int side) {
 		int[] m = layout.rotation(face);
 		int sign = side % 2 == 0 ? 1 : -1, column = side < 2 ? 0 : 2;
@@ -253,16 +251,15 @@ public final class FaceLightmaps {
 		return -1;
 	}
 
-	/** The lightmap of a face, or {@code fallback} where the face has none. */
+	/** 某个面的光照贴图；若该面没有，则为 {@code fallback}。 */
 	public static GpuTextureView of(int face, GpuTextureView fallback) {
 		return !ready || SeamClient.layout == null || face < 0 || face >= FACES || MAPS[face] == null ? fallback : MAPS[face].getTextureView();
 	}
 
 	/**
-	 * The lightmap of the folded face that draws now, where the one of the camera is asked for, or {@link #stacked} for the
-	 * entities, block entities and particles. The face of the camera gets its lightmap where Sodium binds it for the
-	 * terrain (see FaceLightBlend). Without Sodium the terrain is tagged too, so everything gets {@link #stacked}: a light
-	 * without a tag reads the row of the camera.
+	 * 在请求相机光照贴图的地方，返回当前正在绘制的折叠面的光照贴图；对于实体、方块实体和粒子，返回 {@link #stacked}。
+	 * 相机所在面在 Sodium 为地形绑定光照贴图的地方获得其光照贴图（参见 FaceLightBlend）。没有 Sodium 时
+	 * 地形也会被标记，因此所有内容都获得 {@link #stacked}：没有标记的光照读取相机所在的行。
 	 */
 	public static GpuTextureView view(GpuTextureView requested, GpuTextureView camera) {
 		if (requested != camera) {

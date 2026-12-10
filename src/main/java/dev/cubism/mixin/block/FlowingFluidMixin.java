@@ -45,8 +45,7 @@ public abstract class FlowingFluidMixin {
 	protected abstract void spreadTo(LevelAccessor level, BlockPos pos, BlockState state, Direction direction, FluidState target);
 
 	/**
-	 * Next to the wedge, a fluid sees the blocks and fluids of the next face, so a waterfall that reaches the
-	 * diagonal finds the ground of that face below it.
+	 * 在楔形旁边，流体能看到下一个面的方块和流体，因此到达对角线的瀑布会在其下方找到该面的地面。
 	 */
 	@WrapOperation(
 		method = {"spread", "spreadToSides", "getNewLiquid", "getSpread"},
@@ -58,8 +57,8 @@ public abstract class FlowingFluidMixin {
 	}
 
 	/**
-	 * A fluid that flows out of its wedge goes to the next face. The fluid there comes from its own neighbors, by
-	 * altitude (see cubism$pouredAcrossSeam), so a flow that would climb the next face gives no fluid.
+	 * 流出其楔形的流体会进入下一个面。那里的流体按海拔来自它自己的相邻方块（见 cubism$pouredAcrossSeam），
+	 * 因此会爬上下一个面的流动不会产生流体。
 	 */
 	@Inject(method = "spreadTo", at = @At("HEAD"), cancellable = true)
 	private void cubism$flowAcrossSeam(LevelAccessor level, BlockPos pos, BlockState state, Direction direction, FluidState target, CallbackInfo ci) {
@@ -87,10 +86,9 @@ public abstract class FlowingFluidMixin {
 	}
 
 	/**
-	 * Across a seam, "above" and "beside" depend on the frame of the face, so the seam rules use altitude: the height
-	 * of a block in the frame of the face that owns it. A neighbor at a higher altitude pours onto this block in full.
-	 * A neighbor at the same altitude is beside it, also when it is the storage block below a diagonal block. Every
-	 * flow then goes down in altitude, or goes sideways and loses a level, so all flows drain.
+	 * 越过接缝时，“上方”和“旁边”取决于面的坐标系，因此接缝规则使用海拔：即方块在拥有它的面的坐标系中的高度。
+	 * 海拔更高的相邻方块会完全倾泻到此方块上。海拔相同的相邻方块位于它旁边，即使它是对角线方块下方的存储方块也是如此。
+	 * 于是每次流动要么海拔下降，要么横向流动并降低一级，因此所有流动最终都会排干。
 	 */
 	@ModifyReturnValue(method = "getNewLiquid", at = @At("RETURN"))
 	private FluidState cubism$pouredAcrossSeam(FluidState fluid, ServerLevel level, BlockPos pos, BlockState state) {
@@ -131,8 +129,8 @@ public abstract class FlowingFluidMixin {
 		FluidState fluidState,
 		CallbackInfo ci
 	) {
-		// Each seam region is a whole world in the frame of its face, so fluids flow there as in vanilla. Only the
-		// cleared storage outside the wedge stays dry.
+		// 每个接缝区域在其面的坐标系中都是一个完整的世界，因此流体在那里像原版一样流动。
+		// 只有楔形之外被清空的存储区保持干燥。
 		SeamLayout layout = SeamLayout.of(level);
 		if (layout != null) {
 			if (!layout.insideWedge(pos.getX(), pos.getY(), pos.getZ())) {
@@ -145,7 +143,7 @@ public abstract class FlowingFluidMixin {
 		}
 	}
 
-	/** While the chunk of the next face is not loaded, a fluid next to the seam waits instead of meeting a wall. */
+	/** 当下一个面的区块未加载时，接缝旁的流体会等待，而不是像遇到墙一样停止。 */
 	@Unique
 	private boolean cubism$waitForNeighborFace(ServerLevel level, SeamLayout layout, BlockPos pos, FluidState fluidState) {
 		for (Direction direction : WAIT_DIRECTIONS) {
@@ -158,8 +156,8 @@ public abstract class FlowingFluidMixin {
 	}
 
 	/**
-	 * The storage block below a diagonal block belongs to the next face at the same altitude, so it is beside the
-	 * fluid. The fluid spreads to it and to its sides, as on flat ground.
+	 * 对角线方块下方的存储方块属于下一个面，且海拔相同，因此它位于流体旁边。
+	 * 流体会像在平地上一样扩散到它及其两侧。
 	 */
 	@Unique
 	private boolean cubism$spreadOnDiagonal(ServerLevel level, SeamLayout layout, BlockPos pos, BlockState state, FluidState fluidState) {
@@ -180,7 +178,7 @@ public abstract class FlowingFluidMixin {
 		return true;
 	}
 
-	/** A block is a hole only when the block below it is lower in altitude. Below a diagonal block, it is not. */
+	/** 只有当下方方块的海拔更低时，方块才算是坑洞。在对角线方块下方则不是。 */
 	@Inject(method = "isWaterHole", at = @At("HEAD"), cancellable = true)
 	private void cubism$holeByAltitude(BlockGetter level, BlockPos topPos, BlockState topState, BlockPos bottomPos, BlockState bottomState, CallbackInfoReturnable<Boolean> cir) {
 		SeamLayout layout = level instanceof ServerLevel serverLevel ? SeamLayout.of(serverLevel) : null;
@@ -190,9 +188,9 @@ public abstract class FlowingFluidMixin {
 	}
 
 	/**
-	 * A sideways storage step into another face can go up in altitude, and no fluid flows there. Vanilla would choose
-	 * such a step and then send the fluid nowhere, so these steps are left out before vanilla chooses. Steps at the
-	 * same altitude stay, so a fluid on a side face can flow onto the diagonal of the next face.
+	 * 进入另一个面的横向存储步进可能会使海拔升高，而流体不会流向那里。原版会选择这样的步进，
+	 * 然后让流体无处可去，因此这些步进会在原版选择之前被排除。海拔相同的步进会保留，
+	 * 这样侧面上的流体就能流到下一个面的对角线上。
 	 */
 	@WrapOperation(method = "getSpread", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/material/FlowingFluid;canMaybePassThrough(Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/core/Direction;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/material/FluidState;)Z"))
 	private boolean cubism$spreadInFace(

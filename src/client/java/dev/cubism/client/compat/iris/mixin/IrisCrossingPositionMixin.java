@@ -8,7 +8,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** Puts the camera position of the last frame, which Iris keeps, in the frame of the face that the camera crosses into. */
+/** 把 Iris 保存的上一帧相机位置放入相机跨入的那个面的坐标系中。 */
 @Mixin(targets = "net.irisshaders.iris.uniforms.CameraUniforms$CameraPositionTracker", remap = false)
 public abstract class IrisCrossingPositionMixin {
 	@Inject(method = "update", at = @At("HEAD"))

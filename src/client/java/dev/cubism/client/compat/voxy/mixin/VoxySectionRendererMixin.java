@@ -13,7 +13,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Gives the shaders of Voxy the wedge of the face that draws, see {@link VoxyFaces#region}. */
+/** 为 Voxy 的着色器提供正在绘制的面的楔形，参见 {@link VoxyFaces#region}。 */
 @Mixin(value = MDICSectionRenderer.class, remap = false)
 public abstract class VoxySectionRendererMixin {
 	@Shadow
@@ -24,7 +24,7 @@ public abstract class VoxySectionRendererMixin {
 	private void uploadUniformBuffer(MDICViewport viewport) {
 	}
 
-	/** The second pass for water draws with the list of each face, and the scene block holds the last face that drew. */
+	/** 水的第二个通道使用每个面的列表绘制，场景块保存最后绘制的面。 */
 	@Inject(method = "renderTranslucent", at = @At("HEAD"))
 	private void cubism$sceneOfFace(MDICViewport viewport, CallbackInfo ci) {
 		if (VoxyFaces.waterPass()) {
@@ -35,7 +35,7 @@ public abstract class VoxySectionRendererMixin {
 	@Inject(method = "uploadUniformBuffer", at = @At("TAIL"))
 	private void cubism$uploadRegion(MDICViewport viewport, CallbackInfo ci) {
 		float[] region = VoxyFaces.region(viewport);
-		// The patched scene block puts the wedge after the members of Voxy, at byte 96.
+		// 经过修补的场景块把楔形放在 Voxy 成员之后，位于字节 96。
 		long ptr = UploadStream.INSTANCE.upload(this.uniform, 96L, region.length * 4L);
 		for (int i = 0; i < region.length; i++) {
 			MemoryUtil.memPutFloat(ptr + i * 4L, region[i]);

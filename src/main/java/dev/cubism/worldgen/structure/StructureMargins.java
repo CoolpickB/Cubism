@@ -24,19 +24,14 @@ import java.util.Map;
 import java.util.WeakHashMap;
 
 /**
- * How far from the edge of a face a structure must start so that it lies on one face. A structure that crosses an
- * edge as one block cannot be folded without a cut: a piece that crosses the edge row lies on both sides of it. Such
- * a structure does not generate near an edge. The start chunks of its placement are squeezed toward the center of
- * their face, so that every start lies at least the margin from the edges and no start is lost. A start that still
- * does not fit, because the structure reaches deep below the surface where the wedge is narrower, tries again further
- * inward (see {@link #inward}).
+ * 结构必须在距面的棱多远处开始，才能位于一个面上。作为一个整体跨棱的结构无法在不切割的情况下折叠：跨过棱行的部件位于棱行两侧。
+ * 这样的结构不会在棱附近生成。其放置方式的起始区块被向其面的中心压缩，使每个起点距棱至少为边距，且不丢失任何起点。如果起点
+ * 仍然放不下（因为结构深入地表以下、楔形更窄的地方），则会更往内再试一次（见 {@link #inward}）。
  *
- * <p>Jigsaw structures that grow over the surface (villages), mineshafts, Nether fortresses and strongholds have no margin: the fold or
- * their own placement handles the edge. The ancient city has none either. It lies 90 to 150 blocks down (see
- * JigsawStructureMixin), where the wedge of a face is much narrower than the surface, so moving every cell inward would
- * put several times as many cities in that narrow space as the cells hold. Its passages fold across the diagonal and its
- * rooms stay whole (see {@link WholeRooms}). A city whose center piece is not whole in its wedge does not generate (see
- * {@link #fits}).
+ * <p>沿地表生长的拼图结构（村庄）、废弃矿井、下界要塞和要塞没有边距：由折叠或它们自己的放置方式处理棱。远古城市也没有边距。
+ * 它位于地下 90 到 150 格（见 JigsawStructureMixin），那里面的楔形比地表窄得多，因此把每个单元格都向内移动会在那片狭窄空间里
+ * 放下数倍于单元格容量的城市。它的通道跨对角线折叠，房间保持完整（见 {@link WholeRooms}）。中心部件不能完整位于其楔形中的城市
+ * 不会生成（见 {@link #fits}）。
  */
 public final class StructureMargins {
 	public static final int NONE = -1;
@@ -45,13 +40,13 @@ public final class StructureMargins {
 	private static final int MANSION = 86;
 
 	private static final Map<StructurePlacement, Integer> MARGINS = Collections.synchronizedMap(new WeakHashMap<>());
-	/** The cube of each structure state of a cube generator. The levels of a world share placements but not the cube. */
+	/** 立方体生成器的每个结构状态所对应的立方体。同一世界的各个维度共享放置方式，但不共享立方体。 */
 	private static final Map<ChunkGeneratorStructureState, SeamLayout> CUBE_STATES = Collections.synchronizedMap(new WeakHashMap<>());
 
 	private StructureMargins() {
 	}
 
-	/** The cube of a structure state, or null for the state of a generator without a cube. */
+	/** 结构状态的立方体；对于没有立方体的生成器的状态为 null。 */
 	public static @Nullable SeamLayout layout(ChunkGeneratorStructureState state) {
 		return CUBE_STATES.get(state);
 	}
@@ -67,7 +62,7 @@ public final class StructureMargins {
 		}
 	}
 
-	/** The margin of the placement in blocks, or {@link #NONE}. */
+	/** 放置方式的边距（以格为单位），或 {@link #NONE}。 */
 	public static int of(StructurePlacement placement) {
 		return MARGINS.getOrDefault(placement, NONE);
 	}
@@ -88,17 +83,15 @@ public final class StructureMargins {
 	}
 
 	/**
-	 * Half the width of a face where its structures stand. In the Nether, the face widens from the floor to the roof, and
-	 * a structure stands in the cave, so this is the width halfway up the cave.
+	 * 面上结构所在之处的半宽。在下界，面从地面到顶板逐渐变宽，而结构立在洞穴中，因此这是洞穴半高处的宽度。
 	 */
 	public static int faceReach(SeamLayout layout) {
 		return layout.nether ? layout.radius + layout.openHeight / 2 : layout.radius;
 	}
 
 	/**
-	 * The chunk, moved toward the center of its face so that the whole region of the face maps onto the square that lies
-	 * {@code margin} blocks inside the edges at {@link #faceReach}. A uniform squeeze keeps the starts of a region spread out: moving only the
-	 * starts near an edge would put them all on the line at the margin.
+	 * 向其面中心移动后的区块，使面的整个区域映射到在 {@link #faceReach} 处位于棱内 {@code margin} 格的正方形上。均匀压缩能让
+	 * 区域中的起点保持分散：只移动棱附近的起点会把它们全部放到边距处的那条线上。
 	 */
 	public static ChunkPos squeeze(SeamLayout layout, int margin, ChunkPos chunk) {
 		int centerX = chunk.getMiddleBlockX();
@@ -114,38 +107,35 @@ public final class StructureMargins {
 		return x == chunk.x() && z == chunk.z() ? chunk : new ChunkPos(x, z);
 	}
 
-	/** How far, in blocks, {@link #squeeze} can move a start chunk. */
+	/** {@link #squeeze} 最多能将起始区块移动多远（以格为单位）。 */
 	public static int maxSqueeze(SeamLayout layout, int margin) {
 		return Math.max(0, layout.spacing / 2 - (faceReach(layout) - margin));
 	}
 
-	/** How many chunks a start that does not fit can move inward to try again. */
+	/** 放不下的起点最多可以向内移动多少个区块再试。 */
 	public static final int MAX_INWARD = 4;
 
 	/**
-	 * The chunk moved {@code steps} chunks toward the center of its face, on each axis where the start {@code box}
-	 * leaves its wedge or the square of its face.
+	 * 在起点 {@code box} 离开其楔形或其面的正方形的每个轴上，向其面中心移动 {@code steps} 个区块后的区块。
 	 */
 	public static ChunkPos inward(SeamLayout layout, BoundingBox box, ChunkPos chunk, int steps) {
 		int faceX = layout.offsetX(layout.faceIndexAt(chunk.getMiddleBlockX()));
-		// The Nether wedge is narrowest at the bottom of the box, and the overworld wedge also at the edges of the face.
+		// 下界楔形在包围盒底部最窄，主世界楔形在面的棱处也最窄。
 		int width = layout.nether ? box.minY() - layout.centerY : Math.min(layout.radius, box.minY() - layout.centerY);
 		int dx = box.maxX() - faceX > width ? -1 : box.minX() - faceX < -width ? 1 : 0;
 		int dz = box.maxZ() > width ? -1 : box.minZ() < -width ? 1 : 0;
 		return new ChunkPos(chunk.x() + dx * steps, chunk.z() + dz * steps);
 	}
 
-	/** The top of a mineshaft, as vanilla keeps it: 10 blocks below sea level. */
+	/** 原版所保持的废弃矿井顶部：海平面以下 10 格。 */
 	private static final int MINESHAFT_TOP = CubePlanetMath.TOP_SURFACE_Y - 11;
 
 	/**
-	 * Makes a generated start fit where the layout can show it, and returns the start that fits, or null when none does.
-	 * A mineshaft is lifted until its first room is in the wedge: vanilla puts it anywhere from 10 to 190 blocks down,
-	 * and the wedge of a face is narrow down there, so nearly every mineshaft would start outside it. A stronghold is
-	 * lifted until all of it is in the wedge. When no lift fits all of it, as on a cube smaller than a stronghold, it is
-	 * moved until its portal room fits, and the pieces that do not fit whole are left out: only the portal room is
-	 * needed to reach the End. A Nether fortress must have a blaze spawner room, and is moved sideways until it fits. Vanilla counts their depth from the bottom of the column, which on a large cube is under
-	 * the face of the core, so both start lifted above it. Otherwise this is {@link #fits}.
+	 * 让已生成的起点适配到布局能显示它的位置，返回适配后的起点，若无法适配则返回 null。废弃矿井会被抬升，直到其第一个房间位于楔形中：
+	 * 原版把它放在地下 10 到 190 格之间的任意位置，而面的楔形在那里很窄，因此几乎每个矿井都会在楔形外开始。要塞会被抬升，直到全部
+	 * 位于楔形中。当没有任何抬升能容下全部（例如立方体比要塞还小）时，会移动它直到其传送门房间能放下，放不完整的部件则被舍弃：
+	 * 到达末地只需要传送门房间。下界要塞必须有烈焰人刷怪笼房间，会被横向移动直到放得下。原版从列的底部计算它们的深度，而在大立方体上
+	 * 列底位于核心面之下，因此两者一开始都被抬升到其上方。其他情况下即为 {@link #fits}。
 	 */
 	public static @Nullable StructureStart settle(SeamLayout layout, Holder<Structure> structure, StructureStart start) {
 		StructureType<?> type = structure.value().type();
@@ -179,15 +169,14 @@ public final class StructureMargins {
 	}
 
 	/**
-	 * Moves all {@code pieces} so that {@code room} lies in the wedge of the face of the start: lifted by the least of
-	 * {@code firstLift} to {@code lastLift} that fits, and sideways by the least that brings it in. A stronghold keeps its
-	 * portal room and a Nether fortress its blaze spawner room this way. On a small cube both reach past their face.
-	 * False when the room fits nowhere.
+	 * 移动所有 {@code pieces}，使 {@code room} 位于起点所在面的楔形中：抬升量取 {@code firstLift} 到 {@code lastLift} 中能放下的
+	 * 最小值，横向移动取能使其进入的最小量。要塞以此保留其传送门房间，下界要塞保留其烈焰人刷怪笼房间。在小立方体上两者都会超出
+	 * 其面。当房间无处可放时为 false。
 	 */
 	private static boolean placeRoom(SeamLayout layout, List<StructurePiece> pieces, BoundingBox room, ChunkPos start, int firstLift, int lastLift) {
 		int faceX = layout.offsetX(layout.faceIndexAt(start.getMiddleBlockX()));
 		for (int lift = firstLift; lift <= Math.max(firstLift, lastLift); lift++) {
-			// A Nether wedge is wider than the floor of its face. The blocks on the boundary belong to the next face.
+			// 下界楔形比其面的地面更宽。边界上的方块属于下一个面。
 			int depth = room.minY() + lift - layout.centerY;
 			int half = (layout.nether ? depth : Math.min(layout.radius, depth)) - 1;
 			int dx = shift(room.minX() - faceX, room.maxX() - faceX, half);
@@ -206,7 +195,7 @@ public final class StructureMargins {
 		return false;
 	}
 
-	/** The least shift that puts {@code min..max} in {@code -half..half}, or {@link Integer#MIN_VALUE} when it is wider. */
+	/** 将 {@code min..max} 放入 {@code -half..half} 的最小偏移；当其更宽时为 {@link Integer#MIN_VALUE}。 */
 	private static int shift(int min, int max, int half) {
 		if (max - min > 2 * half) {
 			return Integer.MIN_VALUE;
@@ -215,8 +204,8 @@ public final class StructureMargins {
 	}
 
 	/**
-	 * Lifts all {@code pieces} by the least that puts {@code room} in the wedge, with the bottom of {@code bounds} above the
-	 * core and its top no higher than vanilla puts a mineshaft. False when no lift does.
+	 * 将所有 {@code pieces} 抬升能使 {@code room} 进入楔形的最小量，同时 {@code bounds} 的底部位于核心之上，顶部不高于原版放置
+	 * 废弃矿井的高度。没有可行的抬升时为 false。
 	 */
 	private static boolean lift(SeamLayout layout, List<StructurePiece> pieces, BoundingBox room, BoundingBox bounds, int coreFace) {
 		int first = layout.nether ? 0 : Math.max(0, coreFace + 1 - bounds.minY());
@@ -234,11 +223,9 @@ public final class StructureMargins {
 	}
 
 	/**
-	 * Whether a generated start lies where the layout can show it whole. A structure with a margin must lie in the square
-	 * of its face and in its wedge, down to its lowest block: the wedge is narrower than the face by the depth, so the
-	 * base of a monument or the basement of an igloo near an edge would be cut off. A Nether wedge is wider than the
-	 * square of its floor, so there the wedge alone decides. The ancient city must have its center
-	 * piece, with the portal, in the wedge of its face.
+	 * 已生成的起点是否位于布局能完整显示它的位置。有边距的结构必须位于其面的正方形内及其楔形中，直到其最低的方块：楔形比面窄，
+	 * 差值为深度，因此棱附近海底神殿的底座或雪屋的地下室会被切掉。下界楔形比其地面的正方形更宽，因此在那里只由楔形决定。远古城市
+	 * 必须让带有传送门的中心部件位于其面的楔形中。
 	 */
 	public static boolean fits(SeamLayout layout, Holder<Structure> structure, StructureStart start) {
 		if (structure.is(BuiltinStructures.ANCIENT_CITY)) {

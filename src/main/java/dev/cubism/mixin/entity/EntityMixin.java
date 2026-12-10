@@ -40,9 +40,9 @@ import java.util.List;
 
 @Mixin(Entity.class)
 public abstract class EntityMixin implements GravityEntityAccess {
-	/** The same gap as for living entities: no edge pull with ground this close along it. */
+	/** 与生物实体相同的间隙：沿引力方向地面在这么近的范围内时，不施加棱引力。 */
 	@Unique private static final double EDGE_GRAVITY_GROUND_GAP = 3.0;
-	/** Room under a step down for the fall of the tick, so that a drop of exactly the step height still counts. */
+	/** 下一级台阶下方为本刻坠落预留的空间，使恰好等于台阶高度的落差仍然计入。 */
 	@Unique private static final double STEP_DOWN_MARGIN = 0.1;
 
 	@Shadow private Level level;
@@ -61,9 +61,9 @@ public abstract class EntityMixin implements GravityEntityAccess {
 	@Shadow public abstract boolean isPassenger();
 	@Shadow public abstract void setOnGround(boolean onGround);
 
-	/** Whether the entity stood on the ground when its current move started. */
+	/** 实体在其当前移动开始时是否站在地面上。 */
 	@Unique private boolean cubism$wasOnGround;
-	/** Face region where the last fall started, as {@code LivingEntityMixin} keeps it for living entities. */
+	/** 上一次坠落开始时所在的面区域，就像 {@code LivingEntityMixin} 为生物实体保存的那样。 */
 	@Unique private int cubism$airStartFace = -1;
 	@Unique private int cubism$spaceFace = -1;
 
@@ -78,10 +78,9 @@ public abstract class EntityMixin implements GravityEntityAccess {
 	}
 
 	/**
-	 * Items, projectiles, falling blocks and other entities without a living body take their pull from here. Over an
-	 * edge they get the same pull as living entities in {@code LivingEntityMixin}: once they pass into the region of
-	 * another face in the air, they fall along {@code CubeGravity.airGravity}. Without it an arrow bends by a right
-	 * angle at the diagonal.
+	 * 物品、弹射物、下落的方块以及其他没有生物躯体的实体从这里获取引力。在棱上方，它们获得与
+	 * {@code LivingEntityMixin} 中生物实体相同的引力：一旦它们在空中进入另一个面的区域，就会沿
+	 * {@code CubeGravity.airGravity} 坠落。如果没有这一处理，箭会在对角线处折成直角。
 	 */
 	@Inject(method = "applyGravity", at = @At("HEAD"), cancellable = true)
 	private void cubism$edgeGravity(CallbackInfo ci) {
@@ -103,7 +102,7 @@ public abstract class EntityMixin implements GravityEntityAccess {
 	@Inject(method = "checkBelowWorld", at = @At("HEAD"), cancellable = true)
 	private void cubism$lockedFallGoesOn(CallbackInfo ci) {
 		SeamLayout layout = SeamLayout.of(this.level);
-		// Space has no bottom: its storage Y is the cube Y, which goes far below the bottom of the world.
+		// 太空没有底部：其存储 Y 就是立方体 Y，会延伸到远低于世界底部的地方。
 		if (GravityLock.fallsOn((Entity) (Object) this)
 			|| layout != null && layout.regionAt(Mth.floor(this.position.x), Mth.floor(this.position.z)) == SeamLayout.SPACE) {
 			ci.cancel();
@@ -138,8 +137,8 @@ public abstract class EntityMixin implements GravityEntityAccess {
 	}
 
 	/**
-	 * Boats do not step in vanilla. The ice of a frozen sea over a rounded edge stands in steps of a full block, so a
-	 * boat on the sea climbs the next step of the sea and nothing else: a step of a highway or a wall stops it.
+	 * 原版中船不会上台阶。圆角棱上方冰冻海面的冰呈整方块高的台阶，因此海面上的船只会爬上海面的下一级台阶，
+	 * 不会爬上其他台阶：公路或墙的台阶会挡住它。
 	 */
 	@ModifyReturnValue(method = "maxUpStep", at = @At("RETURN"))
 	private float cubism$boatStepOnSea(float step) {
@@ -147,8 +146,8 @@ public abstract class EntityMixin implements GravityEntityAccess {
 	}
 
 	/**
-	 * Every column at the side of the box counts, not only the one ahead in the motion: a boat pushed against a step
-	 * has no motion left, and it stuck there until it backed off and came on again.
+	 * 包围盒侧面的每一列都计入，而不仅是运动方向前方的那一列：被推着顶住台阶的船已经没有剩余运动，
+	 * 它会卡在那里，直到后退再重新前进。
 	 */
 	@Unique
 	private boolean cubism$seaStepBeside() {
@@ -182,9 +181,9 @@ public abstract class EntityMixin implements GravityEntityAccess {
 	}
 
 	/**
-	 * Over a rounded edge the ground falls away in steps. A living entity that walks off a step no higher than it can
-	 * step up lands on the step below at once, as vanilla lifts it onto a step that rises. Only the side that
-	 * simulates the entity does it: the server checks a player move with the client's position, which already landed.
+	 * 在圆角的棱上方，地面呈台阶状下降。走下不高于其可上台阶高度的台阶的生物实体会立即落到下一级台阶上，
+	 * 就像原版会把它抬上升高的台阶一样。只有模拟该实体的一端执行此操作：服务端使用客户端的位置来检查玩家移动，
+	 * 而该位置已经落地。
 	 */
 	@Inject(method = "move", at = @At("TAIL"))
 	private void cubism$stepDownOnCurve(MoverType moverType, Vec3 delta, CallbackInfo ci) {
@@ -213,9 +212,8 @@ public abstract class EntityMixin implements GravityEntityAccess {
 	}
 
 	/*
-	 * Distances measure across seams: a point or an entity of another face region counts where it shows, next to
-	 * this entity, not where it is stored hundreds of blocks away. Mob targeting, despawning and natural spawning all
-	 * read distances through these methods.
+	 * 距离越过接缝测量：另一个面区域中的点或实体按其显示的位置计算，即在此实体旁边，
+	 * 而不是它存储在数百个方块之外的位置。生物的目标选择、消失和自然生成都通过这些方法读取距离。
 	 */
 	@ModifyReturnValue(method = "distanceToSqr(DDD)D", at = @At("RETURN"))
 	private double cubism$pointDistanceAcrossSeams(
@@ -244,9 +242,8 @@ public abstract class EntityMixin implements GravityEntityAccess {
 	}
 
 	/**
-	 * Above the atmosphere the wedge of a face is wider than its storage strip. An entity moves into space before it
-	 * gets to the strip edge (see SeamLayout.spaceHandoff), so the strip edges are walls, as the world border is, only
-	 * for an entity faster than that margin per tick. The space region has walls at its own edges.
+	 * 在大气层之上，面的楔形比其存储条带更宽。实体会在到达条带边缘之前移入太空（见 SeamLayout.spaceHandoff），
+	 * 因此条带边缘像世界边界一样是墙，但只对每刻移动超过该余量的实体起作用。太空区域在其自身边缘也有墙。
 	 */
 	@ModifyReturnValue(
 		method = "collectCollidersIgnoringWorldBorder(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/world/level/Level;Ljava/util/List;Lnet/minecraft/world/phys/AABB;)Ljava/util/List;",
@@ -275,7 +272,7 @@ public abstract class EntityMixin implements GravityEntityAccess {
 		return all;
 	}
 
-	/** This entity moved into the face region of {@code (x, z)}, or null when it is already in that region. */
+	/** 此实体已移入 {@code (x, z)} 所在的面区域；当它已经在该区域中时为 null。 */
 	@Unique
 	private @Nullable Vec3 cubism$positionInRegionOf(double x, double z) {
 		SeamLayout layout = SeamLayout.of(this.level);

@@ -18,13 +18,13 @@ import java.util.Map;
 import java.util.WeakHashMap;
 
 /**
- * Near an edge the model of the local player stands in its view frame (see {@code AvatarRendererMixin}), and the mount
- * under it stood upright in the face frame, so the rider leaned off a level horse. The mount turns into the same frame
- * about its feet, and {@link CubeFlight#seatShift} moves the rider and the camera with the saddle.
+ * 靠近棱时，本地玩家的模型站在其视图坐标系中（参见 {@code AvatarRendererMixin}），而其下方的坐骑
+ * 曾在面坐标系中直立，因此骑手会从水平的马上倾斜出去。坐骑围绕其脚部转入同一坐标系，
+ * {@link CubeFlight#seatShift} 让骑手和相机随马鞍一起移动。
  */
 @Mixin(LivingEntityRenderer.class)
 public abstract class LivingEntityRendererMixin {
-	/** The view frame of each render state that shows the mount of the local player near an edge. Render thread only. */
+	/** 每个在棱附近显示本地玩家坐骑的渲染状态所对应的视图坐标系。仅限渲染线程。 */
 	@Unique
 	private static final Map<LivingEntityRenderState, Quaternionf> MOUNT = new WeakHashMap<>();
 
@@ -37,7 +37,7 @@ public abstract class LivingEntityRendererMixin {
 			return;
 		}
 		MOUNT.put(state, frame);
-		// The yaw of the body is taken in the frame, so that the mount faces the way its rider faces.
+		// 身体的偏航角在该坐标系中取得，使坐骑朝向与骑手相同。
 		state.bodyRot = CubeFlight.anglesIn(frame, state.bodyRot, 0.0F)[0];
 	}
 

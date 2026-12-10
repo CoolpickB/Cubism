@@ -9,17 +9,16 @@ import net.minecraft.world.level.levelgen.heightproviders.HeightProvider;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Heights for the overworld cube. Vanilla data places ores, carvers and structures with anchors for a column from -64 to
- * 319. On the cube each anchor resolves straight to storage: one above the bottom counts from the top of the core, and
- * any other takes its vanilla Y through {@link SeamLayout#storageY}, which stretches the stone and the deepslate to the
- * layers of the cube.
+ * 主世界立方体的高度。原版数据为从 -64 到 319 的一列放置矿石、雕刻器和结构，并使用锚点。在立方体上，每个锚点都直接解析为
+ * 存储坐标：底部往上一格的锚点从核心顶部开始计数，其他锚点则将其原版 Y 经过 {@link SeamLayout#storageY}，后者把石头层和
+ * 深板岩层拉伸到立方体的各层上。
  */
 public interface VanillaHeights {
 	int MIN_Y = -64;
 	int TOP_Y = 319;
 	int SEA_LEVEL = 63;
 
-	/** Implemented on {@link WorldGenerationContext}: the overworld cube of its generator, or null. */
+	/** 在 {@link WorldGenerationContext} 上实现：其生成器的主世界立方体，或 null。 */
 	@Nullable SeamLayout cubism$layout();
 
 	void cubism$setLayout(@Nullable SeamLayout layout);
@@ -30,8 +29,7 @@ public interface VanillaHeights {
 	}
 
 	/**
-	 * Blocks of storage per block of vanilla over the range of a height provider: 1 off the cube and for providers that
-	 * are not a range between two anchors.
+	 * 在高度提供器的范围内，每一个原版方块对应的存储方块数：不在立方体上时，以及对于不是两个锚点之间范围的提供器，为 1。
 	 */
 	static float stretch(HeightProvider provider, WorldGenerationContext context) {
 		if (((VanillaHeights) context).cubism$layout() == null) {
@@ -57,7 +55,7 @@ public interface VanillaHeights {
 		return span <= 0 ? 1.0F : (float) span / (vanillaMax - vanillaMin);
 	}
 
-	/** The Y of an anchor in the vanilla overworld, or null for an anchor that a mod adds. */
+	/** 锚点在原版主世界中的 Y，对于模组添加的锚点则为 null。 */
 	private static @Nullable Integer vanillaY(VerticalAnchor anchor) {
 		return switch (anchor) {
 			case VerticalAnchor.Absolute(int y) -> y;

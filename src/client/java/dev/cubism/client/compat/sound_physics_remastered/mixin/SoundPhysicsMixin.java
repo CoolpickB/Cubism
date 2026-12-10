@@ -11,9 +11,9 @@ import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
 
 /**
- * Sound Physics traces a sound again from the stored position of its instance when the sound moves, and a voice
- * comes from the stored position of the speaker. A sound of another face region is traced where that region shows
- * from the camera, where the sound engine plays it. A position in the region of the camera stays.
+ * 当声音移动时，Sound Physics 会从其实例的存储位置重新追踪该声音，而语音
+ * 来自说话者的存储位置。另一个面区域的声音会在该区域从相机看去所显示的位置被追踪，
+ * 声音引擎也在那里播放它。位于相机所在区域中的位置保持不变。
  */
 @Mixin(value = SoundPhysics.class, remap = false)
 public abstract class SoundPhysicsMixin {

@@ -7,9 +7,9 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
 /**
- * The copy from texture to texture of vanilla hands the width and height to OpenGL where it takes the far corners, so a
- * copy away from the corner lands flipped and stretched in the wrong place. Vanilla copies only from corner to corner,
- * which this leaves as it is; the lightmaps of the faces are copied one under the other, see FaceLightmaps#rendered.
+ * 原版的纹理到纹理复制把宽度和高度交给 OpenGL，而 OpenGL 需要的是远端角点，因此不从角点开始的
+ * 复制会翻转、拉伸并落在错误位置。原版只从角点复制到角点，这种情况保持不变；
+ * 各面的光照贴图上下依次复制，参见 FaceLightmaps#rendered。
  */
 @Mixin(targets = "com.mojang.renderpearl.backend.opengl.GlCommandEncoder")
 public abstract class GlCommandEncoderMixin {

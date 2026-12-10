@@ -13,7 +13,7 @@ import net.minecraft.world.level.chunk.PalettedContainerRO;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
-/** Voxy sees the real blocks past the wedge of a face, before it builds the levels of detail. */
+/** 在 Voxy 构建细节层级之前，让它看到面的楔形之外的真实方块。 */
 @Mixin(value = VoxelIngestService.class, remap = false)
 public abstract class VoxyIngestMixin {
 	@WrapOperation(
@@ -34,7 +34,7 @@ public abstract class VoxyIngestMixin {
 		return VoxyFaces.fillZero(original.call(section));
 	}
 
-	/** A section that {@link VoxyFaces#fillPastWedge} could not fill keeps what Voxy stored before, see there. */
+	/** {@link VoxyFaces#fillPastWedge} 无法填充的区段保留 Voxy 之前存储的内容，详见该处。 */
 	@WrapOperation(
 		method = "processJob",
 		at = @At(

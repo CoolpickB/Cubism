@@ -49,7 +49,7 @@ public class CubismMod implements ModInitializer {
 		Identifier.fromNamespaceAndPath(MOD_ID, "cube_overworld")
 	);
 
-	/** The type of a cube overworld whose column reaches down to {@code minY}, see {@link CubePlanetMath#columnMinY}. */
+	/** 一种立方体主世界的类型，其柱向下延伸到 {@code minY}，见 {@link CubePlanetMath#columnMinY}。 */
 	public static ResourceKey<DimensionType> cubeOverworldType(int minY) {
 		return minY == CubePlanetMath.COLUMN_MIN_Y
 			? CUBE_OVERWORLD_TYPE
@@ -60,26 +60,26 @@ public class CubismMod implements ModInitializer {
 		return type.unwrapKey().filter(key -> key.identifier().getNamespace().equals(MOD_ID) && key.identifier().getPath().startsWith("cube_overworld")).isPresent();
 	}
 
-	/** Noise settings that make a vanilla noise generator store the cube as six face regions joined by seams. */
+	/** 使原版噪声生成器将立方体存储为六个由接缝连接的面区域的噪声设置。 */
 	public static final ResourceKey<NoiseGeneratorSettings> SEAM_SETTINGS = ResourceKey.create(
 		Registries.NOISE_SETTINGS,
 		Identifier.fromNamespaceAndPath(MOD_ID, "seam")
 	);
 
-	/** The vanilla Nether on the faces of a small core, see {@code SeamLayout#nether}. */
+	/** 位于一个小核心各面上的原版下界，见 {@code SeamLayout#nether}。 */
 	public static final ResourceKey<NoiseGeneratorSettings> NETHER_SEAM_SETTINGS = ResourceKey.create(
 		Registries.NOISE_SETTINGS,
 		Identifier.fromNamespaceAndPath(MOD_ID, "seam_nether")
 	);
 
-	/** Keeps seam chunks loaded. It expires unless {@link SeamTrackingView#refreshTickets} runs again within its timeout. */
+	/** 保持接缝区块加载。除非 {@link SeamTrackingView#refreshTickets} 在其超时时间内再次运行，否则它会过期。 */
 	public static final TicketType SEAM_TICKET = new TicketType(3L * SeamTrackingView.REFRESH_TICKS, TicketType.FLAG_LOADING);
-	/** Runs entities and block ticks in the seam chunks within simulation distance, refreshed like {@link #SEAM_TICKET}. */
+	/** 在模拟距离内的接缝区块中运行实体和方块刻，刷新方式与 {@link #SEAM_TICKET} 相同。 */
 	public static final TicketType SEAM_SIMULATION_TICKET = new TicketType(
 		3L * SeamTrackingView.REFRESH_TICKS, TicketType.FLAG_LOADING | TicketType.FLAG_SIMULATION
 	);
 
-	/** Added to every biome. The feature acts only in the overworld and Nether of a cube world. */
+	/** 添加到每个生物群系。该地物只在立方体世界的主世界和下界中起作用。 */
 	public static final ResourceKey<PlacedFeature> CORE_CAVERN = ResourceKey.create(
 		Registries.PLACED_FEATURE,
 		Identifier.fromNamespaceAndPath(MOD_ID, "core_cavern")

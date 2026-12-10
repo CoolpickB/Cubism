@@ -7,9 +7,9 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
 /**
- * The weather is below a camera over the stratosphere. On the client the rain fades out there, so the sun, moon and
- * stars, the colors of the sky, the fog, the rain columns and the sounds all go back to clear weather together. The
- * thunder level of vanilla is a share of the rain level, so it fades too. The integrated server shares this class.
+ * 当相机位于平流层之上时，天气在其下方。在客户端，雨会在那里淡出，因此太阳、月亮和星星、
+ * 天空颜色、雾、雨柱以及声音会一起回到晴朗天气。原版的雷暴等级是降雨等级的一部分，因此它也会淡出。
+ * 集成服务端共享这个类。
  */
 @Mixin(Level.class)
 public abstract class LevelRainMixin {

@@ -14,10 +14,9 @@ import net.minecraft.world.level.lighting.LayerLightEventListener;
 import net.minecraft.world.level.lighting.LevelLightEngine;
 
 /**
- * Light that steps across a seam into a chunk that is not loaded is lost. A chunk often generates while the chunk on
- * the other side of its seam is not loaded, so light stopped at the seam until a block update next to it lit it
- * again. When a chunk loads, each pair of nodes across its seams is compared, and where the light differs by more
- * than one step, the darker node pulls light in from its neighbors again.
+ * 跨过接缝进入未加载区块的光照会丢失。区块生成时，其接缝另一侧的区块常常尚未加载，所以光照停在接缝处，
+ * 直到旁边的方块更新再次将其照亮。区块加载时，会比较其各条接缝两侧的每对节点，凡光照相差超过一级之处，
+ * 较暗的节点会重新从其邻居拉取光照。
  */
 public final class SeamLight {
 	private static final LightLayer[] LAYERS = {LightLayer.SKY, LightLayer.BLOCK};
@@ -32,9 +31,8 @@ public final class SeamLight {
 		ChunkPos pos = chunk.getPos();
 		int minX = pos.getMinBlockX();
 		int minZ = pos.getMinBlockZ();
-		// The lowest node in the wedge for each column of the chunk and the columns around it. Above it, the column
-		// stays in the wedge, so a node borders on another wedge when it is the lowest one, or below the lowest one
-		// of a column next to it.
+		// 区块及其周围各列中，每列位于楔形内的最低节点。在它之上，该列一直处于楔形内，所以一个节点若是
+		// 最低节点，或低于相邻列的最低节点，就与另一个楔形相邻。
 		int[][] lowest = new int[18][18];
 		for (int i = 0; i < 18; i++) {
 			for (int k = 0; k < 18; k++) {
@@ -87,9 +85,9 @@ public final class SeamLight {
 	}
 
 	/**
-	 * The lowest storage height of a column that is in the wedge of its face, or {@link Integer#MIN_VALUE} for a
-	 * column in no region, which has no seams. The wedge of a face is where the height above the center is more
-	 * than the distance from the axis of the face, so the lowest node is within a block or two of that distance.
+	 * 某列中位于其面楔形内的最低存储高度；对于不属于任何区域（因而没有接缝）的列，为
+	 * {@link Integer#MIN_VALUE}。面的楔形是指中心以上高度大于到该面轴线距离的地方，所以最低节点与该距离
+	 * 相差在一两个方块以内。
 	 */
 	private static int lowestInWedge(SeamLayout layout, int x, int z) {
 		if (!layout.inRegion(x, z)) {
@@ -105,8 +103,8 @@ public final class SeamLight {
 	}
 
 	/**
-	 * An opaque node without light of its own stays dark, so a check there would change nothing. The block is read
-	 * from the chunk: the level would wait for the chunk that loads, which is not done until this returns.
+	 * 自身不发光的不透明节点保持黑暗，因此在那里检查不会改变任何东西。方块从区块中读取：level 会等待
+	 * 正在加载的区块，而该区块要到此方法返回后才加载完成。
 	 */
 	private static void check(LevelLightEngine engine, ChunkAccess chunk, BlockPos pos) {
 		BlockState state = chunk.getBlockState(pos);

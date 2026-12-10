@@ -16,9 +16,8 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
 /**
- * Entities next to a seam are stored in the region of their own face, so the vanilla check does not find them at a
- * block position of the next face. The block shape also goes to the regions of the neighbor faces, where it shows
- * next to those entities.
+ * 接缝旁的实体存储在其自身所在面的区域中，因此原版检查在下一个面的方块坐标处找不到它们。
+ * 方块形状也会传到相邻面的区域中，在那里它显示在这些实体旁边。
  */
 @Mixin(BlockItem.class)
 public abstract class BlockItemMixin {

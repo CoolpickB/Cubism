@@ -16,9 +16,9 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * A game event reaches the listeners in the sections around its stored position, and a sculk sensor on the next face
- * is stored in another region. Near a seam, the event is posted again in each neighbor face region, where it shows
- * across the seam. A listener far from the seam there gets nothing, as its region holds only cleared air near it.
+ * 游戏事件会到达其存储坐标周围区段中的监听器，而下一个面上的幽匿感测体存储在另一个区域中。
+ * 在接缝附近，事件会在每个相邻面区域中再次发布，在那里它显示在接缝另一侧。
+ * 那里远离接缝的监听器收不到任何事件，因为其区域在它附近只有被清空的空气。
  */
 @Mixin(ServerLevel.class)
 public abstract class GameEventMixin {

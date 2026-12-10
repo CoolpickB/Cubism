@@ -7,7 +7,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** Counts the generation steps for the {@link LoadTrace}. */
+/** 为 {@link LoadTrace} 统计生成步骤。 */
 @Mixin(ChunkStatusTasks.class)
 public abstract class ChunkStatusTasksMixin {
 	@Inject(method = "buildTerrain", at = @At("HEAD"))

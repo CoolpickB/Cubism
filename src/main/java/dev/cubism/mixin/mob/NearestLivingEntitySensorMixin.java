@@ -15,7 +15,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import java.util.List;
 import java.util.function.Predicate;
 
-/** Brain-based mobs, as piglins and villagers, sense the entities across a seam. The sort and the visibility use the distance and the line of sight across seams. */
+/** 基于脑的生物（如猪灵和村民）会感知越过接缝的实体。排序和可见性使用越过接缝的距离和视线。 */
 @Mixin(NearestLivingEntitySensor.class)
 public abstract class NearestLivingEntitySensorMixin {
 	@WrapOperation(method = "doTick", at = @At(value = "INVOKE", target = "Lnet/minecraft/server/level/ServerLevel;getEntitiesOfClass(Ljava/lang/Class;Lnet/minecraft/world/phys/AABB;Ljava/util/function/Predicate;)Ljava/util/List;"))

@@ -11,9 +11,9 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
 /**
- * The block beside a clicked face across a seam can be outside the wedge of the clicked block. The fluid goes to the
- * owner position, as a placed block does in {@code BlockPlaceContextMixin}. Outside the wedge, the client refuses the
- * fluid, so it played no sound, and the server leaves the sound of the placer to the client.
+ * 越过接缝时，被点击面旁边的方块可能位于被点击方块的楔形之外。流体会转到所有者坐标，
+ * 就像 {@code BlockPlaceContextMixin} 中放置的方块那样。在楔形之外，客户端会拒绝放置流体，因此不会播放声音，
+ * 而服务端会把放置者听到的声音交给客户端播放。
  */
 @Mixin(BucketItem.class)
 public abstract class BucketItemMixin {

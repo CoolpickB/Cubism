@@ -13,9 +13,9 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 
 /**
- * The noise providers pick flowers by a 3D noise at the block, which they read at the cube position. The storage
- * position jumps at each edge, so the flower patches of two faces did not meet. These providers use the position only
- * for their noise.
+ * 噪声提供器按方块处的 3D 噪声挑选花朵，它们在立方体坐标处读取该噪声。存储
+ * 坐标在每条棱处跳变，因此两个面上的花丛无法衔接。这些提供器仅将该位置
+ * 用于其噪声。
  */
 @Mixin({NoiseProvider.class, NoiseThresholdProvider.class, DualNoiseProvider.class})
 public abstract class NoiseStateProviderMixin {

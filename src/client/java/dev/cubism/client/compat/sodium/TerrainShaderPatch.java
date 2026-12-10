@@ -5,12 +5,12 @@ import net.minecraft.resources.Identifier;
 import org.slf4j.Logger;
 
 /**
- * The terrain vertex shader of Sodium reads its color from one lightmap. This reads it from the lightmap of the face and
- * from the four faces across its edges, with a weight that grows toward the diagonal to each of them and is half at the
- * diagonal, so both faces of an edge get the same light there. The camera in the frame of the face is in
- * {@code TextureMat[0].xyz} and the blend width in {@code TextureMat[0].w} of the CubismLightBlend block (see {@link FaceLightBlend}). Added to the
- * vertex position it gives the distance to each diagonal, as the wedge of a face is where the height over the center is at
- * least the distance from the center in x and in z.
+ * Sodium 的地形顶点着色器从一张光照贴图读取颜色。这里改为从该面的光照贴图以及
+ * 其各条棱对面的四个面读取，权重朝向通往每个面的对角线递增，在对角线处为一半，
+ * 因此一条棱两侧的面在那里得到相同的光照。该面坐标系中的相机位于 CubismLightBlend 块的
+ * {@code TextureMat[0].xyz}，混合宽度位于 {@code TextureMat[0].w}（参见 {@link FaceLightBlend}）。
+ * 加上顶点位置即可得到到每条对角线的距离，因为一个面的楔形就是高于中心的高度
+ * 不小于在 x 和 z 上到中心距离的区域。
  */
 public final class TerrainShaderPatch {
 	private static final Logger LOGGER = LogUtils.getLogger();
@@ -33,8 +33,8 @@ public final class TerrainShaderPatch {
 			+ "uniform sampler2D u_LightTex2;\n"
 			+ "uniform sampler2D u_LightTex3;\n"
 			+ "uniform sampler2D u_LightTex4;\n"
-			// The layout of the dynamic transforms under a name of its own. A shader pack draws the terrain with a program
-			// that reads the real dynamic transforms, which this binding must not replace.
+			// 动态变换的布局，使用其自己的名称。光影包用读取真实动态变换的程序绘制地形，
+			// 此绑定不得替换它。
 			+ "layout(std140) uniform CubismLightBlend {\n"
 			+ "    mat4 CubismModelView;\n"
 			+ "    mat4 TextureMat;\n"
@@ -54,8 +54,8 @@ public final class TerrainShaderPatch {
 			"                + texture(u_LightTex2, _vert_tex_light_coord) * cubismWeights.y",
 			"                + texture(u_LightTex3, _vert_tex_light_coord) * cubismWeights.z",
 			"                + texture(u_LightTex4, _vert_tex_light_coord) * cubismWeights.w;",
-			// The face keeps the weight that the nearest edge leaves it. At a corner two edges each give half, and the
-			// face then has a third, as do the two others, where with the weights alone it had none.
+			// 面保留最近的棱留给它的权重。在角上两条棱各给出一半，
+			// 此时该面得到三分之一，另外两个面也一样，而仅凭权重时它一点都没有。
 			"            float cubismOwn = 1.0 - max(max(cubismWeights.x, cubismWeights.y), max(cubismWeights.z, cubismWeights.w));",
 			"            cubismLight = (cubismLight * cubismOwn + cubismOther) / (cubismOwn + cubismTotal);",
 			"        }",

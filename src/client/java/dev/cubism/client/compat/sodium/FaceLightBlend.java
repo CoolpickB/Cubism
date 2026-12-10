@@ -12,9 +12,9 @@ import org.joml.Vector3f;
 import org.joml.Vector4f;
 
 /**
- * Binds what the patched terrain shader needs for one draw (see {@link TerrainShaderPatch}): the lightmaps of the four
- * neighbor faces, and in the dynamic transforms the camera in the frame of the face and the blend width. The width is
- * the one the local time uses at an edge (see CubeTime.EDGE_BLEND).
+ * 绑定经过修补的地形着色器在一次绘制中所需的内容（参见 {@link TerrainShaderPatch}）：四个相邻面的
+ * 光照贴图，以及动态变换中该面坐标系下的相机和混合宽度。该宽度
+ * 与当地时间在棱处使用的宽度相同（参见 CubeTime.EDGE_BLEND）。
  */
 public final class FaceLightBlend {
 	public static final float WIDTH = 32.0F;

@@ -42,16 +42,15 @@ import org.jspecify.annotations.Nullable;
 import java.util.Optional;
 
 /**
- * The air of the cube: a shell around the rounded cube, thick at the ground and thin at the build limit. The shader
- * walks each view ray through the shell. Every bit of air on the ray has the vanilla sky and fog color of the time
- * that the sun gives it there, so the sky over a neighbor face shows the day or night of that face. Where the ray
- * leaves the shell, space with its stars shows through.
+ * 立方体的大气：包围圆角立方体的一层壳，在地面处厚，在建筑高度上限处薄。着色器让每条视线穿过这层壳。
+ * 视线上的每一小块大气都具有太阳在该处赋予它的时间所对应的原版天空颜色和雾颜色，
+ * 因此相邻面上空的天空显示的是该面的白天或黑夜。在视线离开壳的地方，会透出带有星星的太空。
  *
- * <p>Vanilla tints the fog with the sunrise and sunset glow when the camera looks toward the sun. That look changes
- * with the face the camera is on, so here each bit of air gets the glow toward the sun on its own horizon.
+ * <p>相机朝向太阳时，原版用日出和日落的辉光给雾着色。这个朝向会随相机所在的面而变化，
+ * 因此这里每一小块大气都在其自身地平线上获得朝向太阳的辉光。
  *
- * <p>The colors come from a table of the vanilla timeline over one day, sampled each frame at the camera, so biome
- * and weather change them as in vanilla. All state here is used on the render thread only.
+ * <p>颜色来自一张原版一天内时间线的表，每帧在相机处采样，因此生物群系和天气会像原版一样改变颜色。
+ * 这里的所有状态仅在渲染线程上使用。
  */
 public final class CubeSky {
 	private static final int TABLE_SIZE = 96;
@@ -64,7 +63,7 @@ public final class CubeSky {
 		.withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
 		.withCull(false)
 		.buildSnippet();
-	/** Black space under the stars. */
+	/** 星星下方的黑色太空。 */
 	private static final RenderPipeline SPACE = RenderPipelines.register(
 		RenderPipeline.builder(SNIPPET)
 			.withLocation(Identifier.fromNamespaceAndPath("cubism", "pipeline/space"))
@@ -72,7 +71,7 @@ public final class CubeSky {
 			.withColorTargetState(ColorTargetState.DEFAULT)
 			.build()
 	);
-	/** The air over the stars. Its alpha is how much of the starlight the air hides. */
+	/** 星星上方的大气。其 alpha 表示大气遮住了多少星光。 */
 	private static final RenderPipeline AIR = RenderPipelines.register(
 		RenderPipeline.builder(SNIPPET)
 			.withLocation(Identifier.fromNamespaceAndPath("cubism", "pipeline/air"))
@@ -108,8 +107,8 @@ public final class CubeSky {
 	private static int airTargetWidth;
 	private static int airTargetHeight;
 	private static boolean airReady;
-	// The colors of the table change at most once a tick. 96 times 4 attribute samples each frame were 7% of the
-	// render thread (#19).
+	// 表中的颜色每刻最多变化一次。每帧 96 乘 4 次属性采样曾占用
+	// 渲染线程的 7%（#19）。
 	private static long tableTick = Long.MIN_VALUE;
 	private static float tableOrbit;
 	private static @Nullable ClientLevel tableLevel;
@@ -117,16 +116,16 @@ public final class CubeSky {
 	private static final Matrix4f FRAME = new Matrix4f();
 	private static final Vector3f SUN = new Vector3f();
 	private static float radius;
-	/** The air turns from the one of the face under the camera to the one of the whole planet over this height range. */
+	/** 在此高度范围内，大气从相机下方那个面的大气过渡到整个行星的大气。 */
 	private static final double ORBIT_START = 64.0;
 	private static final double ORBIT_SPAN = 400.0;
-	/** 0 on the ground, 1 well above the air: how much the sky is that of the planet seen from afar. */
+	/** 地面上为 0，远高于大气时为 1：天空在多大程度上是从远处看到的行星的天空。 */
 	private static float orbit;
-	/** The sky fog distance read at the middle of a face, the same wherever the camera is. */
+	/** 在面中央读取的天空雾距离，无论相机在何处都相同。 */
 	private static float planetSkyEnd = 1.0F;
-	/** 0 below the top of the stratosphere, 1 {@link #FOG_CLEAR_SPAN} blocks above it or near the side limit to space: how far the weather is cleared. */
+	/** 在平流层顶部以下为 0，在其上方 {@link #FOG_CLEAR_SPAN} 个方块处或接近通往太空的侧边界时为 1：天气被清除的程度。 */
 	private static float fogClear;
-	/** Less than the height over the stratosphere where the camera goes to space (SeamLayout), which has no weather. */
+	/** 小于相机进入太空（没有天气）时在平流层之上的高度（SeamLayout）。 */
 	private static final double FOG_CLEAR_SPAN = 20.0;
 	private static double sq(double v) {
 		return v * v;
@@ -143,39 +142,38 @@ public final class CubeSky {
 	private static final Vector3f VIEW_UP = new Vector3f(0.0F, 1.0F, 0.0F);
 	private static boolean cubeLevel;
 	private static float core;
-	/** The sky color of the full day at the camera, the brightest of the day. */
+	/** 相机处正午时的天空颜色，即一天中最亮的颜色。 */
 	private static final Vector3f DAY_SKY = new Vector3f();
-	/** The brightest channel of {@link #DAY_SKY}. */
+	/** {@link #DAY_SKY} 中最亮的通道。 */
 	private static float daySkyMax = 1.0E-4F;
 	private static float centerY;
 
 	private CubeSky() {}
 
-	/** The sky frame in the camera face from the last extract, whose columns are the side, the sun and the axis of the sun. */
+	/** 来自上一次提取的相机所在面中的天空坐标系，其各列依次是侧向、太阳和太阳的轴。 */
 	public static @Nullable Matrix3f celestial() {
 		return celestial;
 	}
 
 	/**
-	 * The sky frame for shader packs that place the sun around +Y of the face frame. That up turns a quarter turn at an
-	 * edge, so the frame is tilted until the surface normal under the camera is +Y. The elevation of the sun then agrees
-	 * with the local time, but the sun turns in view where the camera crosses an edge.
+	 * 供把太阳放在面坐标系 +Y 周围的光影包使用的天空坐标系。该上方在棱处会转过四分之一圈，
+	 * 因此坐标系会倾斜，直到相机下方的表面法线为 +Y。这样太阳的高度角与本地时间一致，
+	 * 但在相机跨越棱的地方，太阳会在视野中旋转。
 	 */
 	public static @Nullable Matrix3f tiltedCelestial() {
 		return celestial == null ? null : new Matrix3f(TILT).mul(celestial);
 	}
 
-	/** How far along the ground the shadow map of a pack reaches at most, past the farthest shadow distance of the presets. */
+	/** 光影包的阴影贴图沿地面最远能覆盖的距离，超过各预设中最远的阴影距离。 */
 	private static final float SHADOW_REACH = 256.0F;
 	private static final float REACH_STEP = 8.0F;
 	private static final int REACH_DIRECTIONS = 8;
 
 	/**
-	 * Which light a patched shader pack casts its one shadow map from: +1 for the sun, -1 for the moon opposite it. The pack
-	 * lights each point by its own time of day, and a point lit by the other light than the map reads no shadows. Sunlight
-	 * without shadows is a harsh glare, while moonlight without them hardly shows. So the map stays with the sun while any
-	 * ground within its reach is lit by the sun. Near an edge that is ground on the next face, which can have day while
-	 * the camera has night.
+	 * 打过补丁的光影包从哪个光源投射其唯一的阴影贴图：+1 表示太阳，-1 表示其对面的月亮。光影包按每个点
+	 * 自身的时间照亮该点，而由阴影贴图之外另一光源照亮的点读不到阴影。没有阴影的阳光是刺眼的强光，
+	 * 而没有阴影的月光几乎看不出来。因此只要阴影贴图覆盖范围内有任何地面被太阳照亮，贴图就保持跟随太阳。
+	 * 在棱附近，那是相邻面上的地面，而相邻面可能是白天，相机处却是黑夜。
 	 */
 	public static float shadowLightSign() {
 		if (celestial == null) {
@@ -186,7 +184,7 @@ public final class CubeSky {
 		if (packLightIsSun(sun, axis, SURFACE_UP)) {
 			return 1.0F;
 		}
-		// Walk away from the camera over the rounded shell at the height of the camera, in the directions around it.
+		// 在相机高度的圆角壳上，沿相机周围的各个方向远离相机行走。
 		Matrix3f cubeFromFace = CUBE_FROM_FEET.get3x3(new Matrix3f());
 		Matrix3f faceFromCube = new Matrix3f(cubeFromFace).transpose();
 		Vector3f camera = CUBE_FROM_FEET.getTranslation(new Vector3f());
@@ -221,9 +219,9 @@ public final class CubeSky {
 	}
 
 	/**
-	 * Whether the pack lights ground with this up by the sun rather than the moon, in the face frame of the camera. It
-	 * takes the time of day as cubismSunAngle and the timeAngle of the pack do. The pack turns its light over about 12
-	 * degrees past sunset and before sunrise, not at the horizon.
+	 * 在相机的面坐标系中，光影包是用太阳还是月亮照亮具有此上方的地面。它按 cubismSunAngle 和
+	 * 光影包的 timeAngle 的方式取得时间。光影包在日落后和日出前约 12 度处切换光源，
+	 * 而不是在地平线处。
 	 */
 	private static boolean packLightIsSun(Vector3f sun, Vector3f axis, Vector3f up) {
 		double local = Math.acos(Mth.clamp(sun.dot(up) / 0.81649658, -1.0, 1.0));
@@ -246,14 +244,14 @@ public final class CubeSky {
 		celestial = frame;
 	}
 
-	/** The unit surface normal under the camera, in the face frame of the camera. */
+	/** 相机下方的单位表面法线，位于相机的面坐标系中。 */
 	public static Vector3f surfaceUp() {
 		return SURFACE_UP;
 	}
 
 	/**
-	 * Sets the surface normal at a point of the camera face. It is set in every level, also where the cube has no sun,
-	 * as the Nether shaders read it. Off the cube it is straight up.
+	 * 设置相机所在面上某一点的表面法线。它在每个关卡中都会设置，包括立方体没有太阳的地方，
+	 * 因为下界着色器会读取它。在立方体之外，它竖直向上。
 	 */
 	public static void setSurfaceUp(@Nullable SeamLayout layout, Vec3 body) {
 		if (layout == null) {
@@ -265,8 +263,8 @@ public final class CubeSky {
 	}
 
 	/**
-	 * Sets the turn from the frame of the camera face to the one of the cube, the camera in the cube frame, and the up of
-	 * the view. It is set in every cube level, as the Nether shaders read it.
+	 * 设置从相机所在面的坐标系到立方体坐标系的旋转、立方体坐标系中的相机以及视图的上方。
+	 * 它在每个立方体关卡中都会设置，因为下界着色器会读取它。
 	 */
 	public static void setCubeFrame(SeamLayout layout, Vec3 camera, Vector3fc viewUp) {
 		cubeLevel = true;
@@ -279,15 +277,15 @@ public final class CubeSky {
 				FRAME.setRowColumn(row, column, m[row * 3 + column]);
 			}
 		}
-		// About the center of the cube, which is the center of a block (see CubeTime.surfaceNormal).
+		// 围绕立方体的中心，即某个方块的中心（参见 CubeTime.surfaceNormal）。
 		double x = camera.x - layout.offsetX(face) - 0.5;
 		double y = camera.y - layout.centerY - 0.5;
 		double z = camera.z - 0.5;
 		Vector3f cube = new Vector3f((float) (m[0] * x + m[1] * y + m[2] * z), (float) (m[3] * x + m[4] * y + m[5] * z), (float) (m[6] * x + m[7] * y + m[8] * z));
 		FRAME.setColumn(3, new Vector4f(cube, 1.0F));
 		CUBE_FROM_FEET.set(FRAME);
-		// The step of the camera, in the frame turned so that the up of the view is y. That frame turns smoothly over an
-		// edge, while the frame of the camera face turns at once at a crossing. A jump of a teleport does not count.
+		// 相机的步进，位于旋转到使视图上方为 y 的坐标系中。该坐标系在棱上平滑旋转，
+		// 而相机所在面的坐标系在跨越时会立即旋转。传送造成的跳变不计入。
 		Vector3f step = cube.sub(LAST_CUBE_CAMERA, new Vector3f());
 		if (step.lengthSquared() < 16.0F * 16.0F) {
 			FRAME.get3x3(new Matrix3f()).transpose().transform(step);
@@ -298,42 +296,41 @@ public final class CubeSky {
 	}
 
 	/**
-	 * How far the camera went over the ground, in the frame turned so that the up of the view is y. Effects of a shader
-	 * pack that lie on a plane over the camera scroll with it in place of the x and z of the camera, which jump at a
-	 * crossing.
+	 * 相机在地面上移动了多远，位于旋转到使视图上方为 y 的坐标系中。光影包中位于相机上方某个平面上的效果
+	 * 会随之滚动，以取代在跨越时会跳变的相机 x 和 z。
 	 */
 	public static Vector2fc planeScroll() {
 		return PLANE_SCROLL;
 	}
 
 	/**
-	 * The up of the view in the face frame of the camera, as the edge camera turns it over an edge. The plane effects lie
-	 * under it, so that they turn with the ground the view shows. The up of the time of day turns over a much wider band.
+	 * 相机面坐标系中视图的上方，即棱处相机在棱上旋转后的上方。平面效果位于其下方，
+	 * 因此它们随视图显示的地面一起旋转。一天中时间的上方在宽得多的范围内旋转。
 	 */
 	public static Vector3fc viewUp() {
 		return VIEW_UP;
 	}
 
-	/** True in every level of the cube, the Nether too, from the last frame. */
+	/** 在立方体的每个关卡中（包括下界）为 true，取自上一帧。 */
 	public static boolean cubeLevel() {
 		return cubeLevel;
 	}
 
-	/** Off the cube the plane is the flat ground, and the scroll is the x and z of the camera, as the pack has them. */
+	/** 在立方体之外，该平面是平坦的地面，滚动量就是光影包所使用的相机 x 和 z。 */
 	public static void setFlatScroll(Vec3 camera) {
 		cubeLevel = false;
 		VIEW_UP.set(0.0F, 1.0F, 0.0F);
 		PLANE_SCROLL.set((float) camera.x, (float) camera.z);
-		// The next cube level starts from a jump, which does not count.
+		// 下一个立方体关卡从一次跳变开始，这次跳变不计入。
 		LAST_CUBE_CAMERA.set(Float.MAX_VALUE);
 	}
 
-	/** Takes a position relative to the camera in the face frame of the camera to cube coordinates about the center. */
+	/** 把相机面坐标系中相对相机的位置转换为以中心为原点的立方体坐标。 */
 	public static Matrix4f cubeFromFeet() {
 		return CUBE_FROM_FEET;
 	}
 
-	/** Half the size of the box whose rounded shells are the levels of equal height over the cube. */
+	/** 一个盒子尺寸的一半，该盒子的圆角壳即为立方体上方的等高层。 */
 	public static float core() {
 		return core;
 	}
@@ -342,14 +339,14 @@ public final class CubeSky {
 		return centerY;
 	}
 
-	/** Loads the class, so that the pipelines are registered before the shaders compile. */
+	/** 加载该类，以便在着色器编译之前注册管线。 */
 	public static void init() {}
 
 	public static boolean active() {
 		return active;
 	}
 
-	/** Brightness of the moon: full at night, faint on a day sky. */
+	/** 月亮的亮度：夜晚为满亮度，白天天空中则很暗淡。 */
 	public static float moonBrightness() {
 		return moonBrightness;
 	}
@@ -358,7 +355,7 @@ public final class CubeSky {
 		return DAY_SKY;
 	}
 
-	/** 0 on the ground, 1 well above the air: how far the camera is into orbit. */
+	/** 地面上为 0，远高于大气时为 1：相机进入轨道的程度。 */
 	public static float orbit() {
 		return orbit;
 	}
@@ -367,7 +364,7 @@ public final class CubeSky {
 		return fogClear;
 	}
 
-	/** The direction toward the sun in the cube frame. */
+	/** 立方体坐标系中朝向太阳的方向。 */
 	public static Vector3fc sun() {
 		return SUN;
 	}
@@ -386,8 +383,8 @@ public final class CubeSky {
 			float stars = time.sampleAt(sampleTicks, () -> level.environmentAttributes().getValue(EnvironmentAttributes.STAR_BRIGHTNESS, sample, null));
 			Vector4fc glow = time.sampleAt(sampleTicks, () -> level.environmentAttributes().getValue(EnvironmentAttributes.SUNRISE_SUNSET_COLOR, sample, null));
 			if (orbit > 0.0F) {
-				// The colors of a biome belong to the ground under the camera. The planet seen from afar has one set, read
-				// at the same place whatever the camera is over, or the whole sky changes where the camera crosses a biome.
+				// 生物群系的颜色属于相机下方的地面。从远处看到的行星只有一套颜色，无论相机位于何处上空，
+				// 都在同一位置读取，否则相机跨越生物群系时整个天空都会变化。
 				Vector3fc planetSky = time.sampleAt(sampleTicks, () -> level.environmentAttributes().getValue(EnvironmentAttributes.SKY_COLOR, planet, null));
 				Vector3fc planetFog = time.sampleAt(sampleTicks, () -> level.environmentAttributes().getValue(EnvironmentAttributes.FOG_COLOR, planet, null));
 				float planetStars = time.sampleAt(sampleTicks, () -> level.environmentAttributes().getValue(EnvironmentAttributes.STAR_BRIGHTNESS, planet, null));
@@ -413,8 +410,8 @@ public final class CubeSky {
 	}
 
 	/**
-	 * Samples the colors of the day and the position of the camera and the sun for the next frame. The local time and
-	 * the up come from the body center, the same point as the attribute probe of the camera (see CameraMixin).
+	 * 为下一帧采样一天中的颜色以及相机和太阳的位置。本地时间和上方取自身体中心，
+	 * 与相机的属性探针是同一点（参见 CameraMixin）。
 	 */
 	public static void extract(ClientLevel level, Vec3 camera, Vec3 body, double ticks) {
 		SeamLayout layout = SeamLayout.of(level);
@@ -423,7 +420,7 @@ public final class CubeSky {
 		if (!active) {
 			return;
 		}
-		// A shader pack reads the texture of the planet on the ground too, for its auroras.
+		// 光影包在地面上也会读取行星的纹理，用于其极光。
 		PlanetView.prepare();
 		Vec3 sample = layout.ownerStorage(camera);
 		Vec3 planet = new Vec3(layout.offsetX(0) + 0.5, layout.centerY + layout.radius, 0.5);
@@ -439,23 +436,23 @@ public final class CubeSky {
 			fillTable(level, time, texture, sample, planet);
 		}
 		radius = layout.radius;
-		// LevelExtractorMixin has set the surface up and the frame of the camera this frame.
+		// LevelExtractorMixin 已在本帧设置了表面上方和相机的坐标系。
 		TILT.rotation(new Quaternionf().rotationTo(SURFACE_UP, new Vector3f(0.0F, 1.0F, 0.0F)));
 		core = layout.radius - CubeTime.EDGE_BLEND;
 		centerY = layout.centerY;
 
-		// The fog of vanilla at the camera follows the local time there, which the shader needs to match the horizon.
+		// 相机处原版的雾遵循那里的本地时间，着色器需要它来匹配地平线。
 		long cameraTicks = Math.floorMod((long) ticks + CubeTime.offsetTicks(layout, body.x, body.y, body.z), CubeTime.DAY_TICKS);
 		double cubeX = FRAME.m30();
 		double cubeY = FRAME.m31();
 		double cubeZ = FRAME.m32();
 		FRAME.m33(cameraTicks);
-		// How high the camera is over the rounded cube, from cloud height to well past the top of the air.
+		// 相机在圆角立方体上方的高度，从云高度到远超大气顶部。
 		double over = Math.sqrt(sq(cubeX - Math.clamp(cubeX, -core, core)) + sq(cubeY - Math.clamp(cubeY, -core, core))
 			+ sq(cubeZ - Math.clamp(cubeZ, -core, core))) - CubeTime.EDGE_BLEND - ORBIT_START;
 		orbit = Mth.smoothstep(Mth.clamp((float) (over / ORBIT_SPAN), 0.0F, 1.0F));
 		double aboveAir = over + ORBIT_START - (layout.stratosphereTop() - layout.radius);
-		// Near an edge an entity moves to space by its side distance, before it is over the stratosphere.
+		// 在棱附近，实体在到达平流层之上之前，就会依据其侧向距离进入太空。
 		double ax = Math.abs(cubeX);
 		double ay = Math.abs(cubeY);
 		double az = Math.abs(cubeZ);
@@ -468,11 +465,11 @@ public final class CubeSky {
 		Vector3fc cameraSky = level.environmentAttributes().getValue(EnvironmentAttributes.SKY_COLOR, sample, null);
 		float daylight = Math.max(cameraSky.x(), Math.max(cameraSky.y(), cameraSky.z())) / daySkyMax;
 		planetSkyEnd = level.environmentAttributes().getValue(EnvironmentAttributes.SKY_FOG_END_DISTANCE, new Vec3(layout.offsetX(0) + 0.5, layout.centerY + layout.radius, 0.5), null);
-		// From orbit the moon is lit by the sun whatever the local time under the camera is.
+		// 从轨道上看，无论相机下方的本地时间如何，月亮都被太阳照亮。
 		moonBrightness = Mth.lerp(orbit, 1.0F - 0.85F * Mth.clamp(daylight, 0.0F, 1.0F), 1.0F);
 	}
 
-	/** Draws black space, for the stars that the caller draws next. */
+	/** 绘制黑色太空，供调用者随后绘制星星。 */
 	public static void renderSpace(RenderPass renderPass) {
 		draw(renderPass, SPACE, "Cube space");
 	}
@@ -524,7 +521,7 @@ public final class CubeSky {
 		airTargetHeight = 0;
 	}
 
-	/** Draws the air over the space and stars. */
+	/** 在太空和星星之上绘制大气。 */
 	public static void renderAir(RenderPass renderPass) {
 		if (airReady && airTargetView != null) {
 			airReady = false;
@@ -539,7 +536,7 @@ public final class CubeSky {
 		draw(renderPass, AIR, "Cube air");
 	}
 
-	/** Draws the coarse planet over the stars, when the camera is in orbit, into a color buffer of {@code format}. */
+	/** 当相机处于轨道时，在星星之上把粗略的行星绘制到 {@code format} 格式的颜色缓冲区中。 */
 	public static void renderPlanet(RenderPass renderPass, GpuFormat format) {
 		GpuBuffer vertices = orbit > 0.0F ? PlanetView.mesh() : null;
 		if (vertices == null) {
@@ -586,7 +583,7 @@ public final class CubeSky {
 		renderPass.popDebugGroup();
 	}
 
-	/** A box around the camera. The shader turns each pixel of it into a view ray. */
+	/** 相机周围的一个盒子。着色器将其每个像素转换为一条视线。 */
 	private static GpuBuffer buildBox() {
 		try (ByteBufferBuilder bytes = ByteBufferBuilder.exactlySized(36 * DefaultVertexFormat.POSITION.getVertexSize())) {
 			BufferBuilder builder = new BufferBuilder(bytes, PrimitiveTopology.TRIANGLES, DefaultVertexFormat.POSITION);

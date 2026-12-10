@@ -23,10 +23,9 @@ import java.util.IdentityHashMap;
 import java.util.Map;
 
 /**
- * Makes a density function work in storage coordinates. The cube rewrite of {@link CubeDensityFunctions} runs
- * first. Then every node that reads coordinates (noises and gradients) gets the storage-to-cube remap of
- * {@link SeamLayout}. All other nodes stay in storage coordinates, so interpolation cells, the top-surface search
- * and structure terrain adaptation work in the upright face frame, the same as in a vanilla world.
+ * 让密度函数在存储坐标中工作。{@link CubeDensityFunctions} 的立方体改写先运行。然后每个读取坐标的节点（噪声和梯度）
+ * 都获得 {@link SeamLayout} 的存储到立方体的重映射。其他所有节点保持在存储坐标中，所以插值单元、顶面搜索和结构地形
+ * 适配都在直立的面坐标系中工作，与原版世界中相同。
  */
 public final class SeamDensity {
 	private final SeamLayout layout;
@@ -40,9 +39,8 @@ public final class SeamDensity {
 				return cached;
 			}
 			DensityFunction result;
-			// The terrain noise snaps to steps 8 blocks apart along its Y axis, which vanilla hides between the layers
-			// of its cells. Read in cube coordinates, that axis runs along the ground of the four side faces, and each step
-			// showed as a band across the terrain. The top face reads the same values in its frame as in the cube frame.
+			// 地形噪声沿其 Y 轴以相隔 8 个方块的台阶取值，原版将其隐藏在单元的各层之间。若以立方体坐标读取，
+			// 该轴沿四个侧面的地面延伸，每个台阶都会显示为横贯地形的条带。顶面在其坐标系中读到的值与在立方体坐标系中相同。
 			if (fn instanceof BlendedNoise || stretchedNoise(fn)) {
 				result = new FaceBlend(fn, SeamDensity.this.layout);
 			} else {
@@ -55,9 +53,9 @@ public final class SeamDensity {
 
 	public SeamDensity(SeamLayout layout) {
 		this.layout = layout;
-		// The floor of the Nether is a cube 128 blocks across at the smallest size, while the climate of vanilla changes
-		// over hundreds of blocks: read at the floor, all six faces got one or two biomes. Halfway up the cave, a block of
-		// the cube is a block of the climate map, as in vanilla.
+		// 下界的底面在最小尺寸下是一个 128 方块宽的立方体，而原版的气候在数百个方块的范围内变化：
+		// 若在底面读取，六个面都只得到一两种生物群系。在洞穴半高处，立方体的一个方块对应气候地图的一个方块，
+		// 与原版一样。
 		int surfaceNoiseRadius = layout.nether ? layout.radius + layout.openHeight / 2 : layout.radius;
 		this.cubeRule = CubeDensityFunctions.cubeRule(
 			layout.centerY, layout.radius, surfaceNoiseRadius, layout.surfaceY, layout.innerBedrockRadius, layout.deepslateDepth, layout.edgeRounding(),
@@ -70,10 +68,9 @@ public final class SeamDensity {
 	}
 
 	/**
-	 * A 3D noise that is stretched along Y, such as the noises of the caves, the aquifers and the ore veins. Read in cube
-	 * coordinates, its Y axis is horizontal on the four side faces and upside down on the bottom face, so caves would lie
-	 * along the up of the planet and not along the up of the face. It needs the face frame, as {@link FaceBlend} gives it.
-	 * A noise with equal scales has no direction, and one with shifts that read the position is not remapped by this rule.
+	 * 沿 Y 拉伸的三维噪声，例如洞穴、含水层和矿脉的噪声。若以立方体坐标读取，其 Y 轴在四个侧面上是水平的，在底面上
+	 * 是倒置的，所以洞穴会沿行星的上方而不是面的上方延伸。它需要面坐标系，如 {@link FaceBlend} 所提供的。
+	 * 各方向缩放相同的噪声没有方向性，而偏移会读取位置的噪声不由此规则重映射。
 	 */
 	private static boolean stretchedNoise(DensityFunction fn) {
 		return fn instanceof NoiseFunction noise
@@ -84,7 +81,7 @@ public final class SeamDensity {
 			&& noise.shiftZ().domainAxes() == DensityFunction.NO_AXES;
 	}
 
-	/** Nodes that sample their position directly. Their children get the same, already remapped, position. */
+	/** 直接采样其位置的节点。它们的子节点获得同一个已重映射的位置。 */
 	private static boolean readsCoordinates(DensityFunction fn) {
 		return fn instanceof NoiseFunction
 			|| fn instanceof ShiftNoiseFunction
@@ -127,12 +124,11 @@ public final class SeamDensity {
 	}
 
 	/**
-	 * A stretched 3D noise or the terrain noise, read in the storage frame of each face,
-	 * where its vertical axis is the up of the face. In cube coordinates, the noise is stretched along the cube Y axis, which is horizontal on four faces. Within
-	 * {@link #BLEND} of a diagonal, the noise of the faces on both sides is mixed, so terrain goes on across the edge.
+	 * 在每个面的存储坐标系中读取的拉伸三维噪声或地形噪声，其竖直轴即面的上方。在立方体坐标中，噪声沿立方体 Y 轴拉伸，
+	 * 而该轴在四个面上是水平的。在对角线的 {@link #BLEND} 范围内，两侧面的噪声会混合，使地形跨越棱延续。
 	 */
 	record FaceBlend(DensityFunction input, SeamLayout layout) implements DensityFunction {
-		/** The blend ends where one axis of the cube position is this much larger than the next. */
+		/** 当立方体坐标的一条轴比次大的轴大出此值时，混合结束。 */
 		static final int BLEND = 16;
 
 		@Override
@@ -187,7 +183,7 @@ public final class SeamDensity {
 			return sum / weights;
 		}
 
-		/** A volume of one face that is out of reach of every diagonal reads the noise of its face only, in one call. */
+		/** 某个面中远离所有对角线的体积只读取其自身面的噪声，一次调用完成。 */
 		@Override
 		public void sampleVolume(SamplerContext context, DensityBuffer output, DensityVolume volume) {
 			int face = this.layout.faceIndexAt(volume.minBlockX());
@@ -213,8 +209,8 @@ public final class SeamDensity {
 		}
 
 		/**
-		 * The face rotation only permutes and negates axes, so a storage volume is an axis-aligned cube volume.
-		 * Sample that volume in one call to keep the fast volume paths of the input, then reorder the result.
+		 * 面旋转只对轴进行置换和取反，所以存储体积是一个轴对齐的立方体体积。在一次调用中采样该体积，以保留输入的快速
+		 * 体积路径，然后重新排列结果。
 		 */
 		@Override
 		public void sampleVolume(SamplerContext context, DensityBuffer output, DensityVolume volume) {
@@ -229,7 +225,7 @@ public final class SeamDensity {
 			int[] step = {volume.stepBlockX(), volume.stepBlockY(), volume.stepBlockZ()};
 			int[] cubeMin = new int[3];
 			this.layout.toCube(face, volume.minBlockX(), volume.minBlockY(), volume.minBlockZ(), cubeMin);
-			// For storage axis a: the cube axis it maps to, and the sign of that mapping.
+			// 对存储轴 a：它映射到的立方体轴，以及该映射的符号。
 			int[] axisOf = new int[3];
 			int[] signOf = new int[3];
 			int[] cubeSize = new int[3];

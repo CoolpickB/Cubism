@@ -10,7 +10,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 
-/** The flat shade of block faces over a rounded edge in the Indigo renderer of Fabric, which meshes the terrain. See {@link CubeShade}. */
+/** Fabric 的 Indigo 渲染器（负责地形网格化）中，圆角棱上方块表面的平面着色。参见 {@link CubeShade}。 */
 @Mixin(targets = "net.fabricmc.fabric.impl.client.indigo.renderer.render.AltModelBlockRendererImpl", remap = false)
 public abstract class IndigoRendererMixin {
 	@Shadow private BlockPos pos;

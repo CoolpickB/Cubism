@@ -11,7 +11,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 
-/** The rolling sound of a cart keeps on over the gap at an edge, see {@link CrossingCarts#overGap}. */
+/** 矿车的滚动声音在棱处的间隙上方持续播放，参见 {@link CrossingCarts#overGap}。 */
 @Mixin(MinecartSoundInstance.class)
 public abstract class MinecartSoundInstanceMixin {
 	@Shadow @Final private AbstractMinecart minecart;

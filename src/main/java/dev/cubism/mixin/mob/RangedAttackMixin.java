@@ -14,12 +14,12 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
 /**
- * Skeletons, pillagers, witches, snow golems and piglins aim at a target across a seam where the target shows. The
- * projectile crosses the seam in flight.
+ * 骷髅、掠夺者、女巫、雪傀儡和猪灵会瞄准接缝另一侧显示出来的目标。弹射物在飞行中
+ * 穿过接缝。
  */
 @Mixin({RangedAttackGoal.class, RangedBowAttackGoal.class, RangedCrossbowAttackGoal.class, CrossbowAttack.class})
 public abstract class RangedAttackMixin {
-	/** Not required: in a pack with MCA Reborn, a mod changed the tick of CrossbowAttack and the call was gone. Those mobs then aim only on their own face. */
+	/** 非必需：在一个带有 MCA Reborn 的整合包中，某个模组改变了 CrossbowAttack 的 tick，该调用随之消失。那些生物此时只会在自己的面上瞄准。 */
 	@WrapOperation(
 		method = "tick",
 		at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/monster/RangedAttackMob;performRangedAttack(Lnet/minecraft/world/entity/LivingEntity;F)V"),

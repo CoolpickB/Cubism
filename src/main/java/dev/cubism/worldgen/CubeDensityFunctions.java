@@ -37,9 +37,8 @@ public final class CubeDensityFunctions {
 	private CubeDensityFunctions() {}
 
 	/**
-	 * The router with a shift added to the temperature and to the humidity, which the router calls vegetation. The shifts
-	 * are in hundredths of the climate range. The biome search takes the nearest biome, so a climate beyond the range
-	 * gives the most extreme biomes.
+	 * 在温度和湿度（路由器称之为 vegetation）上加了偏移的路由器。偏移以气候范围的百分之一为单位。生物群系搜索取最近的
+	 * 生物群系，所以超出范围的气候会给出最极端的生物群系。
 	 */
 	public static NoiseRouter withClimateShift(NoiseRouter router, int temperature, int humidity) {
 		if (temperature == 0 && humidity == 0) {
@@ -78,9 +77,9 @@ public final class CubeDensityFunctions {
 	}
 
 	/**
-	 * Rewrites a density function to work on the cube in world coordinates. The rule memoizes and is not thread-safe.
-	 * 2D noise, such as the climate, is read on the surface of the cube at {@code surfaceNoiseRadius}. With
-	 * {@code squareFloor}, gradients that end below {@link #SQUARE_FLOOR_TOP} measure height from the unrounded cube.
+	 * 改写密度函数，使其在世界坐标中作用于立方体。该规则带记忆化且非线程安全。
+	 * 二维噪声（如气候）在 {@code surfaceNoiseRadius} 处的立方体表面上读取。启用
+	 * {@code squareFloor} 时，结束于 {@link #SQUARE_FLOOR_TOP} 以下的梯度从未圆角化的立方体测量高度。
 	 */
 	public static DfRewriteRule cubeRule(
 		int centerY, int radiusBlocks, int surfaceNoiseRadius, int surfaceY, int innerBedrockRadius, int deepslateDepth, int rounding,
@@ -102,7 +101,7 @@ public final class CubeDensityFunctions {
 					next = DfRewriteRule.INLINE_REFERENCE.rewrite(unwrapped);
 				}
 
-				// Strip 2D/1D SliceFunction wrappers so Y is never zeroed before reaching 3D cube samplers
+				// 剥离 2D/1D SliceFunction 包装，使 Y 在到达三维立方体采样器之前绝不会被置零
 				if (unwrapped instanceof SliceFunction) {
 					DensityFunction[] childRef = new DensityFunction[1];
 					unwrapped.rewriteChildren(child -> {
@@ -143,13 +142,13 @@ public final class CubeDensityFunctions {
 	}
 
 	/**
-	 * The 2D noise of Tectonic: {@code noise(x * scale + shiftX, 0, z * scale + shiftZ) * multiplier + offset}. It is
-	 * not a vanilla noise, so the cube rule did not read it on the cube surface. Each face read it at its own storage
-	 * X and Z, the faces did not meet, and on the side faces it ran in stripes.
+	 * Tectonic 的二维噪声：{@code noise(x * scale + shiftX, 0, z * scale + shiftZ) * multiplier + offset}。它不是
+	 * 原版噪声，所以立方体规则没有在立方体表面上读取它。每个面在其自身的存储 X 和 Z 处读取，各面无法衔接，
+	 * 在侧面上还呈条纹状。
 	 */
 	private static final String TECTONIC_NOISE = "dev.worldgen.tectonic.worldgen.densityfunction.ConfigNoise";
 
-	/** The vanilla 2D noise that does what a Tectonic noise does, so that the rule rewrites it like the others. */
+	/** 与 Tectonic 噪声作用相同的原版二维噪声，使规则能像其他噪声一样改写它。 */
 	@SuppressWarnings("unchecked")
 	private static DensityFunction tectonicNoise(DensityFunction fn) {
 		try {
@@ -218,7 +217,7 @@ public final class CubeDensityFunctions {
 			return new CubeShiftNoiseFunction(snf.offsetNoise(), axis, centerY, surfaceNoiseRadius, rounding, snf.range());
 		}
 
-		// The slide over the world bottom fades the density to a solid constant. Over a patch it fades to air instead.
+		// 世界底部之上的过渡将密度渐变为一个固体常量。在斑块中则改为渐变为空气。
 		if (fn instanceof LerpFunction lerp && lerp.alpha() instanceof CubeRadialGradientFunction slide && slide.fromCoordinate() == -64 && slide.toCoordinate() == -40
 			&& lerp.first() instanceof ConstantFunction solid) {
 			return new LerpFunction(lerp.alpha(), new CubeCoreFloorFunction(solid.value(), centerY, innerBedrockRadius + CoreCavern.BEDROCK_TOP), lerp.second());
@@ -244,15 +243,14 @@ public final class CubeDensityFunctions {
 		return fn;
 	}
 
-	/** The height above the square cube along the axis of the face, which is the height in storage. */
+	/** 沿面轴线在方形立方体之上的高度，即存储中的高度。 */
 	private static double squareCubeDistance(int x, int y, int z, int r) {
 		return Math.max(Math.abs(x), Math.max(Math.abs(y), Math.abs(z))) - r;
 	}
 
 	/**
-	 * The highest vanilla Y of the floor gradient of the Nether. The rounded cube lies outside the square one, so on a
-	 * rounded floor the ground near an edge sinks under storage Y 0, and lava floods the bedrock there. A square floor
-	 * keeps the ground at the bedrock, and the roof still bends over each edge.
+	 * 下界底部梯度的最高原版 Y。圆角立方体位于方形立方体之外，所以在圆角底面上，棱附近的地面会沉到存储 Y 0 以下，
+	 * 熔岩便淹没那里的基岩。方形底面使地面保持在基岩处，而顶部仍在每条棱上弯曲。
 	 */
 	private static final int SQUARE_FLOOR_TOP = 64;
 
@@ -270,7 +268,7 @@ public final class CubeDensityFunctions {
 		int radiusBlocks,
 		int rounding,
 		int land,
-		/** True when the shifts also depend only on the surface point, so that the whole value does. */
+		/** 当偏移也只取决于地表点、因而整个值都只取决于地表点时为 true。 */
 		boolean surfaceShifts,
 		Interval range
 	) implements DensityFunction {
@@ -340,7 +338,7 @@ public final class CubeDensityFunctions {
 		}
 	}
 
-	/** A shift that is a cube shift noise or a constant, under any caches, depends only on the surface point. */
+	/** 作为立方体偏移噪声或常量的偏移（无论外面套了什么缓存）只取决于地表点。 */
 	private static boolean surfaceOnly(DensityFunction fn) {
 		DensityFunction f = unwrapReferences(fn);
 		while (f instanceof CacheFunction cache) {
@@ -354,13 +352,12 @@ public final class CubeDensityFunctions {
 	}
 
 	/**
-	 * Values of one function by surface point, for one thread. A face column has one surface point outside the rounding
-	 * of an edge, and vanilla reads its 2D noise once per column. Sampled per position, as for each 4-block section
-	 * of the biomes, these noises took a quarter of the generation time. Each slot keeps the last point that hashed to it.
+	 * 按地表点存储的某函数的值，每个线程一份。在棱的圆角之外，一个面列只有一个地表点，原版每列只读取一次其二维噪声。
+	 * 若按位置采样（例如生物群系的每个 4 方块小段），这些噪声曾占生成时间的四分之一。每个槽保留最后哈希到它的点。
 	 */
 	private static final class SurfaceCache {
 		private static final int SLOTS = 2048;
-		/** Surface points closer than this share a value. Along a face column they differ only by rounding errors. */
+		/** 距离小于此值的地表点共享一个值。沿一个面列，它们只相差舍入误差。 */
 		private static final double SAME_POINT = 1.0e-6;
 		private final double[] points = new double[SLOTS * 3];
 		private final float[] values = new float[SLOTS];
@@ -388,7 +385,7 @@ public final class CubeDensityFunctions {
 		}
 	}
 
-	/** Samples a value that depends only on the surface point under each position, through the cache. */
+	/** 通过缓存采样一个只取决于每个位置下方地表点的值。 */
 	private static void sampleBySurface(
 		SamplerContext ctx, DensityBuffer buffer, DensityVolume volume, int centerY, double r, int rounding, SurfaceCache cache, SurfaceValue value
 	) {
@@ -407,18 +404,17 @@ public final class CubeDensityFunctions {
 		}
 	}
 
-	/** Continentalness under -0.19 is sea, and over -0.11 is land. */
+	/** 大陆性低于 -0.19 为海洋，高于 -0.11 为陆地。 */
 	private static final float ALL_SEA_CENTER = -0.62F;
 	private static final float ALL_SEA_TOP = -0.22F;
 	private static final float ALL_LAND_CENTER = 0.5F;
 	private static final float ALL_LAND_BOTTOM = 0.05F;
-	/** How much of the variation of the noise stays at the ends of the setting, so that the floor and the hills are not flat. */
+	/** 在设置两端保留多少噪声变化，使海底和丘陵不会是平的。 */
 	private static final float END_VARIATION = 0.4F;
 
 	/**
-	 * Continentalness for the land setting, from -100 to 100. At an end every value is sea or land, with some of the
-	 * variation of the noise, which also keeps deep and shallow sea. Between, the noise moves toward that end by the
-	 * share of the setting, so that only the most inland ground stays land on a mostly sea cube.
+	 * 陆地设置下的大陆性，取值 -100 到 100。在两端，每个值都是海洋或陆地，并保留部分噪声变化，这也保留了深海和浅海。
+	 * 在两端之间，噪声按设置的比例向该端移动，使在以海洋为主的立方体上只有最内陆的地面仍是陆地。
 	 */
 	public static float land(float value, int land) {
 		if (land == 0) {
@@ -431,23 +427,22 @@ public final class CubeDensityFunctions {
 	}
 
 	/**
-	 * How far continentalness rises at an edge. Inland starts near 0.03 and oceans are under -0.19. Off for now, so
-	 * that the seed alone decides the terrain. A setting for edge gravity can bring it back.
+	 * 棱处大陆性的提升幅度。内陆从约 0.03 开始，海洋低于 -0.19。目前关闭，使地形只由种子决定。
+	 * 将来的棱重力设置可以把它带回来。
 	 */
 	private static final float EDGE_LAND_BIAS = 0.0f;
-	/** How far the edge bias reaches into a face beyond the rounded shoulder, in blocks. */
+	/** 棱偏置越过圆角肩部向面内延伸的距离，以方块计。 */
 	private static final int EDGE_LAND_WIDTH = 48;
 
 	/**
-	 * Raises continentalness near the cube edges. The ground of the rounded shoulder sinks below the face plane, and
-	 * a sea there coats the slope as a thin sheet that bends over the edge. With the bias, shoulders are land, and
-	 * the sea gathers toward the face centers, a mild version of the bowl that real cube gravity would make.
+	 * 提升立方体棱附近的大陆性。圆角肩部的地面沉到面平面以下，那里的海洋会以薄层覆盖斜坡并在棱上弯曲。
+	 * 有了偏置，肩部成为陆地，海洋向面中心汇聚，这是真实立方体重力会形成的碗状的温和版本。
 	 */
 	private static float edgeLandBias(double[] surface, double r, int rounding) {
 		double ax = Math.abs(surface[0]);
 		double ay = Math.abs(surface[1]);
 		double az = Math.abs(surface[2]);
-		// The distance to the nearest edge, along the face: the largest coordinate is the face axis, the next is the edge.
+		// 沿面到最近棱的距离：最大的坐标是面轴，次大的是棱。
 		double second = Math.max(Math.min(ax, ay), Math.min(Math.max(ax, ay), az));
 		double width = rounding + EDGE_LAND_WIDTH;
 		double t = Mth.clamp(1.0 - (r - second) / width, 0.0, 1.0);
@@ -517,19 +512,18 @@ public final class CubeDensityFunctions {
 		}
 	}
 
-	/** Where this noise is above {@link #PATCH_THRESHOLD}, the bottom slide fades to air, and the bedrock cube is open to the caves. */
+	/** 在此噪声高于 {@link #PATCH_THRESHOLD} 之处，底部过渡渐变为空气，基岩立方体向洞穴敞开。 */
 	private static final double PATCH_THRESHOLD = 0.22;
 	private static final double PATCH_FADE = 0.1;
 	private static final int PATCH_OCTAVE = -7;
-	/** A bedrock face narrower than this gets finer patches, so that a small cube has some of each. */
+	/** 比此值窄的基岩面会得到更细的斑块，使小立方体也有一些各种斑块。 */
 	private static final double PATCH_MIN_FACE_WIDTH = 256.0;
-	/** The density that the slide fades to in a patch. Positive is solid. */
+	/** 斑块中过渡渐变到的密度。正值为固体。 */
 	private static final float PATCH_DENSITY = -0.4f;
 
 	/**
-	 * The density that the bottom slide fades to. It is the solid constant of vanilla, and in the patches of a noise it
-	 * is {@link #PATCH_DENSITY}. The noise is read at the point of the bedrock cube under the position, in cube coordinates,
-	 * so it is the same on every face, whole across a diagonal, and does not change with the height.
+	 * 底部过渡渐变到的密度。它是原版的固体常量，而在噪声的斑块中为 {@link #PATCH_DENSITY}。噪声在该位置下方
+	 * 基岩立方体上的点处以立方体坐标读取，所以它在每个面上都相同，跨越对角线保持完整，且不随高度变化。
 	 */
 	public record CubeCoreFloorFunction(float solid, int centerY, int bedrockHalf) implements DensityFunction {
 		@Override
@@ -615,7 +609,7 @@ public final class CubeDensityFunctions {
 				@Override
 				public float sampleValue(SamplerContext ctx, int x, int y, int z) {
 					float height = (float) (squareFloor ? squareCubeDistance(x, y - cy, z, r) : CubePlanetMath.roundedCubeDistance(x, y - cy, z, r, rounding));
-					// The crust down to the inner bedrock takes the 128 vanilla heights below the surface, band by band.
+					// 直到内层基岩的地壳逐层占用地表以下 128 个原版高度。
 					float vanillaY = height >= 0.0f ? surface + height
 						: height <= -core ? surface - 128.0f
 						: surface - CubePlanetMath.vanillaDepth(-height, deepslate, core);

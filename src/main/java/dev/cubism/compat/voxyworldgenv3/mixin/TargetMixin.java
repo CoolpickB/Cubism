@@ -7,7 +7,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 
-/** A chunk outside the face regions of a cube world is out of range for Voxygen, so it skips it. */
+/** 立方体世界中位于面区域之外的区块对 Voxygen 来说超出范围，因此会被跳过。 */
 @Mixin(targets = "com.ethan.voxyworldgenv3.engine.Target", remap = false)
 public abstract class TargetMixin {
 	@Shadow

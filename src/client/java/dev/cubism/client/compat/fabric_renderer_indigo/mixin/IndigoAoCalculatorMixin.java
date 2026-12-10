@@ -10,7 +10,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 
-/** The smooth shade of block faces over a rounded edge in the Indigo renderer of Fabric. See {@link CubeShade}. */
+/** Fabric 的 Indigo 渲染器中，圆角棱上方块表面的平滑着色。参见 {@link CubeShade}。 */
 @Mixin(targets = "net.fabricmc.fabric.impl.client.indigo.renderer.aocalc.AoCalculator", remap = false)
 public abstract class IndigoAoCalculatorMixin {
 	@Shadow private BlockPos pos;

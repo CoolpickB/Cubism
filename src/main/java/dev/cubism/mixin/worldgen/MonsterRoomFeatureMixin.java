@@ -12,8 +12,8 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * A dungeon whose spawner falls outside its wedge does not generate. The wedge refuses the spawner, so vanilla logged
- * "Failed to fetch mob spawner entity", and the cut dungeon was undone after it, see {@code FeatureTransaction}.
+ * 刷怪笼落在其楔形之外的地牢不会生成。楔形拒绝了刷怪笼，因此原版记录了
+ * "Failed to fetch mob spawner entity"，而被切开的地牢随后被撤销，见 {@code FeatureTransaction}。
  */
 @Mixin(MonsterRoomFeature.class)
 public abstract class MonsterRoomFeatureMixin {

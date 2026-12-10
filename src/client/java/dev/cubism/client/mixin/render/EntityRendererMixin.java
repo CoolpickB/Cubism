@@ -18,8 +18,8 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * An entity near a diagonal can stand past its wedge, in space that the next face owns. The storage of its own region
- * holds no light there, so the entity looked dark until it crossed. The light comes from the owner of the block.
+ * 靠近对角线的实体可能站在其楔形之外、属于相邻面的空间中。它自己区域的存储在那里没有光照，
+ * 因此该实体在跨越之前看起来是暗的。光照取自该方块的所有者。
  */
 @Mixin(EntityRenderer.class)
 public abstract class EntityRendererMixin<T extends Entity> {
@@ -45,7 +45,7 @@ public abstract class EntityRendererMixin<T extends Entity> {
 		return LightCoordsUtil.pack(this.getBlockLightLevel(entity, ownerPos), this.getSkyLightLevel(entity, ownerPos));
 	}
 
-	/** See {@link CrossingCarts#curveOffset}. Vanilla draws a cart and its rider shifted by the passenger offset. */
+	/** 参见 {@link CrossingCarts#curveOffset}。原版绘制矿车及其乘客时会按乘客偏移进行平移。 */
 	@Inject(method = "extractRenderState", at = @At("TAIL"))
 	private void cubism$hangCartOnCurve(T entity, EntityRenderState state, float partialTicks, CallbackInfo ci) {
 		Vec3 offset = CrossingCarts.curveOffset(entity, partialTicks);
@@ -54,7 +54,7 @@ public abstract class EntityRendererMixin<T extends Entity> {
 		}
 	}
 
-	/** An entity takes the lightmap of its face, see {@link FaceLightmaps#tag}. */
+	/** 实体使用其所在面的光照贴图，参见 {@link FaceLightmaps#tag}。 */
 	@Inject(method = "extractRenderState", at = @At("TAIL"))
 	private void cubism$faceLight(T entity, EntityRenderState state, float partialTicks, CallbackInfo ci) {
 		state.lightCoords = FaceLightmaps.tag(state.lightCoords, entity.getX(), entity.getY() + entity.getBbHeight() / 2.0, entity.getZ());

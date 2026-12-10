@@ -12,9 +12,8 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
 /**
- * A repeater or comparator reads the block behind it across a seam as the block of the face that owns the position.
- * Dust and a chest cannot turn 90 degrees, so their turned state is air, and the power of the dust and the fill of
- * the chest were lost.
+ * 中继器或比较器把它身后越过接缝的方块读取为拥有该坐标的面上的方块。
+ * 红石粉和箱子无法旋转 90 度，因此它们旋转后的状态是空气，红石粉的能量和箱子的填充度就会丢失。
  */
 @Mixin({DiodeBlock.class, ComparatorBlock.class})
 public abstract class DiodeInputMixin {

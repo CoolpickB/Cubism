@@ -27,12 +27,12 @@ import java.util.function.ToDoubleFunction;
 import java.util.function.ToIntFunction;
 
 /**
- * Items with a check box, under a heading. A checked item is required: a seed search goes on until it finds a seed
- * with all of them. An item that the shown seed has is in white with a green mark, one that it lacks is in gray.
+ * 带复选框的项目，位于标题之下。勾选的项目为必需项：种子搜索会持续进行，直到找到拥有全部必需项的种子。当前
+ * 显示的种子拥有的项目为白色并带绿色标记，缺少的为灰色。
  *
- * <p>While the list edits another set, see {@link #edit}, the check boxes show and change that set instead.
+ * <p>当列表编辑另一个集合时（参见 {@link #edit}），复选框显示并修改该集合。
  *
- * <p>A fixed item, see {@link #addFixed}, is in every world: it stays checked and present, and only its mark clicks.
+ * <p>固定项目（参见 {@link #addFixed}）存在于每个世界中：它保持勾选且存在，只有其标记可以点击。
  */
 final class FilterList<T> extends ObjectSelectionList<FilterList<T>.Row> {
 	private static final Identifier CHECKBOX = Identifier.withDefaultNamespace("widget/checkbox");
@@ -60,8 +60,8 @@ final class FilterList<T> extends ObjectSelectionList<FilterList<T>.Row> {
 	private boolean disabled;
 
 	/**
-	 * The list adds and removes items of {@code required} as the player checks them, then calls {@code onChange}.
-	 * With {@code swatches}, each row shows a small square in the color that the function gives.
+	 * 玩家勾选时，列表在 {@code required} 中添加或移除项目，然后调用 {@code onChange}。
+	 * 使用 {@code swatches} 时，每行显示一个小方块，颜色由该函数给出。
 	 */
 	FilterList(
 		Minecraft minecraft, Collection<T> items, Set<T> required, Function<T, Component> names, @Nullable ToIntFunction<T> swatches, Runnable onChange
@@ -76,53 +76,53 @@ final class FilterList<T> extends ObjectSelectionList<FilterList<T>.Row> {
 		items.stream().map(Row::new).sorted(Comparator.comparing(row -> row.name.getString(), collator)).forEach(this::addEntry);
 	}
 
-	/** Shows the id of an item on hover, so two mods with the same name can be told apart. */
+	/** 悬停时显示项目的 id，以便区分同名的两个模组。 */
 	void setIds(Function<T, Component> ids) {
 		this.ids = ids;
 	}
 
-	/** Adds an item that every world has at the bottom of the list. */
+	/** 在列表底部添加一个每个世界都有的项目。 */
 	void addFixed(T item) {
 		this.addEntry(new Row(item, true));
 	}
 
-	/** A disabled list shows every row in gray, without marks, and its check boxes do not change. */
+	/** 禁用的列表将每行显示为灰色，没有标记，复选框也不会改变。 */
 	void setDisabled(boolean disabled) {
 		this.disabled = disabled;
 	}
 
-	/** The heading names the list and counts the items of the seed. */
+	/** 标题为列表命名，并统计种子拥有的项目数。 */
 	void setTitle(Component title) {
 		this.title = title;
 	}
 
-	/** The items of the shown seed, or null while there is none. */
+	/** 当前显示种子的项目；尚无种子时为 null。 */
 	void setPresent(@Nullable Set<T> present) {
 		this.present = present;
 	}
 
 	/**
-	 * How often a search saw each checked item, as a share from 0 to 1, or below 0 for too few seeds. Null shows nothing.
-	 * A rate of 0, or an item that {@code blocking} names, shows in red, as an item that holds a search back.
+	 * 搜索中见到每个勾选项的频率，为 0 到 1 的比例；种子太少时低于 0。null 不显示任何内容。
+	 * 比率为 0 或被 {@code blocking} 指名的项目显示为红色，表示它拖住了搜索。
 	 */
 	void setRates(@Nullable ToDoubleFunction<T> rates, Predicate<T> blocking) {
 		this.rates = rates;
 		this.blocking = blocking;
 	}
 
-	/** A click on the green mark of an item that the seed has calls the action instead of checking the item. */
+	/** 点击种子所拥有项目的绿色标记时，调用该操作而不是勾选该项。 */
 	void setMarkAction(@Nullable Consumer<T> markAction) {
 		this.markAction = markAction;
 	}
 
-	/** The item whose mark shows an outline, or null. */
+	/** 标记显示轮廓的项目，或 null。 */
 	void setHighlighted(@Nullable T highlighted) {
 		this.highlighted = highlighted;
 	}
 
 	/**
-	 * Lets the check boxes edit {@code set}, and calls {@code onEdit} after each change. Items that {@code editable}
-	 * refuses show in gray and do not change. Null goes back to the required items.
+	 * 让复选框编辑 {@code set}，每次更改后调用 {@code onEdit}。被 {@code editable} 拒绝的项目显示为灰色
+	 * 且不会改变。null 则回到必需项。
 	 */
 	void edit(@Nullable Set<T> set, Predicate<T> editable, Runnable onEdit) {
 		this.edited = set;
@@ -134,7 +134,7 @@ final class FilterList<T> extends ObjectSelectionList<FilterList<T>.Row> {
 		return this.edited != null ? this.edited : this.required;
 	}
 
-	/** The scrollbar sits inside the right edge of the list, and the rows stop before it. */
+	/** 滚动条位于列表右边缘内侧，行在其前面截止。 */
 	@Override
 	protected int scrollBarX() {
 		return this.getRight() - this.scrollbarWidth() - 1;
@@ -184,7 +184,7 @@ final class FilterList<T> extends ObjectSelectionList<FilterList<T>.Row> {
 		private final @Nullable T item;
 		private final Component name;
 		private final boolean fixed;
-		/** The left edge of the mark of the last frame, or -1 when the row shows none. */
+		/** 上一帧标记的左边缘；该行未显示标记时为 -1。 */
 		private int markX = -1;
 
 		Row(@Nullable T item) {
@@ -259,7 +259,7 @@ final class FilterList<T> extends ObjectSelectionList<FilterList<T>.Row> {
 				}
 				graphics.fill(right + 2, y - 2, right + 6, y + 2, HAS_MARK_COLOR);
 			}
-			// A name cut short to fit the column shows in full on hover.
+			// 为适应列宽而被截短的名称在悬停时完整显示。
 			if (hovered && this.item != null) {
 				List<Component> lines = new ArrayList<>();
 				if (!shown.equals(this.name.getString())) {
@@ -302,7 +302,7 @@ final class FilterList<T> extends ObjectSelectionList<FilterList<T>.Row> {
 		}
 	}
 
-	/** The text, cut short with dots when it is wider than the space. */
+	/** 文本，比空间宽时用省略号截短。 */
 	private static String fit(Font font, String text, int width) {
 		if (font.width(text) <= width) {
 			return text;

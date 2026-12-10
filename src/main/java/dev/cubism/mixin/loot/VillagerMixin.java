@@ -16,9 +16,8 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * A villager adds the trade set {@code cubism:<profession>/level_<level>} after the vanilla set of its level, in a
- * world with extra item sources. Other offers keep their vanilla chance. An armorer of level 2 always adds the heavy upgrade template,
- * in every world, because the heavy boots have no other recipe.
+ * 在启用了额外物品来源的世界中，村民会在其等级的原版交易组之后添加交易组 {@code cubism:<profession>/level_<level>}。
+ * 其他交易保持原版概率。2 级盔甲匠在每个世界中都会添加沉重升级模板，因为重靴没有其他配方。
  */
 @Mixin(Villager.class)
 public abstract class VillagerMixin {

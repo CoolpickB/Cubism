@@ -10,10 +10,10 @@ out/
 *.iml
 .vscode/
 
-# Secrets
+# 密钥
 cubeworld github token.txt
 *token*.txt
 world_phase1_backup/
 
-# Local compile-only copies of other mods (not redistributed)
+# 其他模组的本地仅编译副本（不再分发）
 libs/

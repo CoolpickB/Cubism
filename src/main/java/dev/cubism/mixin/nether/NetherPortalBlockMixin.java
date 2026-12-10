@@ -13,9 +13,9 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
 /**
- * Vanilla scales the storage position by 8 between the overworld and the Nether. Each cube stores its faces side by
- * side at its own spacing, so a scaled storage position lands on the wrong face. Between two cubes, a portal leads to
- * the same face at half or twice the distance from the face center.
+ * 原版在主世界和下界之间把存储坐标缩放 8 倍。每个立方体都按自己的间距把各面并排存储，
+ * 因此缩放后的存储坐标会落到错误的面上。在两个立方体之间，传送门通向同一个面，
+ * 距面中心的距离为一半或两倍。
  */
 @Mixin(NetherPortalBlock.class)
 public abstract class NetherPortalBlockMixin {

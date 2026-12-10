@@ -13,7 +13,7 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 
-/** A ghast shoots at a target across a seam where the target shows. The fireball crosses the seam in flight. */
+/** 恶魂会在目标显示的位置射击越过接缝的目标。火球在飞行中越过接缝。 */
 @Mixin(targets = "net.minecraft.world.entity.monster.Ghast$GhastShootFireballGoal")
 public abstract class GhastShootFireballGoalMixin {
 	@Shadow @Final private Ghast ghast;
@@ -22,7 +22,7 @@ public abstract class GhastShootFireballGoalMixin {
 	@WrapMethod(method = "tick")
 	private void cubism$targetShown(Operation<Void> original) {
 		LivingEntity target = this.ghast.getTarget();
-		// The ray must start from the real position, so that it tests the blocks of both faces.
+		// 射线必须从真实位置开始，这样它才会检测两个面的方块。
 		this.cubism$seesTarget = target != null && this.ghast.hasLineOfSight(target);
 		SeamInteraction.withTargetShown(this.ghast, target, original::call);
 	}

@@ -23,14 +23,14 @@ import org.spongepowered.asm.mixin.injection.At;
 import java.util.List;
 
 /**
- * A jigsaw structure is laid out on the flat plane of its face, and the part past an edge is folded onto the next face
- * (see {@link dev.cubism.worldgen.structure.FoldedStarts}). The fold opens a gap above an edge, so a house on both sides of it
- * would show a cut. The placer does not take such a piece and tries another one for the connector. A flat piece, such
- * as a road or a field, bends over the edge without a cut and stays. An underground structure folds about the diagonal
- * at the depth of its first piece (see {@link dev.cubism.worldgen.structure.SeamFold.Fold#atDepth}), and a structure in the
- * Nether cave folds each piece at its own height. Its passages cross the
- * diagonal, and a room must lie wholly on one face (see {@link WholeRooms#refusesChild}). The corner is refused for every
- * piece. Lithostitched has its own copy of the placer, see {@link dev.cubism.compat.lithostitched.mixin.StructurePoolGeneratorMixin}.
+ * 拼图结构在其所在面的平面上布局，越过棱的部分折叠到下一个面上
+ * （见 {@link dev.cubism.worldgen.structure.FoldedStarts}）。折叠会在棱的上方张开一道缝隙，因此横跨棱两侧的房屋
+ * 会显示出切口。放置器不接受这样的部件，而是为该连接器尝试另一个部件。平坦的部件，
+ * 如道路或田地，会越过棱弯折而不产生切口，因而保留。地下结构在其第一个部件的深度处绕对角线折叠
+ * （见 {@link dev.cubism.worldgen.structure.SeamFold.Fold#atDepth}），而
+ * 下界洞穴中的结构在每个部件自身的高度处折叠。其通道会穿过
+ * 对角线，而房间必须完整地位于一个面上（见 {@link WholeRooms#refusesChild}）。每个部件都会拒绝角落。
+ * Lithostitched 有自己的放置器副本，见 {@link dev.cubism.compat.lithostitched.mixin.StructurePoolGeneratorMixin}。
  */
 @Mixin(targets = "net.minecraft.world.level.levelgen.structure.pools.JigsawPlacement$Placer")
 public abstract class JigsawPlacerMixin {

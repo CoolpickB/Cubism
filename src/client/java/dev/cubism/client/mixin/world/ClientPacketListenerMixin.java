@@ -32,17 +32,16 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * A move across a seam is too far to interpolate, so vanilla puts the old position on the new one. The entity then
- * stands still until the next tick, a skip of a frame or two. Here the old position goes through the same face
- * motion, and the entity moves on smoothly in the new region.
+ * 跨接缝的移动距离太远而无法插值，因此原版把旧位置设为新位置。于是实体会静止到下一刻，
+ * 跳过一两帧。这里旧位置经过相同的面变换，实体在新区域中平滑地继续移动。
  */
 @Mixin(ClientPacketListener.class)
 public abstract class ClientPacketListenerMixin {
-	/** A seam crossing moves the entity less than this far from where the face motion puts it, in blocks. */
+	/** 跨接缝时，实体与面变换所放置的位置之间的偏移小于此距离，单位为方块。 */
 	@Unique private static final double MAX_CROSSING_JUMP = 8.0;
-	/** The carried positions, from the {@code setPos} call to the {@code setOldPosAndRot} call that follows it. */
+	/** 被携带的位置，从 {@code setPos} 调用到其后的 {@code setOldPosAndRot} 调用。 */
 	@Unique private static CrossingCarts.@Nullable Carried cubism$crossed;
-	/** Whether the vehicle of the player just crossed and turned the player with it, until vanilla places the rider. */
+	/** 玩家的载具是否刚刚跨越并带着玩家一起旋转，直到原版放置骑乘者为止。 */
 	@Unique private static boolean cubism$riderCarried;
 
 	@Inject(method = "handleLogin", at = @At("TAIL"))
@@ -50,7 +49,7 @@ public abstract class ClientPacketListenerMixin {
 		LoadTrace.event("client: login packet handled");
 	}
 
-	/** Vanilla runs the handler again on the main thread. The first run, on the network thread, does not reach the end. */
+	/** 原版会在主线程上再次运行处理器。第一次运行在网络线程上，不会执行到末尾。 */
 	@Inject(method = "handleLevelChunkWithLight", at = @At("TAIL"))
 	private void cubism$countChunk(CallbackInfo ci) {
 		LoadTraceClient.CHUNK_PACKETS.incrementAndGet();
@@ -100,9 +99,9 @@ public abstract class ClientPacketListenerMixin {
 	}
 
 	/**
-	 * Puts an entity back where it was, carried into the new region, and eases it to where the server put it, as vanilla
-	 * eases an ordinary move. A minecart goes from the rail before an edge to the rail across it, a block or two along
-	 * the curve, and its client lags behind the server: the snap moved the rider and turned the edge camera at once.
+	 * 把实体放回其原来所在的位置（已携带到新区域），并像原版平滑普通移动那样，将其平滑过渡到服务端放置的位置。
+	 * 矿车会从棱前的铁轨走到棱另一侧的铁轨，沿弯道走一两个方块，而其客户端落后于服务端：
+	 * 瞬间跳变会立即移动骑乘者并旋转棱处的相机。
 	 */
 	@Unique
 	private static void cubism$easeFrom(Entity entity, CrossingCarts.Carried carried, float yRot, float xRot) {
@@ -113,8 +112,8 @@ public abstract class ClientPacketListenerMixin {
 		Vec3 target = entity.position();
 		entity.setPos(carried.position());
 		entity.setOldPosAndRot(carried.old(), yRot, xRot);
-		// The experimental minecart physics eases on through its steps, and the steps the server sends next end where
-		// it put the cart. Eased to that place, the cart went back a block on the steps that were left, and the rider bobbed.
+		// 实验性矿车物理会沿其步骤继续平滑，而服务端接下来发送的步骤终止于它放置矿车的位置。
+		// 平滑到那个位置后，矿车会在剩余步骤上后退一个方块，骑乘者也会上下晃动。
 		if (entity instanceof AbstractMinecart cart) {
 			if (cart.getBehavior() instanceof NewMinecartBehavior) {
 				return;
@@ -130,9 +129,8 @@ public abstract class ClientPacketListenerMixin {
 	}
 
 	/**
-	 * The server turns the look of a rider, but the client ignores the position and look the server sends a player who
-	 * rides. The rider then kept the look and the last positions of the old region: the view turned 90 degrees at once
-	 * and the camera went through the void between the regions for a tick.
+	 * 服务端会旋转骑乘者的视角，但客户端会忽略服务端发送给骑乘中玩家的位置和视角。于是骑乘者
+	 * 保留了旧区域的视角和最后位置：视图立即旋转 90 度，相机在一刻内穿过区域之间的虚空。
 	 */
 	@Unique
 	private static void cubism$carryRider(Entity vehicle, int from, int to, double pivotY) {
@@ -143,7 +141,7 @@ public abstract class ClientPacketListenerMixin {
 		}
 	}
 
-	/** Vanilla puts the last position of the rider on the new one, and the camera stood still for a tick. */
+	/** 原版把骑乘者的最后位置设为新位置，相机会静止一刻。 */
 	@WrapOperation(method = {"handleTeleportEntity", "handleEntityPositionSync"}, at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/LocalPlayer;setOldPosAndRot()V"))
 	private void cubism$keepCarriedRider(LocalPlayer player, Operation<Void> original) {
 		if (!cubism$riderCarried) {
@@ -153,9 +151,8 @@ public abstract class ClientPacketListenerMixin {
 	}
 
 	/**
-	 * Steps of the experimental minecart physics in another region than the steps before them are of a crossing that
-	 * the cart drawn here has not reached yet, see {@link CrossingCarts#crossWhenThere}. They go back into the region
-	 * of the cart until it gets there.
+	 * 实验性矿车物理中，与之前的步骤位于不同区域的步骤属于此处绘制的矿车尚未到达的跨越，
+	 * 参见 {@link CrossingCarts#crossWhenThere}。在矿车到达之前，这些步骤会移回矿车所在的区域。
 	 */
 	@Inject(method = "handleMinecartAlongTrack", at = @At(value = "INVOKE", target = "Ljava/util/List;addAll(Ljava/util/Collection;)Z", shift = At.Shift.AFTER))
 	private void cubism$holdMinecartSteps(ClientboundMoveMinecartPacket packet, CallbackInfo ci, @Local AbstractMinecart cart, @Local NewMinecartBehavior behavior) {
@@ -183,30 +180,30 @@ public abstract class ClientPacketListenerMixin {
 	}
 
 	/**
-	 * Where the entity was and its old position, carried into the new region, or null when the move from
-	 * {@code before} is no seam crossing.
+	 * 实体原来所在的位置及其旧位置（已携带到新区域）；若从 {@code before} 开始的移动
+	 * 不是跨接缝，则为 null。
 	 */
 	@Unique
 	private static CrossingCarts.@Nullable Carried cubism$carried(Entity entity, Vec3 before, Vec3 oldBefore) {
 		SeamLayout layout = SeamLayout.of(entity.level());
 		int[] m = layout == null ? null : SeamInteraction.regionMotion(layout, before.x, before.z, entity.getX(), entity.getZ());
-		// A minecart eases to the positions the server sent over the next ticks, and the teleport does not stop that.
-		// The cart then went on to a target in the old region: back to it, or on a line through the void between them.
+		// 矿车会在接下来的几刻中平滑移向服务端发送的位置，而传送不会停止这一过程。
+		// 于是矿车会继续驶向旧区域中的目标：要么回到那里，要么沿着穿过两区域间虚空的直线前进。
 		if (m != null) {
 			entity.getInterpolation().cancel();
-			// The client draws a cart of the experimental physics up to three ticks behind the server, before the edge.
-			// Moved to the new region at once, it went on along its steps past the diagonal there: it lay flat on the
-			// wall of the edge, and the rider sat out of it. It stays and crosses when it gets there.
+			// 客户端绘制实验性物理的矿车时，最多比服务端落后三刻，位于棱之前。
+			// 若立即移到新区域，它会沿着其步骤在那里越过对角线继续前进：它平躺在棱的墙面上，
+			// 骑乘者坐在矿车外面。因此它会留在原处，到达时再跨越。
 			if (entity instanceof AbstractMinecart cart && cart.getBehavior() instanceof NewMinecartBehavior && !cart.isLocalInstanceAuthoritative()) {
 				CrossingCarts.holdCrossing(cart, SeamInteraction.regionFace(layout, before.x, before.z), SeamInteraction.regionFace(layout, entity.getX(), entity.getZ()));
-				// Vanilla puts the last position of the rider on its place now, and the camera stood still for a tick.
+				// 原版现在把骑乘者的最后位置设为其当前位置，相机会静止一刻。
 				cubism$riderCarried = entity.hasIndirectPassenger(Minecraft.getInstance().player);
 				return new CrossingCarts.Carried(before, oldBefore, null);
 			}
 			cubism$carryRider(entity, SeamInteraction.regionFace(layout, before.x, before.z), SeamInteraction.regionFace(layout, entity.getX(), entity.getZ()), before.y + entity.getBbHeight() / 2.0);
 		}
 		double maxSqr = MAX_CROSSING_JUMP * MAX_CROSSING_JUMP;
-		// A new entity has no old position yet: it is at the origin.
+		// 新实体还没有旧位置：它位于原点。
 		Vec3 turned = m == null ? null : SeamCrossing.turnedFeet(m, entity, before);
 		if (turned == null || turned.distanceToSqr(entity.position()) > maxSqr || oldBefore.distanceToSqr(before) > maxSqr) {
 			return null;
@@ -215,15 +212,15 @@ public abstract class ClientPacketListenerMixin {
 	}
 
 	/**
-	 * The way along the rail that a cart of the old physics left, turned into the new region, or null. The cart stands
-	 * still for a few ticks after a crossing while the client waits for the server, and without a way it drew flat.
+	 * 旧物理的矿车离开时沿铁轨的路径，已转入新区域，或为 null。跨越后客户端等待服务端时，
+	 * 矿车会静止几刻，若没有路径，它会被平放绘制。
 	 */
 	@Unique
 	private static @Nullable Vec3 cubism$turnedRail(int[] m, Entity entity, Vec3 before) {
 		if (!(entity instanceof AbstractMinecart cart) || !(cart.getBehavior() instanceof OldMinecartBehavior)) {
 			return null;
 		}
-		// The way of vanilla, from the front to the back, but by the shape: a point 0.3 blocks along can be past the rail.
+		// 原版的路径，从前到后，但按形状计算：沿路径 0.3 个方块处的点可能已越过铁轨。
 		BlockPos pos = BlockPos.containing(before);
 		BlockState state = cart.level().getBlockState(pos.below()).is(BlockTags.RAILS) ? cart.level().getBlockState(pos.below()) : cart.level().getBlockState(pos);
 		if (!BaseRailBlock.isRail(state)) {

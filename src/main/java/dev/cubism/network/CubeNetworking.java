@@ -42,12 +42,12 @@ public final class CubeNetworking {
 	private CubeNetworking() {}
 
 	/**
-	 * The version of the payloads of this class. Raise it when a payload changes its format, so that a client and a
-	 * server with different formats refuse the join with a message, instead of failing to read a payload in play.
+	 * 本类中载荷的版本。当某个载荷改变其格式时提高它，这样格式不同的客户端和
+	 * 服务器会带着消息拒绝加入，而不是在游戏中读取载荷失败。
 	 */
 	public static final int PROTOCOL_VERSION = 1;
 
-	/** Sent while a client configures. A client with another protocol version leaves, see {@link #PROTOCOL_VERSION}. */
+	/** 在客户端配置期间发送。协议版本不同的客户端会离开，见 {@link #PROTOCOL_VERSION}。 */
 	public record ProtocolPayload(int version, String modVersion) implements CustomPacketPayload {
 		public static final Type<ProtocolPayload> TYPE = new Type<>(Identifier.fromNamespaceAndPath(CubismMod.MOD_ID, "protocol"));
 		public static final StreamCodec<ByteBuf, ProtocolPayload> CODEC = StreamCodec.composite(
@@ -66,7 +66,7 @@ public final class CubeNetworking {
 		return FabricLoader.getInstance().getModContainer(CubismMod.MOD_ID).orElseThrow().getMetadata().getVersion().getFriendlyString();
 	}
 
-	/** The eye of the camera for one item use, as an offset from the feet. See {@link ItemAim}. */
+	/** 一次物品使用时摄像机的眼睛位置，以相对于脚部的偏移表示。见 {@link ItemAim}。 */
 	public record ItemEyePayload(int sequence, Vec3 offset) implements CustomPacketPayload {
 		public static final Type<ItemEyePayload> TYPE = new Type<>(Identifier.fromNamespaceAndPath(CubismMod.MOD_ID, "item_eye"));
 		public static final StreamCodec<RegistryFriendlyByteBuf, ItemEyePayload> CODEC = StreamCodec.composite(
@@ -82,8 +82,8 @@ public final class CubeNetworking {
 	}
 
 	/**
-	 * Tells the client the shape of the cube of every cube level of the server. A level that is not in it has no cube,
-	 * such as the vanilla Nether of a world made before the cube Nether.
+	 * 告知客户端服务器每个立方体 level 的立方体形状。不在其中的 level 没有立方体，
+	 * 例如在立方体下界出现之前创建的世界中的原版下界。
 	 */
 	public record SeamPayload(Map<ResourceKey<Level>, SeamLayout.Shape> cubes) implements CustomPacketPayload {
 		public static final Type<SeamPayload> TYPE = new Type<>(Identifier.fromNamespaceAndPath(CubismMod.MOD_ID, "seam"));
@@ -99,7 +99,7 @@ public final class CubeNetworking {
 			HashMap::new, ResourceKey.streamCodec(Registries.DIMENSION), SHAPE_CODEC
 		).map(SeamPayload::new, SeamPayload::cubes);
 
-		/** The layouts of the cubes, built as the server built them. */
+		/** 各立方体的布局，按服务器构建它们的方式构建。 */
 		public Map<ResourceKey<Level>, SeamLayout> layouts() {
 			Map<ResourceKey<Level>, SeamLayout> layouts = new HashMap<>();
 			this.cubes.forEach((dimension, shape) -> layouts.put(dimension, SeamLayout.of(shape)));
@@ -112,7 +112,7 @@ public final class CubeNetworking {
 		}
 	}
 
-	/** The coarse map of the surface for the view from space, see {@link dev.cubism.worldgen.PlanetMap}. */
+	/** 用于太空视图的表面粗略地图，见 {@link dev.cubism.worldgen.PlanetMap}。 */
 	public record PlanetPayload(byte[] data) implements CustomPacketPayload {
 		public static final Type<PlanetPayload> TYPE = new Type<>(Identifier.fromNamespaceAndPath(CubismMod.MOD_ID, "planet"));
 		public static final StreamCodec<RegistryFriendlyByteBuf, PlanetPayload> CODEC = StreamCodec.composite(
@@ -127,8 +127,8 @@ public final class CubeNetworking {
 	}
 
 	/**
-	 * A moving piston block next to a seam. The client runs piston moves itself, but it does not see the blocks across a
-	 * seam, so it cannot make the moving blocks that come from or go to the next face.
+	 * 接缝旁边的移动中的活塞方块。客户端会自行运行活塞移动，但它看不到接缝另一侧的
+	 * 方块，因此无法生成来自下一个面或去往下一个面的移动方块。
 	 */
 	public record MovingBlockPayload(BlockPos pos, BlockState pistonState, BlockState movedState, Direction direction, boolean extending, boolean source)
 		implements CustomPacketPayload {
@@ -155,9 +155,9 @@ public final class CubeNetworking {
 	private static final List<PendingMovingBlock> PENDING_MOVING_BLOCKS = new ArrayList<>();
 
 	/**
-	 * Sends the moving block at the end of the level tick. The piston block event goes out when it runs, and the client
-	 * runs the move itself, which ends or removes the moving blocks that it finds in front of the piston. A moving block
-	 * that came before the event would be lost.
+	 * 在 level 刻结束时发送移动方块。活塞方块事件在运行时发出，客户端
+	 * 自行运行移动，这会结束或移除它在活塞前方找到的移动方块。在事件之前
+	 * 到达的移动方块会丢失。
 	 */
 	public static void sendMovingBlock(ServerLevel level, PistonMovingBlockEntity moving) {
 		PENDING_MOVING_BLOCKS.add(new PendingMovingBlock(level, new MovingBlockPayload(
@@ -177,9 +177,9 @@ public final class CubeNetworking {
 	}
 
 	/**
-	 * Sends the shape of the cube with the level info of a join, a respawn or a change of dimension. ServerReplay builds
-	 * each snapshot of a recording as a join of its own that the join event does not see, and it records only what goes
-	 * through the connection of the player. A replay without this payload shows six wedges in a row.
+	 * 在加入、重生或切换维度时，随 level 信息一起发送立方体的形状。ServerReplay 把录制的
+	 * 每个快照构建为一次独立的加入，加入事件看不到它，并且它只记录经过
+	 * 玩家连接的内容。没有此载荷的回放会显示一排六个楔形。
 	 */
 	public static void sendSeam(ServerPlayer player, MinecraftServer server) {
 		Map<ResourceKey<Level>, SeamLayout.Shape> cubes = cubes(server);
@@ -195,7 +195,7 @@ public final class CubeNetworking {
 				return;
 			}
 			if (!ServerConfigurationNetworking.canSend(handler, ProtocolPayload.TYPE)) {
-				// Not translated: a client without Cubism has none of its translations.
+				// 不翻译：没有 Cubism 的客户端没有它的任何翻译。
 				handler.disconnect(Component.literal("This server needs Cubism " + modVersion() + " on your client too."));
 				return;
 			}
@@ -225,7 +225,7 @@ public final class CubeNetworking {
 
 		ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
 			if (SeamLayout.of(server.overworld()) != null) {
-				// The map is made in the background and goes out when it is ready.
+				// 地图在后台生成，准备好后再发出。
 				PlanetMap.of(server.overworld()).thenAccept(data -> server.execute(() -> {
 					if (handler.getPlayer().connection == handler) {
 						ServerPlayNetworking.send(handler.getPlayer(), new PlanetPayload(data));

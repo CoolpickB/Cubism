@@ -10,9 +10,9 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * Voxy keeps the matrices of the last frame for the shader pack itself, apart from the ones of Iris that
- * {@link IrisCrossingMatrixMixin} carries over a crossing. The pack reprojects the reflections on the water of the levels of
- * detail with them, and they jumped for a frame when the camera crossed to the next face.
+ * Voxy 为光影包自行保存上一帧的矩阵，与 {@link IrisCrossingMatrixMixin} 在跨越时
+ * 延续的 Iris 矩阵是分开的。光影包用它们重投影细节层级水面上的
+ * 反射，而当相机跨到下一个面时，它们会跳变一帧。
  */
 @Mixin(targets = "me.cortex.voxy.client.iris.VoxyUniforms$PreviousMat", remap = false)
 public abstract class VoxyPreviousMatrixMixin {

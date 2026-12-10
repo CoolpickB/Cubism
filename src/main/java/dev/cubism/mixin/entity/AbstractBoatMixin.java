@@ -17,9 +17,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * Boats add their own pull in {@code floatBoat}, not in {@code applyGravity}. In the air over an edge, that pull turns
- * to the edge pull, as for other entities. Without it, a boat that falls off an edge crosses the diagonal back and
- * forth.
+ * 船在 {@code floatBoat} 中而不是 {@code applyGravity} 中添加自己的引力。在棱上方的空中，该引力会像其他实体一样
+ * 转为棱的引力。如果没有这一处理，从棱上落下的船会在对角线两侧来回穿越。
  */
 @Mixin(AbstractBoat.class)
 public abstract class AbstractBoatMixin {
@@ -36,9 +35,9 @@ public abstract class AbstractBoatMixin {
 	}
 
 	/**
-	 * Over a rounded edge the sea stands in steps. Vanilla counts a boat as under water when water anywhere over its
-	 * wide box reaches above its top, and the water of the next higher step did, so the boat sank at each step. On the
-	 * curve only the water over the middle of the boat counts; the higher step then lifts the boat as a water level.
+	 * 在圆角的棱上方，海面呈台阶状。原版在其宽大包围盒上方任意位置的水高于船顶时，就认为船处于水下，
+	 * 而更高一级台阶的水正是如此，因此船在每一级台阶处都会下沉。在曲面上，只有船中部上方的水才计入；
+	 * 于是更高一级的台阶会把船抬升到该水位。
 	 */
 	@Inject(method = "isUnderwater", at = @At("HEAD"), cancellable = true)
 	private void cubism$underwaterOnCurve(CallbackInfoReturnable<AbstractBoat.Status> cir) {

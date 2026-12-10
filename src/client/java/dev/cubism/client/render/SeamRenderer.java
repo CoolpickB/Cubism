@@ -61,10 +61,9 @@ import java.util.Set;
 import java.util.WeakHashMap;
 
 /**
- * Draws the chunks of neighbor faces that the server sends across seams. Each neighbor face G is drawn with the
- * rigid motion that maps the storage frame of G onto the storage frame of the camera face F, so G appears folded
- * over the shared cube edge. The vanilla view area only covers the square around the camera, so these sections
- * live here. They use the vanilla compile queue and the vanilla terrain draw code.
+ * 绘制服务端跨接缝发送的相邻面区块。每个相邻面 G 都以一个刚体变换绘制，该变换将 G 的存储坐标系映射到相机所在面
+ * F 的存储坐标系上，因此 G 看起来像是沿共享的立方体棱折过来的。原版视野区域只覆盖相机周围的正方形，
+ * 所以这些区段存放在这里。它们使用原版的编译队列和原版的地形绘制代码。
  */
 public final class SeamRenderer {
 	private static final int COMPILES_PER_FRAME = 16;
@@ -74,63 +73,60 @@ public final class SeamRenderer {
 	private static final Long2ObjectMap<SeamSection> sections = new Long2ObjectOpenHashMap<>();
 	private static final LongLinkedOpenHashSet dirtySections = new LongLinkedOpenHashSet();
 	/**
-	 * Meshes that change owner when the camera crosses a seam, so the terrain shows while the new owner compiles.
-	 * {@code handover} keeps seam meshes until the vanilla view area has a section at their position.
-	 * {@code adopted} keeps vanilla meshes until their chunk arrives here as a seam chunk.
+	 * 相机跨越接缝时更换所有者的网格，使新所有者编译期间地形依然显示。
+	 * {@code handover} 保留接缝网格，直到原版视野区域在其位置上有区段为止。
+	 * {@code adopted} 保留原版网格，直到其区块作为接缝区块到达这里为止。
 	 */
 	private static final Long2ObjectMap<SeamSection> handover = new Long2ObjectOpenHashMap<>();
 	private static final Long2ObjectMap<SeamSection> adopted = new Long2ObjectOpenHashMap<>();
-	/** A kept mesh that finds no new owner in this many frames is released. */
+	/** 被保留的网格若在这么多帧内找不到新所有者，就会被释放。 */
 	private static final int KEEP_FRAMES = 200;
 	private static int frame;
 	private static int lastCameraFace = -1;
 	/**
-	 * Vanilla sections that took a seam mesh, with the frame when they took it. Vanilla adds a section to its
-	 * visible list a few frames after its chunk arrives, so the seam pass draws it until then.
+	 * 接收了接缝网格的原版区段，以及接收时的帧。原版会在区块到达几帧之后才将区段加入其可见列表，
+	 * 因此在那之前由接缝阶段绘制它。
 	 */
 	private static final Map<SectionRenderDispatcher.RenderSection, Integer> bridging = new IdentityHashMap<>();
 	/**
-	 * Vanilla sections that got a finished seam mesh for their own position. When the server moves the chunk center
-	 * after a crossing, vanilla rebuilt every section of the new face at once, these too, and the frames around it
-	 * stuttered. Their first rebuild is skipped. See {@link #keepsSeamMesh}.
+	 * 为自身位置获得了已完成接缝网格的原版区段。服务端在跨越后移动区块中心时，原版会一次性重建新面的所有区段，
+	 * 包括这些区段，导致前后几帧卡顿。它们的第一次重建会被跳过。见 {@link #keepsSeamMesh}。
 	 */
 	private static final Set<SectionRenderDispatcher.RenderSection> meshFromSeam = Collections.newSetFromMap(new IdentityHashMap<>());
 	private static @Nullable SectionRenderDispatcher dispatcher;
-	/** The seam draws of the current frame, one per neighbor face that has sections. */
+	/** 当前帧的接缝绘制，每个有区段的相邻面一个。 */
 	public static final List<SeamDraw> frameDraws = new ArrayList<>();
 
 	/**
-	 * The sections of one face, and the global uniforms with the camera in the frame of that face. The terrain shader
-	 * measures the fog from the position before the model-view matrix, so the camera must be exact in the frame of the
-	 * face, fraction included. With the camera of the camera face, the fog of a folded face moved by up to a block
-	 * whenever the camera crossed one.
+	 * 一个面的区段，以及将相机置于该面坐标系中的全局 uniform。地形着色器根据模型视图矩阵之前的位置计算雾，
+	 * 因此相机在该面坐标系中必须精确，包括小数部分。若使用相机所在面的相机，折叠面的雾会在相机每跨过一个方块时
+	 * 移动最多一个方块。
 	 */
 	public record SeamDraw(ChunkSectionsToRender sections, GpuBuffer globals, double distance) {}
 
-	/** What the frame gave the global uniforms, for the uniforms of each face. See {@link #keepGlobals}. */
+	/** 本帧提供给全局 uniform 的内容，用于每个面的 uniform。见 {@link #keepGlobals}。 */
 	private record FrameGlobals(int width, int height, double glintAlpha, long gameTime, float partialTicks, int menuBlurRadius, boolean useRgss) {}
 	private static @Nullable FrameGlobals frameGlobals;
 	private static final GlobalSettingsUniform[] faceGlobals = new GlobalSettingsUniform[SeamLayout.FACES.length];
 	private static boolean writingFaceGlobals;
 
 	/**
-	 * The camera in the frame of each region this frame, null for a region not drawn. Translucent quads sort by the
-	 * distance to the camera, and a section of another face sorted from the camera in storage drew its ice and water
-	 * in the wrong order. Read by the compile threads. See {@link #sortCamera}.
+	 * 本帧中相机在每个区域坐标系中的位置，未绘制的区域为 null。半透明四边形按到相机的距离排序，而另一个面的区段
+	 * 若以存储中的相机排序，其冰和水会以错误的顺序绘制。由编译线程读取。见 {@link #sortCamera}。
 	 */
 	private static volatile Vec3[] sortCameras = new Vec3[SeamLayout.SPACE + 1];
 	private static @Nullable BlockPos lastSortBlock;
 
-	/** The motion into the camera frame of each seam block entity state of the current frame. */
+	/** 当前帧中每个接缝方块实体状态到相机坐标系的变换。 */
 	private static final Map<BlockEntityRenderState, int[]> blockEntityMotions = new IdentityHashMap<>();
-	/** The motion into the camera frame of each entity state of another face region in the current frame. */
+	/** 当前帧中另一个面区域的每个实体状态到相机坐标系的变换。 */
 	private static final Map<EntityRenderState, int[]> entityMotions = new IdentityHashMap<>();
 
 	private SeamRenderer() {}
 
 	/**
-	 * The section position each compiled mesh was made for. Weak keys, so a mesh leaves the map when it is released.
-	 * Workers add entries while the render thread reads them.
+	 * 每个已编译网格所对应的区段位置。使用弱键，因此网格被释放时会离开映射。
+	 * 工作线程添加条目，同时渲染线程读取它们。
 	 */
 	public static final Map<CompiledSectionMesh, Long> COMPILED_FOR = Collections.synchronizedMap(new WeakHashMap<>());
 
@@ -140,7 +136,7 @@ public final class SeamRenderer {
 		}
 		chunks.add(pos.pack());
 		pendingChunks.add(pos.pack());
-		// The border faces of a neighbor chunk were built against a missing chunk.
+		// 相邻区块的边界面是在缺少某个区块的情况下构建的。
 		markChunkDirty(pos.x() - 1, pos.z());
 		markChunkDirty(pos.x() + 1, pos.z());
 		markChunkDirty(pos.x(), pos.z() - 1);
@@ -148,8 +144,8 @@ public final class SeamRenderer {
 	}
 
 	/**
-	 * Marks the sections across the seams of a chunk dirty, in every face that touches it. Those sections read
-	 * the blocks of this chunk at their wedge boundary, and may have been built before it arrived.
+	 * 在每个接触该区块的面中，将跨越该区块接缝的区段标记为脏。这些区段在其楔形边界处读取该区块的方块，
+	 * 并且可能在该区块到达之前就已构建。
 	 */
 	public static void markAcrossSeamsDirty(ChunkPos pos) {
 		SeamLayout layout = SeamClient.layout;
@@ -162,7 +158,7 @@ public final class SeamRenderer {
 		LongOpenHashSet targets = new LongOpenHashSet();
 		for (int x = pos.getMinBlockX(); x <= pos.getMaxBlockX(); x++) {
 			for (int z = pos.getMinBlockZ(); z <= pos.getMaxBlockZ(); z++) {
-				// The first block under the wedge boundary of the column, which belongs to the neighbor face.
+				// 该列楔形边界之下的第一个方块，它属于相邻面。
 				int y = layout.centerY + Math.max(Math.abs(x - offset), Math.abs(z)) - 1;
 				if (y >= level.getMinY() && y <= level.getMaxY() && layout.ownerStorage(x, y, z, owner)) {
 					targets.add(SectionPos.asLong(SectionPos.blockToSectionCoord(owner[0]), SectionPos.blockToSectionCoord(owner[1]), SectionPos.blockToSectionCoord(owner[2])));
@@ -181,21 +177,19 @@ public final class SeamRenderer {
 	private static final Long2ObjectMap<int[][]> acrossRanges = new Long2ObjectOpenHashMap<>();
 
 	/**
-	 * Marks the sections across the seam of a dirty section dirty too, because they mesh against its blocks and
-	 * light. Only a section that its wedge boundary passes through has such sections. The part of the section
-	 * outside its wedge, grown by one block, maps to a box in each owner face. That box can span three sections per
-	 * axis, so every section in its range is marked. The diagonal planes cut the part outside the wedge, so its
-	 * extent comes from all blocks on the surface of the grown section, not from the corners alone: a part that holds
-	 * only one corner still reaches along the edges from it, into other sections of the owner face. The guard stops
-	 * the marks from bouncing back across the seam.
+	 * 将跨越脏区段接缝的区段也标记为脏，因为它们依据其方块和光照来生成网格。只有楔形边界穿过的区段才有这样的
+	 * 区段。区段中位于其楔形之外的部分（向外扩展一个方块）在每个所有者面中映射为一个盒子。该盒子在每个轴上可跨越
+	 * 三个区段，因此其范围内的每个区段都会被标记。对角平面会切割楔形之外的部分，因此其范围由扩展后区段表面上的
+	 * 所有方块得出，而不只是由角点得出：只包含一个角的部分仍会从该角沿棱延伸，进入所有者面的其他区段。
+	 * 守卫用于阻止标记跨接缝反弹回来。
 	 */
 	public static void markAcrossSeamDirty(int sectionX, int sectionY, int sectionZ, boolean playerChanged) {
 		SeamLayout layout = SeamClient.layout;
 		if (layout == null || markingAcross) {
 			return;
 		}
-		// Light updates mark the same sections many times while chunks load, and the ranges depend only on the
-		// position of the section, so each section works them out once.
+		// 区块加载时，光照更新会多次标记相同的区段，而范围只取决于区段的位置，
+		// 因此每个区段只计算一次。
 		int[][] ranges = acrossRanges.computeIfAbsent(SectionPos.asLong(sectionX, sectionY, sectionZ), node -> rangesAcross(layout, sectionX, sectionY, sectionZ));
 		if (ranges.length == 0) {
 			return;
@@ -220,7 +214,7 @@ public final class SeamRenderer {
 		}
 	}
 
-	/** Per owner face, the min and max section coordinates on each axis, or no ranges for a section with none. */
+	/** 对每个所有者面，各轴上的最小和最大区段坐标；没有范围的区段则不含范围。 */
 	private static int[][] rangesAcross(SeamLayout layout, int sectionX, int sectionY, int sectionZ) {
 		int minX = SectionPos.sectionToBlockCoord(sectionX) - 1;
 		int minY = SectionPos.sectionToBlockCoord(sectionY) - 1;
@@ -232,8 +226,8 @@ public final class SeamRenderer {
 				outsideCorners++;
 			}
 		}
-		// The wedge and the box are convex, so with all corners inside the wedge the whole box is. With all corners
-		// and the center outside, the whole section is outside its wedge and draws nothing.
+		// 楔形和盒子都是凸的，因此所有角点都在楔形内时整个盒子都在楔形内。所有角点
+		// 和中心都在外部时，整个区段位于其楔形之外，不绘制任何内容。
 		if (outsideCorners == 0 || outsideCorners == 8 && outside(layout, minX + 9, minY + 9, minZ + 9, owner)) {
 			return NO_RANGES;
 		}
@@ -261,7 +255,7 @@ public final class SeamRenderer {
 		return ranges;
 	}
 
-	/** True when a storage position is outside its wedge, with the position of the real block in {@code owner}. */
+	/** 当存储坐标位于其楔形之外时为 true，真实方块的位置写入 {@code owner}。 */
 	private static boolean outside(SeamLayout layout, int x, int y, int z, int[] owner) {
 		return layout.ownerStorage(x, y, z, owner) && (owner[0] != x || owner[1] != y || owner[2] != z);
 	}
@@ -283,8 +277,7 @@ public final class SeamRenderer {
 	}
 
 	/**
-	 * The section positions of a chunk column. A crossing moves thousands of chunks at once, so a chunk looks up its
-	 * sections by position, not by a scan of all sections.
+	 * 一个区块列的区段位置。一次跨越会同时移动数千个区块，因此区块按位置查找其区段，而不是扫描所有区段。
 	 */
 	private static long[] sectionNodes(int chunkX, int chunkZ) {
 		ClientLevel level = Minecraft.getInstance().level;
@@ -298,7 +291,7 @@ public final class SeamRenderer {
 		return nodes;
 	}
 
-	/** The chunk is now in the vanilla view area. Its seam meshes show there until vanilla compiles its own. */
+	/** 该区块现在位于原版视野区域中。在原版编译出自己的网格之前，其接缝网格会显示在那里。 */
 	public static void onChunkMovedToVanilla(ChunkPos pos) {
 		if (SeamClient.SODIUM) {
 			return;
@@ -330,8 +323,8 @@ public final class SeamRenderer {
 	}
 
 	/**
-	 * The chunk left the vanilla view area for the seam store. With a large view distance, many vanilla sections keep
-	 * their position across a crossing, so their meshes stay for the seam renderer here, not in {@link #onVanillaSectionMoving}.
+	 * 该区块离开原版视野区域，进入接缝存储。视距较大时，许多原版区段在跨越前后保持其位置，
+	 * 因此它们的网格在这里留给接缝渲染器，而不是在 {@link #onVanillaSectionMoving} 中。
 	 */
 	public static void onChunkMovedToSeam(ChunkPos pos) {
 		if (SeamClient.SODIUM) {
@@ -354,10 +347,9 @@ public final class SeamRenderer {
 	}
 
 	/**
-	 * When the two faces are next to each other in storage, the view squares before and after a crossing overlap.
-	 * Vanilla sections of the old face in the overlap do not move, and vanilla stops drawing them at once, but their
-	 * chunks reach the seam store only when the server moves the chunk center a few frames later. Their meshes go to
-	 * the seam renderer now, so that the old face does not disappear for those frames.
+	 * 当两个面在存储中相邻时，跨越前后的视野正方形会重叠。重叠部分中旧面的原版区段不会移动，原版也会立即停止
+	 * 绘制它们，但它们的区块要等到几帧之后服务端移动区块中心时才会到达接缝存储。它们的网格现在就交给接缝渲染器，
+	 * 这样旧面在这几帧中不会消失。
 	 */
 	private static void adoptOtherFaceSections(@Nullable ViewArea viewArea, SeamLayout layout, int cameraFace) {
 		if (viewArea == null) {
@@ -376,10 +368,9 @@ public final class SeamRenderer {
 	}
 
 	/**
-	 * Called before a vanilla section moves to {@code newNode}. When the section leaves the face region of its new
-	 * position, or its face is no longer the camera face, its chunk is about to become a seam chunk, so the mesh stays
-	 * for the seam renderer. The second case is a crossing where the view square moves along z in storage: from WEST
-	 * to SOUTH, the WEST sections at the shared edge wrap to new z positions in the WEST region.
+	 * 在原版区段移动到 {@code newNode} 之前调用。当该区段离开其新位置的面区域，或其面不再是相机所在面时，
+	 * 其区块即将成为接缝区块，因此网格保留给接缝渲染器。第二种情况是视野正方形在存储中沿 z 移动的跨越：
+	 * 从 WEST 到 SOUTH 时，位于共享棱处的 WEST 区段会在 WEST 区域中环绕到新的 z 位置。
 	 */
 	public static void onVanillaSectionMoving(SectionRenderDispatcher.RenderSection section, long newNode) {
 		meshFromSeam.remove(section);
@@ -422,12 +413,12 @@ public final class SeamRenderer {
 		}
 	}
 
-	/** True once for a section with a mesh from the seam renderer, which then needs no rebuild for its new position. */
+	/** 对于拥有来自接缝渲染器网格的区段，仅返回一次 true，之后该区段无需为新位置重建。 */
 	public static boolean keepsSeamMesh(SectionRenderDispatcher.RenderSection section) {
 		return !meshFromSeam.isEmpty() && meshFromSeam.remove(section);
 	}
 
-	/** Moves the mesh with its GPU buffers, which the dispatcher keys by mesh. The target shows it at once, with no fade-in. */
+	/** 连同 GPU 缓冲一起移动网格，调度器以网格为键管理这些缓冲。目标会立即显示它，没有淡入。 */
 	private static void moveMesh(SectionRenderDispatcher.RenderSection from, SectionRenderDispatcher.RenderSection to) {
 		((RenderSectionAccessor) to).cubism$setSectionMesh(from.sectionMesh.getAndSet(CompiledSectionMesh.UNCOMPILED));
 		((RenderSectionAccessor) to).cubism$setUploadedTime(1L);
@@ -461,15 +452,15 @@ public final class SeamRenderer {
 		}
 		long node = SectionPos.asLong(sectionX, sectionY, sectionZ);
 		if (sections.containsKey(node)) {
-			// While chunks load, light updates keep hundreds of sections in the queue. A changed block would wait
-			// behind them, so its section goes first.
+			// 区块加载时，光照更新会使队列中保持数百个区段。被修改的方块会排在
+			// 它们后面等待，因此其区段优先处理。
 			if (urgent) {
 				dirtySections.addAndMoveToFirst(node);
 			} else {
 				dirtySections.add(node);
 			}
 		} else if (chunks.contains(ChunkPos.pack(sectionX, sectionZ))) {
-			// A block placed in an empty section gives the section its first geometry.
+			// 放置在空区段中的方块会为该区段带来第一个几何体。
 			pendingChunks.add(ChunkPos.pack(sectionX, sectionZ));
 		}
 	}
@@ -499,7 +490,7 @@ public final class SeamRenderer {
 		dispatcher = null;
 	}
 
-	/** Forgets all chunks. Called when the client leaves the level. */
+	/** 忘记所有区块。在客户端离开世界时调用。 */
 	public static void clear() {
 		reset();
 		acrossRanges.clear();
@@ -508,9 +499,9 @@ public final class SeamRenderer {
 	}
 
 	/**
-	 * Compiles waiting sections, then builds one draw per neighbor face with {@code prepare}: the vanilla method
-	 * that turns {@code LevelRenderer.visibleSections} into a draw for a model-view matrix. Sections that show
-	 * outside {@code frustum}, which is in the frame of the camera face, are not drawn.
+	 * 编译等待中的区段，然后用 {@code prepare} 为每个相邻面构建一次绘制：这是将
+	 * {@code LevelRenderer.visibleSections} 转换为某个模型视图矩阵下绘制的原版方法。显示在
+	 * {@code frustum}（位于相机所在面的坐标系中）之外的区段不会被绘制。
 	 */
 	public static void prepareFrame(
 		LevelRenderer levelRenderer, Matrix4fc modelView, BlockPos cameraBlock, Vec3 cameraPos, Frustum frustum, Preparer prepare
@@ -546,7 +537,7 @@ public final class SeamRenderer {
 			for (SectionRenderDispatcher.RenderSection section : vanillaVisible) {
 				bridging.remove(section);
 			}
-			// A crossing back to another face leaves sections that only draw right on the face they were bridged on.
+			// 跨越回另一个面会留下一些区段，它们只在其被桥接的那个面上才能正确绘制。
 			bridging.entrySet().removeIf(entry -> frame - entry.getValue() > KEEP_FRAMES
 				|| layout.regionOfX(SectionPos.sectionToBlockCoord(SectionPos.x(entry.getKey().getSectionNode()))) != cameraFace);
 		}
@@ -556,11 +547,11 @@ public final class SeamRenderer {
 		lastSortBlock = cameraBlock;
 		TranslucencyPointOfView pointOfView = new TranslucencyPointOfView();
 		try {
-			// Sections of the camera face show here only for the few frames after a crossing, before the chunks of the
-			// new face reach the vanilla view area. Kept meshes of the old face show until their chunks arrive.
+			// 相机所在面的区段只在跨越后的几帧里显示在这里，即新面的区块到达原版视野区域之前。
+			// 旧面被保留的网格会一直显示，直到其区块到达。
 			for (int face = 0; face < SeamLayout.FACES.length; face++) {
-				// The opposite face shares no seam with the camera face. It shows only within the render distance, near
-				// the core or in open dimensions. Out of range its sections can be left over from a quick second crossing.
+				// 对面与相机所在面不共享接缝。它只在渲染距离内显示，即靠近核心
+				// 或在开放维度中。超出范围时，其区段可能是快速第二次跨越遗留下来的。
 				int[] shown = layout.motion(face, cameraFace);
 				if (shown[4] == -1 && !SeamClient.seesOpposite(layout, cameraPos, Minecraft.getInstance().options.getEffectiveRenderDistance() * 16.0)
 					|| SeamClient.faceHidden(layout, cameraPos, face)) {
@@ -587,7 +578,7 @@ public final class SeamRenderer {
 					}
 				}
 				if (sorted && visible.size() > 1) {
-					// Vanilla lists its sections nearest first and draws the translucent layer from the end, back to front.
+					// 原版按由近及远列出其区段，并从末尾开始由后向前绘制半透明层。
 					Vec3 camera = transform.camera;
 					visible.sort(Comparator.comparingDouble(section -> {
 						long node = section.getSectionNode();
@@ -604,7 +595,7 @@ public final class SeamRenderer {
 					frameDraws.add(new SeamDraw(prepare.prepare(new Matrix4f(modelView).mul(transform.rotation)), globalsFor(face, camera), distance));
 				}
 			}
-			// Water writes depth, so the water of a nearer face drawn first hides the water of a farther face.
+			// 水会写入深度，因此先绘制的较近面的水会遮住较远面的水。
 			frameDraws.sort(Comparator.comparingDouble(SeamDraw::distance).reversed());
 		} finally {
 			sortCameras = cameras;
@@ -614,9 +605,8 @@ public final class SeamRenderer {
 	}
 
 	/**
-	 * Vanilla resorts only the sections in its own view area, so the seam sections follow its rule here, after the
-	 * camera moved to another block: resort when the camera is level with the section on an axis, when it is near, or
-	 * when it went to another side of it.
+	 * 原版只对其自身视野区域内的区段重新排序，因此接缝区段在相机移动到另一个方块后在这里遵循同样的规则：
+	 * 当相机在某个轴上与区段齐平、靠近区段，或移动到区段的另一侧时重新排序。
 	 */
 	private static void resortIfTurned(SeamSection section, TranslucencyPointOfView pointOfView, Vec3 camera) {
 		boolean near = section.storageOrigin.offset(8, 8, 8).closerToCenterThan(camera, 32);
@@ -626,7 +616,7 @@ public final class SeamRenderer {
 		}
 	}
 
-	/** The camera that the translucent quads of a section sort by: the camera in the frame of its face. */
+	/** 区段的半透明四边形排序所依据的相机：位于其面坐标系中的相机。 */
 	public static Vec3 sortCamera(Vec3 camera, long sectionNode) {
 		SeamLayout layout = SeamClient.layout;
 		if (layout == null) {
@@ -637,9 +627,8 @@ public final class SeamRenderer {
 	}
 
 	/**
-	 * Vanilla draws its sections at their storage position, which is right only in the camera face. After a crossing,
-	 * the chunks of the old face stay in the vanilla store until the server moves the chunk center. A block or light
-	 * update in those frames compiles their sections again, and vanilla drew them floating in the new face.
+	 * 原版在其存储坐标处绘制区段，这只在相机所在面中是正确的。跨越之后，旧面的区块会留在原版存储中，直到服务端
+	 * 移动区块中心。在这些帧中的方块或光照更新会重新编译它们的区段，原版就会把它们绘制成漂浮在新面中。
 	 */
 	public static void hideOtherFacesFromVanilla(LevelRenderer levelRenderer, Vec3 cameraPos) {
 		SeamLayout layout = SeamClient.layout;
@@ -652,13 +641,12 @@ public final class SeamRenderer {
 	}
 
 	/**
-	 * True when a section of a neighbor face shows in a chunk column of the camera face that the server sends but the
-	 * client does not have yet. The neighbor terrain shows below the ground of the camera face near a seam, and while
-	 * that ground loads, it showed through the hole, or floated with nothing around it.
+	 * 当相邻面的区段显示在相机所在面中一个服务端会发送但客户端尚未拥有的区块列中时为 true。在接缝附近，相邻面的
+	 * 地形显示在相机所在面的地面之下，而在该地面加载期间，它会透过空洞显示出来，或在周围空无一物时漂浮着。
 	 */
 	private static boolean groundMissing(ClientLevel level, SeamLayout layout, int cameraFace, AABB box) {
-		// The view radius of the player on the server is its requested render distance, capped by the server. One
-		// chunk less leaves out the edge of the square, where the chunks may never come.
+		// 服务端上玩家的视野半径是其请求的渲染距离，受服务端上限约束。少一个
+		// 区块可以排除正方形的边缘，那里的区块可能永远不会到来。
 		int radius = Math.clamp(Minecraft.getInstance().options.renderDistance().get(), 2, Math.max(2, SeamClient.serverViewRadius)) - 1;
 		int minX = SectionPos.blockToSectionCoord(Mth.floor(box.minX + 0.5));
 		int maxX = SectionPos.blockToSectionCoord(Mth.floor(box.maxX - 0.5));
@@ -678,17 +666,16 @@ public final class SeamRenderer {
 		return false;
 	}
 
-	/** The box of a section where it shows in the camera face, for the motion {@code m} into that face. */
+	/** 对于进入相机所在面的变换 {@code m}，区段在该面中显示位置的盒子。 */
 	private static AABB shownBox(int[] m, BlockPos origin) {
 		Vec3 min = Vec3.atLowerCornerOf(origin);
 		return new AABB(SeamInteraction.move(m, min), SeamInteraction.move(m, min.add(16.0, 16.0, 16.0)));
 	}
 
 	/**
-	 * Adds the block entities of seam sections, such as chests and signs, which vanilla draws apart from the
-	 * terrain. Vanilla culls a block entity by its distance to the dispatcher camera, so the dispatcher gets the
-	 * camera in the frame of each face for its block entities. The kept and bridged meshes of a crossing bring their
-	 * block entities too, or banners and signs vanish while the terrain around them shows.
+	 * 添加接缝区段的方块实体，例如箱子和告示牌，原版会将它们与地形分开绘制。原版按方块实体到调度器相机的距离
+	 * 剔除它，因此调度器会为其方块实体获得位于每个面坐标系中的相机。跨越时被保留和桥接的网格也会带上它们的
+	 * 方块实体，否则旗帜和告示牌会在周围地形仍显示时消失。
 	 */
 	public static void extractBlockEntities(BlockEntityRenderDispatcher dispatcher, Vec3 cameraPos, float partialTicks, List<BlockEntityRenderState> out) {
 		if (SeamClient.SODIUM) {
@@ -736,9 +723,8 @@ public final class SeamRenderer {
 	}
 
 	/**
-	 * Adds the entities of other face regions, such as item frames and mobs that the server sends across seams.
-	 * Vanilla culls them, because the frustum and the distance check use the stored position. Here the distance
-	 * check uses the camera moved into the frame of the entity, and the frustum is skipped.
+	 * 添加其他面区域的实体，例如服务端跨接缝发送的物品展示框和生物。原版会剔除它们，因为视锥体和距离检查使用的是
+	 * 存储位置。这里的距离检查使用移动到实体坐标系中的相机，并跳过视锥体检查。
 	 */
 	public static void extractEntities(ClientLevel level, EntityRenderDispatcher dispatcher, Vec3 cameraPos, DeltaTracker deltaTracker, List<EntityRenderState> out) {
 		entityMotions.clear();
@@ -752,8 +738,8 @@ public final class SeamRenderer {
 			if (face < 0 || face == cameraFace || SeamClient.faceHidden(layout, cameraPos, face)) {
 				continue;
 			}
-			// The renderer lerps from the old position. A new entity has it at the origin until it ticks, so vanilla sets
-			// it on the first frame. A torn one is snapped too, as the frame between would draw it out in the sky.
+			// 渲染器从旧位置开始插值。新实体在其第一次刻之前旧位置位于原点，因此原版会在第一帧设置它。
+			// 被撕裂的实体也会直接跳到位，因为两者之间的那一帧会把它绘制到天空中。
 			if (entity.tickCount == 0 || torn(entity)) {
 				entity.xOld = entity.getX();
 				entity.yOld = entity.getY();
@@ -761,8 +747,8 @@ public final class SeamRenderer {
 			}
 			Vec3 camera = SeamInteraction.move(layout.motion(cameraFace, face), cameraPos);
 			if (entity.shouldRender(camera.x, camera.y, camera.z)) {
-				// As in vanilla, a frozen entity stays at its position. The running partial tick moved it back and forth
-				// between its last two positions while a replay was paused.
+				// 与原版一样，冻结的实体保持在原位。回放暂停时，持续变化的部分刻曾使它
+				// 在最后两个位置之间来回移动。
 				EntityRenderState state = dispatcher.extractEntity(entity, deltaTracker.getGameTimeDeltaPartialTick(!level.tickRateManager().isEntityFrozen(entity)));
 				out.add(state);
 				if (SeamClient.ENTITY_CULLING) {
@@ -774,12 +760,12 @@ public final class SeamRenderer {
 	}
 
 	/**
-	 * An entity whose last-frame position is far from its position, as after a crossing that its old position did not
-	 * follow, such as two crossings at a corner. The frame between the two would draw it somewhere on the line between
-	 * two faces, which is out in the sky. Vanilla snaps moves this long, so such an entity only waits for its next tick.
+	 * 上一帧位置与当前位置相距很远的实体，例如经历了一次其旧位置没有跟随的跨越，像在角上连续两次跨越。两者之间的那
+	 * 一帧会将它绘制在两个面之间连线上的某处，也就是天空中。原版对这么长的移动会直接跳到位，因此这样的实体只需等待
+	 * 下一刻。
 	 */
 	public static boolean torn(Entity entity) {
-		// The renderer lerps from xOld. Vanilla sets it for a new entity only after this check.
+		// 渲染器从 xOld 开始插值。原版只有在这项检查之后才为新实体设置它。
 		double dx = entity.getX() - entity.xOld;
 		double dy = entity.getY() - entity.yOld;
 		double dz = entity.getZ() - entity.zOld;
@@ -789,8 +775,8 @@ public final class SeamRenderer {
 	private static final double TORN_DISTANCE = 64.0;
 
 	/**
-	 * Runs an extraction of the block entities of other faces past the view check of Entity Culling, which tests their
-	 * stored position, far to the side of the camera.
+	 * 让其他面方块实体的提取绕过 Entity Culling 的可见性检查，该检查测试的是它们的存储位置，
+	 * 远在相机的一侧。
 	 */
 	public static void extractPastCulling(Runnable extract) {
 		if (SeamClient.ENTITY_CULLING) {
@@ -800,7 +786,7 @@ public final class SeamRenderer {
 		}
 	}
 
-	/** True for an entity that {@link #extractEntities} draws instead of vanilla. */
+	/** 对于由 {@link #extractEntities} 代替原版绘制的实体为 true。 */
 	public static boolean inOtherRegion(Entity entity, double cameraX, double cameraZ) {
 		return inOtherRegion(entity.getX(), entity.getZ(), cameraX, cameraZ);
 	}
@@ -820,8 +806,8 @@ public final class SeamRenderer {
 	}
 
 	/**
-	 * Moves the pose from the frame of another face to the camera frame. With {@code faceShading}, the normals keep
-	 * the frame of their own face, because the seam terrain keeps the shading that its own face gives it.
+	 * 将姿态从另一个面的坐标系移动到相机坐标系。使用 {@code faceShading} 时，法线保持其自身面的坐标系，
+	 * 因为接缝地形保持其自身面赋予它的着色。
 	 */
 	public static Quaternionf motionRotation(int[] m) {
 		return new Quaternionf().setFromNormalized(new Matrix3f(m[0], m[3], m[6], m[1], m[4], m[7], m[2], m[5], m[8]));
@@ -837,14 +823,12 @@ public final class SeamRenderer {
 	}
 
 	/**
-	 * Lights an entity or block entity whose middle is at the storage position by the up there, as terrain is lit, see
-	 * {@link CubeShade}: on the flat part of a face by the up of the face, over an edge by the up of the rounded surface,
-	 * with the same curve. A minecart over an edge leans half way between the two faces, and with the up of its face its
-	 * shade changed at once when it crossed into the other region.
+	 * 按存储坐标处的上方来照亮中心位于该处的实体或方块实体，与地形的光照方式相同，见 {@link CubeShade}：
+	 * 在面的平坦部分按面的上方，在棱上方按圆化表面的上方，使用相同的曲线。位于棱上方的矿车在两个面之间倾斜一半，
+	 * 若使用其所在面的上方，它在跨入另一个区域时着色会突然改变。
 	 *
-	 * <p>The level lights turn with the up that the camera shows, see {@link SeamClient#lightFrame}, which the held item
-	 * needs, so this turn is cancelled. Right after the camera crossed a seam, that up is still the up of the old face,
-	 * and the entities of the new face were lit from the side until the turn eased out.
+	 * <p>世界光源随相机显示的上方旋转，见 {@link SeamClient#lightFrame}，手持物品需要这样，因此这里会抵消该旋转。
+	 * 相机刚跨越接缝时，那个上方仍是旧面的上方，新面的实体曾从侧面被照亮，直到旋转缓和结束。
 	 */
 	public static void keepOwnLight(PoseStack poseStack, double x, double y, double z) {
 		SeamLayout layout = SeamClient.layout;
@@ -862,12 +846,11 @@ public final class SeamRenderer {
 	}
 
 	/**
-	 * A turn about the up for the lights of entities and held items, for a frame of {@code region} whose up is
-	 * {@code up}. The frames of two faces share the up on a diagonal, but differ by a turn about it of 0, 90 or 180
-	 * degrees, as they come from other storage axes. The lights lean to the side, so at a crossing they came from
-	 * another side at once and the held item went lighter or darker. Each face turns its lights by half that difference
-	 * times the tilt toward the edge over 45 degrees. The tilt on one side is 90 degrees less the tilt on the other, so
-	 * the lights of the two faces agree over the whole turn, and over the flat part of a face they are the lights of vanilla.
+	 * 绕上方的旋转，用于实体和手持物品的光源，适用于上方为 {@code up} 的 {@code region} 坐标系。两个面的坐标系
+	 * 在对角线上共享上方，但由于来自不同的存储轴，它们之间相差绕上方 0、90 或 180 度的旋转。光源是倾斜到一侧的，
+	 * 因此跨越时它们会突然来自另一侧，手持物品也随之变亮或变暗。每个面将其光源旋转该差值的一半，乘以朝向棱的
+	 * 倾斜角除以 45 度。一侧的倾斜角等于 90 度减去另一侧的倾斜角，因此两个面的光源在整个旋转过程中保持一致，
+	 * 而在面的平坦部分上就是原版的光源。
 	 */
 	public static Quaternionf lightTwist(@Nullable SeamLayout layout, int region, Vector3f up) {
 		if (layout == null || region < 0 || region == SeamLayout.SPACE) {
@@ -881,9 +864,9 @@ public final class SeamRenderer {
 	}
 
 	/**
-	 * The turn about the up between the view frames of a region and of the face across its edge {@code edge} (a storage
-	 * direction), on the diagonal. Of a 180 degree turn either sign is right, so it comes from the face of the lower
-	 * index and the other face takes the negative: the two sides must turn half of it each in opposite ways.
+	 * 在对角线上，一个区域的视图坐标系与跨越其棱 {@code edge}（一个存储方向）的那个面的视图坐标系之间绕上方的旋转。
+	 * 对于 180 度旋转，任一符号都是正确的，因此它取自索引较小的面，另一个面取其负值：两侧必须各以相反方向
+	 * 旋转一半。
 	 */
 	private static float edgeTwist(SeamLayout layout, int region, Vector3f edge) {
 		if (edge.lengthSquared() == 0.0F) {
@@ -894,7 +877,7 @@ public final class SeamRenderer {
 			r[0] * edge.x + r[1] * edge.y + r[2] * edge.z, r[3] * edge.x + r[4] * edge.y + r[5] * edge.z, r[6] * edge.x + r[7] * edge.y + r[8] * edge.z);
 		int other = SeamLayout.indexOf(across);
 		if (other < region) {
-			// The edge seen from the other face points where the up of this face goes.
+			// 从另一个面看到的棱指向本面上方所指的方向。
 			Vector3f back = motionRotation(layout.motion(region, other)).transform(new Vector3f(0.0F, 1.0F, 0.0F));
 			return -edgeTwist(layout, other, region, back);
 		}
@@ -910,7 +893,7 @@ public final class SeamRenderer {
 		return (float) Math.atan2(-side.z, side.x);
 	}
 
-	/** Remembers the motion into the camera frame for a block entity state that Sodium extracted from a seam section. */
+	/** 为 Sodium 从接缝区段中提取的方块实体状态记录进入相机坐标系的变换。 */
 	public static void setBlockEntityMotion(BlockEntityRenderState state, int[] motion) {
 		blockEntityMotions.put(state, motion);
 	}
@@ -919,7 +902,7 @@ public final class SeamRenderer {
 		blockEntityMotions.clear();
 	}
 
-	/** The motion into the camera frame for a block entity state of a seam section, or null for a vanilla state. */
+	/** 接缝区段方块实体状态进入相机坐标系的变换；原版状态则为 null。 */
 	public static int @Nullable [] blockEntityMotion(BlockEntityRenderState state) {
 		return blockEntityMotions.get(state);
 	}
@@ -966,7 +949,7 @@ public final class SeamRenderer {
 		ChunkSectionsToRender prepare(Matrix4fc modelView);
 	}
 
-	/** A section of a neighbor face. It draws at its storage position, against the camera in the frame of its face. */
+	/** 相邻面的一个区段。它在其存储坐标处绘制，相对于其面坐标系中的相机。 */
 	private static final class SeamSection extends SectionRenderDispatcher.RenderSection {
 		final BlockPos storageOrigin;
 		int keptSince;
@@ -977,21 +960,21 @@ public final class SeamRenderer {
 		}
 	}
 
-	/** Called as the frame writes the global uniforms. The uniforms of the faces are written after it, and not kept. */
+	/** 在帧写入全局 uniform 时调用。各面的 uniform 在其之后写入，且不会保留。 */
 	public static void keepGlobals(int width, int height, double glintAlpha, long gameTime, float partialTicks, int menuBlurRadius, boolean useRgss) {
 		if (!writingFaceGlobals) {
 			frameGlobals = new FrameGlobals(width, height, glintAlpha, gameTime, partialTicks, menuBlurRadius, useRgss);
 		}
 	}
 
-	/** The global uniforms of the frame with the camera at {@code camera} in the frame of a face. */
+	/** 本帧的全局 uniform，其中相机位于某个面坐标系中的 {@code camera} 处。 */
 	private static GpuBuffer globalsFor(int face, Vec3 camera) {
 		FrameGlobals frame = frameGlobals;
 		GpuBuffer vanilla = RenderSystem.getGlobalSettingsUniform();
 		if (faceGlobals[face] == null) {
 			faceGlobals[face] = new GlobalSettingsUniform();
 		}
-		// The update also makes its buffer the global one, which the rest of the frame must not see.
+		// 该更新还会使其缓冲成为全局缓冲，而帧的其余部分不能看到它。
 		writingFaceGlobals = true;
 		try {
 			faceGlobals[face].update(frame.width(), frame.height(), frame.glintAlpha(), frame.gameTime(), frame.partialTicks(), frame.menuBlurRadius(), camera, frame.useRgss());
@@ -1003,10 +986,9 @@ public final class SeamRenderer {
 	}
 
 	/**
-	 * The motion {@code s_F = R s_G + t} from the storage frame of face G to the storage frame of face F, from
-	 * {@link SeamLayout#motion}: {@code camera} is the camera in the frame of G, and {@code rotation} turns positions
-	 * relative to it into the frame of F. The integer part is subtracted before the fraction, as vanilla does, so the
-	 * camera stays exact at any distance from the origin.
+	 * 从面 G 的存储坐标系到面 F 的存储坐标系的变换 {@code s_F = R s_G + t}，来自
+	 * {@link SeamLayout#motion}：{@code camera} 是 G 坐标系中的相机，{@code rotation} 将相对于它的位置转换到
+	 * F 的坐标系中。与原版一样，先减去整数部分再减小数部分，因此相机在距原点任意距离处都保持精确。
 	 */
 	private record FaceTransform(Vec3 camera, Matrix4f rotation) {
 		static FaceTransform of(SeamLayout layout, int faceF, int faceG, BlockPos cameraBlock, Vec3 cameraPos) {

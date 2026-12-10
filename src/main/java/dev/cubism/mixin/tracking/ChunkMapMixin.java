@@ -29,7 +29,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import java.util.List;
 
-/** Sends a player the neighbor-face chunks that it can see across seams, together with the vanilla square. */
+/** 向玩家发送其能跨接缝看到的相邻面区块，连同原版的正方形范围。 */
 @Mixin(ChunkMap.class)
 public abstract class ChunkMapMixin {
 	private static final int SEAM_HOLD_CHUNKS = 4;
@@ -73,16 +73,16 @@ public abstract class ChunkMapMixin {
 		}
 		ci.cancel();
 		int viewDistance = this.getPlayerViewDistance(player);
-		// Vanilla counts the distance from the chunk of the player, which reaches about one chunk further than the
-		// distance from the player itself. Without the extra chunk, the far ring of a face showed only while the player
-		// stood on that face.
+		// 原版从玩家所在区块起算距离，这比从玩家本身起算多出约一个区块。
+		// 没有这个额外区块时，某个面的远环只有在玩家站在该面上时
+		// 才会显示。
 		int seamDistance = viewDistance + 1;
 		LongOpenHashSet seamChunks = new LongOpenHashSet();
 		layout.collectNeighborChunks(player.getBlockX(), player.getBlockY(), player.getBlockZ(), seamDistance, seamChunks);
 		if (player.getChunkTrackingView() instanceof SeamTrackingView previous) {
-			// A chunk that just left the distance stays for a few chunks of walking, so that moving along an edge does
-			// not drop and send the chunks at the border of the distance again and again. The square of the face that
-			// the player just left stays too, so that a crossing does not drop it and send it again as seam chunks.
+			// 刚离开距离范围的区块会在玩家再走几个区块的路程内保留，这样沿棱移动时
+			// 不会反复丢弃并重新发送距离边界处的区块。玩家刚离开的那个面的正方形
+			// 也会保留，这样穿越时不会丢弃它、再把它作为接缝区块重新发送。
 			LongOpenHashSet loose = new LongOpenHashSet();
 			layout.collectNeighborChunks(player.getBlockX(), player.getBlockY(), player.getBlockZ(), seamDistance + SEAM_HOLD_CHUNKS, loose);
 			previous.forEach(pos -> {
@@ -111,7 +111,7 @@ public abstract class ChunkMapMixin {
 		}
 	}
 
-	/** Vanilla diffs only two square views. For any other pair it drops every chunk and sends every chunk again. */
+	/** 原版只对两个正方形视野求差。对于其他任何组合，它会丢弃所有区块并重新发送所有区块。 */
 	@Inject(method = "applyChunkTrackingView", at = @At("HEAD"), cancellable = true)
 	private void cubism$applySeamView(ServerPlayer player, ChunkTrackingView next, CallbackInfo ci) {
 		ChunkTrackingView previous = player.getChunkTrackingView();
@@ -129,14 +129,14 @@ public abstract class ChunkMapMixin {
 		player.setChunkTrackingView(next);
 	}
 
-	// A player near a seam counts as close to the spawn chunks across it, at the distance the seam shows.
+	// 接缝附近的玩家会被视为接近接缝另一侧的出生点区块，距离按接缝所显示的计算。
 	@ModifyExpressionValue(method = "playerIsCloseEnoughForSpawning", at = @At(value = "INVOKE", target = "Lnet/minecraft/server/level/ServerPlayer;position()Lnet/minecraft/world/phys/Vec3;"))
 	private Vec3 cubism$playerInChunkRegion(Vec3 position, @Local(argsOnly = true) ChunkPos pos) {
 		SeamLayout layout = SeamLayout.of(this.level);
 		return layout == null ? position : SeamInteraction.intoRegionOf(layout, position, pos.getMiddleBlockX(), pos.getMiddleBlockZ());
 	}
 
-	// The ticket count of vanilla only knows players in the same storage area. FALSE goes to the exact distance check.
+	// 原版的加载票计数只认识同一存储区域中的玩家。FALSE 会转到精确的距离检查。
 	@ModifyExpressionValue(
 		method = {"anyPlayerCloseEnoughForSpawning", "getPlayersCloseForSpawning"},
 		at = @At(value = "INVOKE", target = "Lnet/minecraft/server/level/ChunkMap$DistanceManager;hasPlayersNearby(J)Lnet/minecraft/util/TriState;")

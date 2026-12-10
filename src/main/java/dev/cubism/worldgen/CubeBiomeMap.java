@@ -21,25 +21,24 @@ import java.util.Set;
 import java.util.function.BooleanSupplier;
 
 /**
- * The biomes of a cube world for one seed, without generating any terrain, for the preview of the Customize screen. The
- * climate comes from the same noise router as the generator, rewritten for the cube, so the map matches the world.
+ * 某个种子下立方体世界的生物群系，无需生成任何地形，用于自定义界面的预览。气候来自与生成器相同、并为立方体
+ * 改写过的噪声路由器，所以地图与世界一致。
  *
- * <p>Each face is a grid of cells, as seen from outside the cube: cell (s, t) is at {@code a * u + b * v + n * r} from
- * the center, with u growing with s and v with t, and a, b from {@link CubePregen#viewAxes}. The surface biome of a
- * cell is chosen with a depth of 0, which is the depth at the terrain surface. Cave biomes come from two layers under
- * the surface on a coarser grid.
+ * <p>每个面是一个单元格网格，从立方体外部观察：单元格 (s, t) 位于距中心 {@code a * u + b * v + n * r} 处，
+ * u 随 s 增大，v 随 t 增大，a、b 来自 {@link CubePregen#viewAxes}。单元格的地表生物群系以深度 0 选取，即地形
+ * 表面处的深度。洞穴生物群系来自表面以下两个层，使用更粗的网格。
  */
 public final class CubeBiomeMap {
-	/** Cave layers, as heights of a vanilla world. The cube maps its crust onto the vanilla heights. */
+	/** 洞穴层，以原版世界的高度表示。立方体将其地壳映射到原版高度上。 */
 	private static final int[] CAVE_LAYERS_VANILLA_Y = {0, -40};
 	private static final int CAVE_STEP = 4;
 
 	public final int cells;
-	/** Surface biome of each face and cell, at index {@code s * cells + t}. */
+	/** 每个面和单元格的地表生物群系，位于索引 {@code s * cells + t}。 */
 	public final Holder<Biome>[][] surface;
-	/** Every biome on the surface or in the cave layers. */
+	/** 地表或洞穴层中的每个生物群系。 */
 	public final Set<Holder<Biome>> present;
-	/** The biomes of {@link #present} on each face, by face index. A face that a search did not sample is empty. */
+	/** 每个面上 {@link #present} 中的生物群系，按面索引排列。搜索未采样的面为空。 */
 	public final List<Set<Holder<Biome>>> presentOnFace;
 
 	private CubeBiomeMap(int cells, Holder<Biome>[][] surface, Set<Holder<Biome>> present, List<Set<Holder<Biome>>> presentOnFace) {
@@ -49,13 +48,13 @@ public final class CubeBiomeMap {
 		this.presentOnFace = presentOnFace;
 	}
 
-	/** The two axes of a face as the map lays it out. */
+	/** 地图布置某个面时所用的两条轴。 */
 	public static Vec3i[] axes(int face) {
 		Vec3i[] view = CubePregen.viewAxes(SeamLayout.FACES[face]);
 		return new Vec3i[] {view[0], view[1]};
 	}
 
-	/** The climate of one seed. Making it builds every noise of the seed, so a search makes one for each seed it tries. */
+	/** 一个种子的气候。创建它会构建该种子的所有噪声，所以搜索为它尝试的每个种子各创建一个。 */
 	public static final class Sampler {
 		private final MultiNoiseBiomeSource biomes;
 		private final RandomState randomState;
@@ -90,15 +89,15 @@ public final class CubeBiomeMap {
 			return this.seed;
 		}
 
-		/** The surface biome at a block position of the level, in cube coordinates with the cube centered on its center height. */
+		/** level 中某方块位置的地表生物群系，以立方体坐标表示，立方体以其中心高度为中心。 */
 		public Holder<Biome> surfaceBiomeAt(int x, int y, int z) {
 			return this.surfaceBiome(new int[] {x, y, z});
 		}
 
 		/**
-		 * Samples the cube with {@code cells} cells along each face edge. Returns null when {@code stop} becomes true.
-		 * With {@code wanted}, sampling ends after the face where the last wanted biome turns up: a search needs no more
-		 * than that, and the map it gets has no surface after that face.
+		 * 沿每条面棱以 {@code cells} 个单元格采样立方体。{@code stop} 变为 true 时返回 null。
+		 * 给定 {@code wanted} 时，采样在最后一个所需生物群系出现的面之后结束：搜索不需要更多，
+		 * 而它得到的地图在该面之后没有地表。
 		 */
 		@SuppressWarnings("unchecked")
 		public @Nullable CubeBiomeMap sample(int cells, @Nullable Set<Holder<Biome>> wanted, BooleanSupplier stop) {
@@ -145,8 +144,7 @@ public final class CubeBiomeMap {
 		}
 
 		/**
-		 * The cave biomes under a surface position of the level, on the layers that {@link #sample} looks at. The normal
-		 * is that of the face that the position is on.
+		 * level 中某地表位置下方的洞穴生物群系，位于 {@link #sample} 查看的那些层上。法线是该位置所在面的法线。
 		 */
 		public List<Holder<Biome>> caveBiomesBelow(int[] surface, Vec3i normal) {
 			List<Holder<Biome>> found = new ArrayList<>();
@@ -179,7 +177,7 @@ public final class CubeBiomeMap {
 			return this.rules == null ? this.biomes.getNoiseBiome(target) : this.rules.atCube(p[0], p[1], p[2], target);
 		}
 
-		/** A block position of the level at {@code a * u + b * v + n * height} from the cube center. */
+		/** level 中距立方体中心 {@code a * u + b * v + n * height} 处的方块位置。 */
 		private int[] point(Vec3i[] axes, Vec3i n, double u, double v, double height) {
 			Vec3i a = axes[0];
 			Vec3i b = axes[1];
