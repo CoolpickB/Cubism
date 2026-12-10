@@ -1,11 +1,11 @@
 package dev.cubism.client.compat.iris;
 
 import com.mojang.renderpearl.api.textures.GpuTextureView;
+import dev.cubism.compat.CompatMixinPlugin;
 import net.caffeinemc.mods.sodium.client.render.chunk.RenderSectionManager;
 import net.caffeinemc.mods.sodium.client.render.chunk.UniformBufferManager;
-import net.fabricmc.loader.api.FabricLoader;
-import net.fabricmc.loader.api.Version;
-import net.fabricmc.loader.api.VersionParsingException;
+import net.irisshaders.iris.mixinterface.ShadowRenderListAccess;
+import net.irisshaders.iris.shadows.ShadowRenderingState;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -16,62 +16,41 @@ import org.jspecify.annotations.Nullable;
 public final class IrisLink {
 	private IrisLink() {}
 
-	private static final IrisCompat NOOP = new IrisCompat() {
-		@Override
-		public @Nullable GpuTextureView skyColor() { return null; }
-
-		@Override
-		public boolean shadowsActive() { return false; }
-
-		@Override
-		public void setShadowScope(RenderSectionManager[] managers, UniformBufferManager[] uniforms, boolean shadow) {}
-	};
-	private static final IrisCompat instance = select();
-
-	private static IrisCompat select() {
-		return FabricLoader.getInstance()
-				.getModContainer("iris")
-				.map(container -> {
-					Version version = container.getMetadata().getVersion();
-					String friendly = version.getFriendlyString();
-					boolean is1117;
-					try {
-						is1117 = version.compareTo(Version.parse("1.11.7")) == 0 || friendly.startsWith("1.11.7");
-					} catch (VersionParsingException ignored) {
-						is1117 = friendly.startsWith("1.11.7");
-					}
-					return loadCompat(is1117
-							? "dev.cubism.client.compat.iris.Iris1117Compat"
-							: "dev.cubism.client.compat.iris.Iris1123Compat");
-				})
-				.orElse(NOOP);
-	}
-
-	private static IrisCompat loadCompat(String className) {
-		try {
-			Class<?> clazz = Class.forName(className);
-			return (IrisCompat) clazz.getDeclaredConstructor().newInstance();
-		} catch (ReflectiveOperationException | LinkageError e) {
-			org.slf4j.LoggerFactory.getLogger("cubism").error("Cubism: cannot load the Iris bridge {}", className, e);
-			return NOOP;
-		}
-	}
+	private static final boolean LEGACY = CompatMixinPlugin.irisBefore112();
 
 	/**
 	 * The color buffer that the sky program of the pack writes, or null when no pack draws the world. Iris 1.12 draws a
 	 * pipeline in the world only with a program of the pack, which can neither place nor shade the planet, so the planet
-	 * draws into this buffer in a pass of its own with its own program.
+	 * draws into this buffer in a pass of its own with its own program. Iris 1.11 draws the planet with its own program.
 	 */
 	public static @Nullable GpuTextureView skyColor() {
-		return instance.skyColor();
+		return LEGACY ? null : IrisSkyColor.get();
+	}
+
+	/** Iris 1.11 keeps the program of the mod for a pipeline that it has no program for, so the planet draws in the sky pass. */
+	public static boolean planetInOwnPass() {
+		return !LEGACY;
 	}
 
 	public static boolean shadowsActive() {
-		return instance.shadowsActive();
+		return ShadowRenderingState.areShadowsCurrentlyBeingRendered();
 	}
 
 	/** Both calls of Iris do nothing when the manager is already in the wanted state. */
 	public static void setShadowScope(RenderSectionManager[] managers, UniformBufferManager[] uniforms, boolean shadow) {
-		instance.setShadowScope(managers, uniforms, shadow);
+		for (int f = 0; f < managers.length; f++) {
+			if (managers[f] == null) {
+				continue;
+			}
+			ShadowRenderListAccess lists = (ShadowRenderListAccess) managers[f];
+			ShadowRenderListAccess buffer = (ShadowRenderListAccess) uniforms[f];
+			if (shadow) {
+				lists.iris$beginShadowRenderListScope();
+				buffer.iris$beginShadowRenderListScope();
+			} else {
+				lists.iris$endShadowRenderListScope();
+				buffer.iris$endShadowRenderListScope();
+			}
+		}
 	}
 }

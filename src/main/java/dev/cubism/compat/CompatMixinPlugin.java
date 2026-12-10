@@ -1,11 +1,9 @@
 package dev.cubism.compat;
 
 import java.util.List;
-import java.util.Optional;
 import java.util.Set;
 import net.fabricmc.loader.api.FabricLoader;
-import net.fabricmc.loader.api.ModContainer;
-import net.fabricmc.loader.api.Version;
+import net.fabricmc.loader.api.SemanticVersion;
 import net.fabricmc.loader.api.VersionParsingException;
 import org.objectweb.asm.tree.ClassNode;
 import org.spongepowered.asm.mixin.extensibility.IMixinConfigPlugin;
@@ -17,44 +15,40 @@ import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
  * A package name cannot hold a hyphen, so an underscore in it stands for an underscore or a hyphen in the id.
  */
 public final class CompatMixinPlugin implements IMixinConfigPlugin {
-
-	private boolean isIris1117;
-	private boolean isIrisCompat;
-
 	private boolean modLoaded;
+	private boolean irisLegacy;
+
+	/** Iris 1.11 is still the one for Voxy, and some of the code that Cubism hooks into changed in 1.12. */
+	public static boolean irisBefore112() {
+		return FabricLoader.getInstance().getModContainer("iris").map(iris -> {
+			try {
+				return iris.getMetadata().getVersion().compareTo(SemanticVersion.parse("1.12.0")) < 0;
+			} catch (VersionParsingException e) {
+				throw new IllegalStateException(e);
+			}
+		}).orElse(false);
+	}
 
 	@Override
 	public void onLoad(String mixinPackage) {
 		String mod = mixinPackage.substring(0, mixinPackage.lastIndexOf('.'));
 		String id = mod.substring(mod.lastIndexOf('.') + 1);
 		this.modLoaded = FabricLoader.getInstance().isModLoaded(id) || FabricLoader.getInstance().isModLoaded(id.replace('_', '-'));
-		this.isIrisCompat = id.equals("iris");
+		this.irisLegacy = this.modLoaded && id.equals("iris") && irisBefore112();
+	}
 
-		Optional<ModContainer> iris = FabricLoader.getInstance().getModContainer("iris");
-		if (iris.isPresent()) {
-			Version version = iris.get().getMetadata().getVersion();
-			String friendly = version.getFriendlyString();
-			try {
-				this.isIris1117 = version.compareTo(Version.parse("1.11.7")) == 0 || friendly.startsWith("1.11.7");
-			} catch (VersionParsingException e) {
-				this.isIris1117 = friendly.startsWith("1.11.7");
-			}
-		}
+	@Override
+	public String getRefMapperConfig() {
+		return null;
 	}
 
 	@Override
 	public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
-		if (!this.modLoaded) {
+		// Iris 1.11 binds the loose uniforms in ExtendedShader and has no renderShadowPass. The mixins for it come from getMixins.
+		if (this.irisLegacy && (mixinClassName.endsWith(".IrisShaderBindingsMixin") || mixinClassName.endsWith(".IrisShadowRendererMixin"))) {
 			return false;
 		}
-
-		// 1.12+ binds its loose uniforms in GlShaderBindings; 1.11.7 sets them up in ExtendedShader (see getMixins).
-		// renderShadowPass only exists since 1.12; 1.11.7 gets IrisShadowRenderer1117Mixin instead (see getMixins).
-		if (mixinClassName.endsWith(".IrisShaderBindingsMixin") || mixinClassName.endsWith(".IrisShadowRendererMixin")) {
-			return !this.isIris1117;
-		}
-
-		return true;
+		return this.modLoaded;
 	}
 
 	@Override
@@ -62,9 +56,9 @@ public final class CompatMixinPlugin implements IMixinConfigPlugin {
 
 	@Override
 	public List<String> getMixins() {
-		// Not in the JSON: Mixin loads every listed class before asking shouldApplyMixin, and this one only exists in
-		// the jar built for Iris 1.11.7.
-		return this.isIrisCompat && this.modLoaded && this.isIris1117 ? List.of("IrisExtendedShaderMixin", "IrisShadowRenderer1117Mixin") : null;
+		// Not in the JSON: Mixin loads every listed class before it asks shouldApplyMixin, and these target code that
+		// only Iris 1.11 has.
+		return this.irisLegacy ? List.of("IrisExtendedShaderMixin", "IrisShadowRenderer1117Mixin") : null;
 	}
 
 	@Override

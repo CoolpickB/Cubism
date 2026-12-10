@@ -115,7 +115,8 @@ public abstract class SkyRendererMixin {
 
 	/**
 	 * The planet draws after the sun and the moon, so that it hides them when they are behind it. It also draws with a
-	 * shader pack, after the sky pass, and the mesh writes no depth, so the pack keeps it as the color of the sky.
+	 * shader pack, after the sky pass on Iris 1.12 and in it on Iris 1.11, and the mesh writes no depth, so the pack keeps
+	 * it as the color of the sky.
 	 */
 	@WrapOperation(method = "render", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/SkyRenderer;renderSunMoonAndStars(Lcom/mojang/renderpearl/api/commands/RenderPass;Lcom/mojang/blaze3d/vertex/PoseStack;FFFLnet/minecraft/world/level/MoonPhase;FF)V"))
 	private void cubism$planetOverSun(
@@ -123,7 +124,7 @@ public abstract class SkyRendererMixin {
 		float rainBrightness, float starBrightness, Operation<Void> original
 	) {
 		original.call(renderer, renderPass, poseStack, sunAngle, moonAngle, starAngle, moonPhase, rainBrightness, starBrightness);
-		if (cubism$celestial != null && CubeSky.active() && !(SeamClient.IRIS && CubeShaderPatch.packInUse())) {
+		if (cubism$celestial != null && CubeSky.active() && !(SeamClient.IRIS && CubeShaderPatch.packInUse() && IrisLink.planetInOwnPass())) {
 			CubeSky.renderPlanet(renderPass, this.renderTarget.getColorTexture().getFormat());
 		}
 	}
