@@ -19,7 +19,7 @@ body:
     id: mods
     attributes:
       label: Other mods and shader pack
-      description: List all mods in the mods folder, with versions. If you use a shader pack, give its name, version and profile.
+      description: List all mods in the mods folder, with versions. If you use a shader pack, give its name, version and profile. Most problems with other mods come from a version that Cubism was not tested with. The Mod Support page of the wiki lists the tested versions.
     validations:
       required: true
   - type: dropdown
