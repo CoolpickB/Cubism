@@ -20,6 +20,7 @@ import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.layouts.HeaderAndFooterLayout;
 import net.minecraft.client.gui.layouts.LinearLayout;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.gui.screens.worldselection.CreateWorldScreen;
 import net.minecraft.client.gui.screens.worldselection.WorldCreationContext;
 import net.minecraft.client.renderer.RenderPipelines;
@@ -92,8 +93,6 @@ public class CustomizeCubismScreen extends Screen {
 	private static final int SEARCH_CELLS = 24;
 	private static final int GAP = 4;
 	private static final int PATTERN_WIDTH = 82;
-	/** The climate sliders move in steps of this many hundredths of the climate range. */
-	private static final int CLIMATE_STEP = 5;
 	private static final int ARROW_WIDTH = 14;
 	private static final int SEARCH_WIDTH = 52;
 	/** Searches pick seeds below this, so that they fit in the seed box: at most 7 digits. */
@@ -1014,7 +1013,22 @@ public class CustomizeCubismScreen extends Screen {
 
 		@Override
 		protected void applyValue() {
-			int shift = Math.round((float) (CubeSettings.MIN_CLIMATE_SHIFT + this.value * RANGE) / CLIMATE_STEP) * CLIMATE_STEP;
+			this.set(Math.round(CubeSettings.MIN_CLIMATE_SHIFT + (float) this.value * RANGE));
+		}
+
+		/** Vanilla moves the handle a pixel per arrow key, which skips values when the range is wider than the slider. */
+		@Override
+		public boolean keyPressed(KeyEvent event) {
+			if (this.canChangeValue && (event.isLeft() || event.isRight())) {
+				int shift = Math.clamp(this.current + (event.isLeft() ? -1 : 1), CubeSettings.MIN_CLIMATE_SHIFT, CubeSettings.MAX_CLIMATE_SHIFT);
+				this.set(shift);
+				this.show(shift);
+				return true;
+			}
+			return super.keyPressed(event);
+		}
+
+		private void set(int shift) {
 			if (shift != this.current) {
 				this.current = shift;
 				this.onChange.accept(shift);
