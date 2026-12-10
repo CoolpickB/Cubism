@@ -337,9 +337,9 @@ public final class CubeShaderPatch {
 		    #endif
 		    // The time of day where the sky is seen from: the rounded up at the camera for the programs that draw the whole
 		    // view, the up at each point for the programs that draw the ground, and the up of the face for the rest. It follows the height of the sun over that
-		    // up, scaled so that the sun at its highest over the middle of a face is noon. The angle around the axis of the
-		    // sun is not used for it: at the two corners on the axis the sun circles the horizon, and that angle has no
-		    // stable value there. Morning or afternoon comes from the side the sun is on. Same in CubeShaderPatch.java.
+		    // up, against the highest the sun gets there, as CubeTime.offsetTicks takes it. Near the two corners on the axis
+		    // the sun circles the horizon, and the height is taken against 0.5 there, as if the sun rose that high. Morning
+		    // or afternoon comes from the side the sun is on. Same in CubeShaderPatch.java.
 		    float cubismSunAngle() {
 		        if (cubism_active == 0) return sunAngle;
 		        #if defined CUBISM_CAMERA_UP
@@ -351,7 +351,8 @@ public final class CubeShaderPatch {
 		        #endif
 		        vec3 n = normalize(mat3(cubism_cubeFromView) * upView);
 		        vec3 s = normalize(mat3(cubism_cubeFromView) * cubism_sunPosition);
-		        float local = acos(clamp(dot(s, n) / 0.81649658, -1.0, 1.0));
+		        float axial = dot(n, vec3(0.57735027));
+		        float local = acos(clamp(dot(s, n) / max(sqrt(max(1.0 - axial * axial, 0.0)), 0.5), -1.0, 1.0));
 		        if (dot(s, cross(vec3(0.57735027), n)) < 0.0) local = -local;
 		        float d = fract(local / 6.28318531);
 		        float timeOfDay = (2.0 * d + 0.5 - cos(d * 3.14159265) * 0.5) / 3.0;

@@ -25,9 +25,14 @@ const float EDGE = 32.0;
 const float TOP = 256.0;
 const float SCALE_HEIGHT = 48.0;
 const float DENSITY = 0.15;
-// The highest the sun stands over a face, as a sine: 54.7 degrees.
-const float SUN_REACH = 0.81649658;
+// Where the sun stays lower than this at its highest, as a sine, the time follows the height of the sun as if it rose
+// this high. Same as CORNER_REACH in CubeTime.java.
+const float CORNER_REACH = 0.5;
 const vec3 AXIS = vec3(0.57735027);
+// The colors of the morning and the afternoon blend where the sun turns from rising to setting, while the sun moves
+// across the surface this slowly or slower. Over the middle of a face that is the 14 degrees around noon and midnight,
+// where the two colors are nearly the same.
+const float SIDE_BLEND = 0.2;
 const int STEPS = 48;
 // The color of the air changes slowly along a ray, so it is read once every AIR_INTERVAL steps and kept between. 1 reads
 // it at every step, as before. The step that reaches the ground always reads it, as it carries the rest of the light.
@@ -151,16 +156,29 @@ void main() {
         if (underGround || (i - 1) % AIR_INTERVAL == 0) {
             vec3 normal = d2 > 0.0 ? q * rInv : vec3(0.0, 1.0, 0.0);
 
-            // The local time is the vanilla time with the same height of the sun over this bit of air.
+            // The local time is the vanilla time with the same height of the sun over this bit of air, against the
+            // highest it gets there, as in CubeTime.offsetTicks.
             float sunDot = dot(sun, normal);
-            float rise = acos(clamp(sunDot / SUN_REACH, -1.0, 1.0)) * RISE_PER_RADIAN;
-            float ticks = dot(sunMotion, normal) >= 0.0 ? 6000.0 - rise : 6000.0 + rise;
-            float u = ticks * INV_DAY;
+            float axial = dot(AXIS, normal);
+            float reach = max(sqrt(max(1.0 - axial * axial, 0.0)), CORNER_REACH);
+            float rise = acos(clamp(sunDot / reach, -1.0, 1.0)) * RISE_PER_RADIAN;
+            // Near the two corners on the axis of the sun, the sun stays lower than CORNER_REACH, its highest is not
+            // noon, and the time flips there from morning to afternoon. The colors of the two sides blend across the
+            // flip. At the corners the sun circles the horizon, and the air keeps the mean of the two.
+            float morning = smoothstep(-SIDE_BLEND, SIDE_BLEND, dot(sunMotion, normal));
+            float u = (morning >= 0.5 ? 6000.0 - rise : 6000.0 + rise) * INV_DAY;
             sky = textureLod(Sampler0, vec2(u, 1.0 / 6.0), 0.0);
             vec3 fog = textureLod(Sampler0, vec2(u, 0.5), 0.0).rgb;
             // Vanilla tints the fog with the glow by how much the view looks toward the sun along the horizon. Here that
             // is the horizon of the surface under this bit of air.
             vec4 glow = textureLod(Sampler0, vec2(u, 5.0 / 6.0), 0.0);
+            float otherSide = min(morning, 1.0 - morning);
+            if (otherSide > 0.0) {
+                float v = (morning >= 0.5 ? 6000.0 + rise : 6000.0 - rise) * INV_DAY;
+                sky = mix(sky, textureLod(Sampler0, vec2(v, 1.0 / 6.0), 0.0), otherSide);
+                fog = mix(fog, textureLod(Sampler0, vec2(v, 0.5), 0.0).rgb, otherSide);
+                glow = mix(glow, textureLod(Sampler0, vec2(v, 5.0 / 6.0), 0.0), otherSide);
+            }
             vec3 sunAlong = sun - normal * sunDot;
             float sunAlongSq = dot(sunAlong, sunAlong);
             float toSun = sunAlongSq > 1.0E-8 ? max(dot(direction, sunAlong * inversesqrt(sunAlongSq)), 0.0) : 0.0;

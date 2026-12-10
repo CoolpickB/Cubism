@@ -226,7 +226,8 @@ public final class CubeSky {
 	 * degrees past sunset and before sunrise, not at the horizon.
 	 */
 	private static boolean packLightIsSun(Vector3f sun, Vector3f axis, Vector3f up) {
-		double local = Math.acos(Mth.clamp(sun.dot(up) / 0.81649658, -1.0, 1.0));
+		double axial = axis.dot(up);
+		double local = Math.acos(Mth.clamp(sun.dot(up) / Math.max(Math.sqrt(Math.max(1.0 - axial * axial, 0.0)), 0.5), -1.0, 1.0));
 		if (sun.dot(axis.cross(up, new Vector3f())) < 0.0F) {
 			local = -local;
 		}
@@ -380,7 +381,9 @@ public final class CubeSky {
 		float maxStars = 0.0F;
 		float maxSky = 1.0E-4F;
 		for (int i = 0; i < TABLE_SIZE; i++) {
-			long sampleTicks = (long) i * CubeTime.DAY_TICKS / TABLE_SIZE;
+			// The middle of the texel, where the linear filter of the shaders gives it in full. From its start, a reading of
+			// the table lagged vanilla by half a texel, which is not the same at the mirrored times of the dawn and the dusk.
+			long sampleTicks = (2L * i + 1) * CubeTime.DAY_TICKS / (2 * TABLE_SIZE);
 			Vector3fc sky = time.sampleAt(sampleTicks, () -> level.environmentAttributes().getValue(EnvironmentAttributes.SKY_COLOR, sample, null));
 			Vector3fc fog = time.sampleAt(sampleTicks, () -> level.environmentAttributes().getValue(EnvironmentAttributes.FOG_COLOR, sample, null));
 			float stars = time.sampleAt(sampleTicks, () -> level.environmentAttributes().getValue(EnvironmentAttributes.STAR_BRIGHTNESS, sample, null));
@@ -445,7 +448,7 @@ public final class CubeSky {
 		centerY = layout.centerY;
 
 		// The fog of vanilla at the camera follows the local time there, which the shader needs to match the horizon.
-		long cameraTicks = Math.floorMod((long) ticks + CubeTime.offsetTicks(layout, body.x, body.y, body.z), CubeTime.DAY_TICKS);
+		long cameraTicks = Math.floorMod((long) ticks + CubeTime.offsetTicks(layout, ticks, body.x, body.y, body.z), CubeTime.DAY_TICKS);
 		double cubeX = FRAME.m30();
 		double cubeY = FRAME.m31();
 		double cubeZ = FRAME.m32();
