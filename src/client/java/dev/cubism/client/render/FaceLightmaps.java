@@ -127,13 +127,21 @@ public final class FaceLightmaps {
 	 * blend it in {@link #stacked} as the terrain blends toward the diagonals (see TerrainShaderPatch), in the bits that
 	 * the light leaves free. Over the sky light: its face, and whether the nearer edge in x and in z is the one at -x or
 	 * -z. Over the block light and the top of the sky light: the weights of the faces across those two edges, 5 bits
-	 * each. Without Sodium the terrain has the light of the camera, and a shader pack reads the light of its own, so there
-	 * it stays as it is. A light that vanilla packs again loses all this and takes the light of the camera.
+	 * each. A shader pack reads the light of its own, so there it stays as it is. A light that vanilla packs again loses
+	 * all this and takes the light of the camera.
 	 */
 	public static int tag(int lightCoords, double x, double y, double z) {
+		return tagging() ? tagTerrain(lightCoords, x, y, z) : lightCoords;
+	}
+
+	/**
+	 * The light of a vertex of the vanilla terrain, tagged as in {@link #tag}. The mesh keeps it from frame to frame, and a
+	 * lightmap with one row reads only the light bits, so it is tagged whether or not the lightmaps of the faces are ready.
+	 */
+	public static int tagTerrain(int lightCoords, double x, double y, double z) {
 		SeamLayout layout = SeamClient.layout;
 		int bx = Mth.floor(x), bz = Mth.floor(z);
-		if (!tagging() || layout == null || !layout.inRegion(bx, bz)) {
+		if (layout == null || !layout.inRegion(bx, bz)) {
 			return lightCoords;
 		}
 		int face = layout.faceIndexAt(bx);
@@ -146,7 +154,7 @@ public final class FaceLightmaps {
 
 	/** The weight of the face across a side at {@code height} over the diagonal: {@link #WEIGHT_STEPS} for a half. */
 	private static int weight(SeamLayout layout, int face, int side, double height) {
-		if (neighbor(layout, face, side) < 0) {
+		if (height >= FaceLightBlend.WIDTH || neighbor(layout, face, side) < 0) {
 			return 0;
 		}
 		return (int) Math.round((1.0 - Mth.clamp(height / FaceLightBlend.WIDTH, 0.0, 1.0)) * WEIGHT_STEPS);
@@ -179,7 +187,7 @@ public final class FaceLightmaps {
 	}
 
 	private static boolean tagging() {
-		return ready && stackedView != null && SeamClient.SODIUM && !(SeamClient.IRIS && CubeShaderPatch.packInUse());
+		return ready && stackedView != null && !(SeamClient.IRIS && CubeShaderPatch.packInUse());
 	}
 
 	/** Set while vanilla prepares the entities, block entities and particles of a frame, which then get {@link #stacked}. */
@@ -253,15 +261,16 @@ public final class FaceLightmaps {
 	/**
 	 * The lightmap of the folded face that draws now, where the one of the camera is asked for, or {@link #stacked} for the
 	 * entities, block entities and particles. The face of the camera gets its lightmap where Sodium binds it for the
-	 * terrain (see FaceLightBlend).
+	 * terrain (see FaceLightBlend). Without Sodium the terrain is tagged too, so everything gets {@link #stacked}: a light
+	 * without a tag reads the row of the camera.
 	 */
 	public static GpuTextureView view(GpuTextureView requested, GpuTextureView camera) {
-		if (requested != camera || !SeamClient.SODIUM) {
+		if (requested != camera) {
 			return requested;
 		}
-		if (features && tagging()) {
+		if (tagging() && (features || !SeamClient.SODIUM)) {
 			return stackedView;
 		}
-		return of(SeamFaces.working(), requested);
+		return SeamClient.SODIUM ? of(SeamFaces.working(), requested) : requested;
 	}
 }

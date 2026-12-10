@@ -2,6 +2,8 @@ package dev.cubism.client.mixin.render;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import com.mojang.renderpearl.api.commands.RenderPass;
 import com.mojang.renderpearl.api.textures.GpuSampler;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
@@ -71,9 +73,14 @@ public abstract class LevelRendererMixin {
 		Operation<Void> original
 	) {
 		original.call(draws, group, pass, sampler, atlas, wireframe);
-		for (ChunkSectionsToRender seam : SeamRenderer.frameDraws) {
-			original.call(seam, group, pass, sampler, atlas, wireframe);
+		if (SeamRenderer.frameDraws.isEmpty()) {
+			return;
 		}
+		for (SeamRenderer.SeamDraw seam : SeamRenderer.frameDraws) {
+			pass.setUniform("Globals", seam.globals());
+			original.call(seam.sections(), group, pass, sampler, atlas, wireframe);
+		}
+		pass.setUniform("Globals", RenderSystem.getGlobalSettingsUniform());
 	}
 
 	@WrapOperation(
@@ -85,8 +92,15 @@ public abstract class LevelRendererMixin {
 		GpuTextureView lightmap, Operation<Void> original
 	) {
 		original.call(draws, sampler, stage, params, atlas, lightmap);
-		for (ChunkSectionsToRender seam : SeamRenderer.frameDraws) {
-			original.call(seam, sampler, stage, params, atlas, lightmap);
+		GpuBuffer vanilla = RenderSystem.getGlobalSettingsUniform();
+		// Each stage opens a pass of its own, which binds the global uniforms of RenderSystem.
+		try {
+			for (SeamRenderer.SeamDraw seam : SeamRenderer.frameDraws) {
+				RenderSystem.setGlobalSettingsUniform(seam.globals());
+				original.call(seam.sections(), sampler, stage, params, atlas, lightmap);
+			}
+		} finally {
+			RenderSystem.setGlobalSettingsUniform(vanilla);
 		}
 	}
 

@@ -14,6 +14,9 @@ import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.renderpearl.api.buffers.GpuBuffer;
+import net.minecraft.client.renderer.GlobalSettingsUniform;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
@@ -85,7 +88,21 @@ public final class SeamRenderer {
 	private static final Map<SectionRenderDispatcher.RenderSection, Integer> bridging = new IdentityHashMap<>();
 	private static @Nullable SectionRenderDispatcher dispatcher;
 	/** The seam draws of the current frame, one per neighbor face that has sections. */
-	public static final List<ChunkSectionsToRender> frameDraws = new ArrayList<>();
+	public static final List<SeamDraw> frameDraws = new ArrayList<>();
+
+	/**
+	 * The sections of one face, and the global uniforms with the camera in the frame of that face. The terrain shader
+	 * measures the fog from the position before the model-view matrix, so the camera must be exact in the frame of the
+	 * face, fraction included. With the camera of the camera face, the fog of a folded face moved by up to a block
+	 * whenever the camera crossed one.
+	 */
+	public record SeamDraw(ChunkSectionsToRender sections, GpuBuffer globals) {}
+
+	/** What the frame gave the global uniforms, for the uniforms of each face. See {@link #keepGlobals}. */
+	private record FrameGlobals(int width, int height, double glintAlpha, long gameTime, float partialTicks, int menuBlurRadius, boolean useRgss) {}
+	private static @Nullable FrameGlobals frameGlobals;
+	private static final GlobalSettingsUniform[] faceGlobals = new GlobalSettingsUniform[SeamLayout.FACES.length];
+	private static boolean writingFaceGlobals;
 
 	/** The motion into the camera frame of each seam block entity state of the current frame. */
 	private static final Map<BlockEntityRenderState, int[]> blockEntityMotions = new IdentityHashMap<>();
@@ -520,7 +537,6 @@ public final class SeamRenderer {
 				visible.clear();
 				FaceTransform transform = FaceTransform.of(layout, cameraFace, face, cameraBlock, cameraPos);
 				if (face == cameraFace) {
-					// Vanilla sections draw at their own origin, which is right for the camera face.
 					visible.addAll(bridging.keySet());
 				}
 				for (Long2ObjectMap<SeamSection> store : List.of(sections, adopted)) {
@@ -530,13 +546,12 @@ public final class SeamRenderer {
 						}
 						AABB box = shownBox(shown, section.storageOrigin);
 						if (frustum.isVisible(box) && (store == adopted || face == cameraFace || !groundMissing(level, layout, cameraFace, box))) {
-							section.virtualOrigin = section.storageOrigin.subtract(transform.cameraInFace).offset(cameraBlock);
 							visible.add(section);
 						}
 					}
 				}
 				if (!visible.isEmpty()) {
-					frameDraws.add(prepare.prepare(new Matrix4f(modelView).mul(transform.matrix)));
+					frameDraws.add(new SeamDraw(prepare.prepare(new Matrix4f(modelView).mul(transform.rotation)), globalsFor(face, transform.camera)));
 				}
 			}
 		} finally {
@@ -875,56 +890,68 @@ public final class SeamRenderer {
 		ChunkSectionsToRender prepare(Matrix4fc modelView);
 	}
 
-	/** A section of a neighbor face. Vanilla reads its render origin as the section position in the shader. */
+	/** A section of a neighbor face. It draws at its storage position, against the camera in the frame of its face. */
 	private static final class SeamSection extends SectionRenderDispatcher.RenderSection {
 		final BlockPos storageOrigin;
-		volatile @Nullable BlockPos virtualOrigin;
 		int keptSince;
 
 		SeamSection(SectionRenderDispatcher dispatcher, long node) {
 			dispatcher.super(0, node);
 			this.storageOrigin = SectionPos.of(node).origin();
 		}
+	}
 
-		@Override
-		public BlockPos getRenderOrigin() {
-			BlockPos origin = this.virtualOrigin;
-			return origin != null ? origin : super.getRenderOrigin();
+	/** Called as the frame writes the global uniforms. The uniforms of the faces are written after it, and not kept. */
+	public static void keepGlobals(int width, int height, double glintAlpha, long gameTime, float partialTicks, int menuBlurRadius, boolean useRgss) {
+		if (!writingFaceGlobals) {
+			frameGlobals = new FrameGlobals(width, height, glintAlpha, gameTime, partialTicks, menuBlurRadius, useRgss);
+		}
+	}
+
+	/** The global uniforms of the frame with the camera at {@code camera} in the frame of a face. */
+	private static GpuBuffer globalsFor(int face, Vec3 camera) {
+		FrameGlobals frame = frameGlobals;
+		GpuBuffer vanilla = RenderSystem.getGlobalSettingsUniform();
+		if (faceGlobals[face] == null) {
+			faceGlobals[face] = new GlobalSettingsUniform();
+		}
+		// The update also makes its buffer the global one, which the rest of the frame must not see.
+		writingFaceGlobals = true;
+		try {
+			faceGlobals[face].update(frame.width(), frame.height(), frame.glintAlpha(), frame.gameTime(), frame.partialTicks(), frame.menuBlurRadius(), camera, frame.useRgss());
+			return RenderSystem.getGlobalSettingsUniform();
+		} finally {
+			writingFaceGlobals = false;
+			RenderSystem.setGlobalSettingsUniform(vanilla);
 		}
 	}
 
 	/**
 	 * The motion {@code s_F = R s_G + t} from the storage frame of face G to the storage frame of face F, from
-	 * {@link SeamLayout#motion}. The shader gets section positions relative to {@code cameraInFace}, the integer camera position in the frame
-	 * of G, and {@code matrix} rotates them into the frame of F. Vanilla adds the fractional camera offset before
-	 * the matrix, so the matrix also corrects that offset for the rotation.
+	 * {@link SeamLayout#motion}: {@code camera} is the camera in the frame of G, and {@code rotation} turns positions
+	 * relative to it into the frame of F. The integer part is subtracted before the fraction, as vanilla does, so the
+	 * camera stays exact at any distance from the origin.
 	 */
-	private record FaceTransform(BlockPos cameraInFace, Matrix4f matrix) {
+	private record FaceTransform(Vec3 camera, Matrix4f rotation) {
 		static FaceTransform of(SeamLayout layout, int faceF, int faceG, BlockPos cameraBlock, Vec3 cameraPos) {
 			int[] r = layout.motion(faceG, faceF);
-			int[] t = {r[9], r[10], r[11]};
-			int[] relative = {cameraBlock.getX() - t[0], cameraBlock.getY() - t[1], cameraBlock.getZ() - t[2]};
-			int[] camera = new int[3];
+			int[] relative = {cameraBlock.getX() - r[9], cameraBlock.getY() - r[10], cameraBlock.getZ() - r[11]};
+			double[] fraction = {cameraPos.x - cameraBlock.getX(), cameraPos.y - cameraBlock.getY(), cameraPos.z - cameraBlock.getZ()};
+			int[] whole = new int[3];
+			double[] part = new double[3];
 			for (int j = 0; j < 3; j++) {
 				for (int i = 0; i < 3; i++) {
-					camera[j] += r[i * 3 + j] * relative[i];
+					whole[j] += r[i * 3 + j] * relative[i];
+					part[j] += r[i * 3 + j] * fraction[i];
 				}
 			}
-
 			Matrix4f rotation = new Matrix4f(
 				r[0], r[3], r[6], 0,
 				r[1], r[4], r[7], 0,
 				r[2], r[5], r[8], 0,
 				0, 0, 0, 1
 			);
-			float fx = (float) (cameraPos.x - cameraBlock.getX());
-			float fy = (float) (cameraPos.y - cameraBlock.getY());
-			float fz = (float) (cameraPos.z - cameraBlock.getZ());
-			float rx = r[0] * fx + r[1] * fy + r[2] * fz;
-			float ry = r[3] * fx + r[4] * fy + r[5] * fz;
-			float rz = r[6] * fx + r[7] * fy + r[8] * fz;
-			Matrix4f matrix = new Matrix4f().translation(rx - fx, ry - fy, rz - fz).mul(rotation);
-			return new FaceTransform(new BlockPos(camera[0], camera[1], camera[2]), matrix);
+			return new FaceTransform(new Vec3(whole[0] + part[0], whole[1] + part[1], whole[2] + part[2]), rotation);
 		}
 	}
 }
