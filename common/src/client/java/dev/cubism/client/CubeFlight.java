@@ -15,6 +15,7 @@ import net.minecraft.core.SectionPos;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.vehicle.minecart.AbstractMinecart;
 import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
 import org.joml.Quaternionf;
@@ -653,17 +654,22 @@ public final class CubeFlight {
 
 	/**
 	 * A living mount turns into the view frame of its rider about its own feet, as a player on the ground does, and the
-	 * saddle moves with it. Vanilla draws the rider at the saddle of the upright mount. Null when nothing turns.
+	 * saddle moves with it. Vanilla draws the rider at the saddle of the upright mount. A minecart does not turn into
+	 * the frame: vanilla tilts it with its rail about a point 0.375 above it, and a rider that turned about its own feet,
+	 * 0.79 below that point, floated half a block off the seat on the curve of an edge. The rider turns about that point
+	 * instead. Null when nothing turns.
 	 */
 	public static @Nullable Vec3 seatShift(LocalPlayer player, float partialTicks) {
-		if (!(player.getVehicle() instanceof LivingEntity mount)) {
+		Entity vehicle = player.getVehicle();
+		if (!(vehicle instanceof LivingEntity || vehicle instanceof AbstractMinecart)) {
 			return null;
 		}
 		Quaternionf frame = viewFrame(player, partialTicks);
 		if (isIdentity(frame)) {
 			return null;
 		}
-		Vec3 seat = player.getPosition(partialTicks).subtract(mount.getPosition(partialTicks));
+		Vec3 pivot = vehicle.getPosition(partialTicks).add(0.0, vehicle instanceof AbstractMinecart ? 0.375 : 0.0, 0.0);
+		Vec3 seat = player.getPosition(partialTicks).subtract(pivot);
 		Vector3f turned = frame.transform(new Vector3f((float) seat.x, (float) seat.y, (float) seat.z));
 		return new Vec3(turned.x - seat.x, turned.y - seat.y, turned.z - seat.z);
 	}

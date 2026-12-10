@@ -40,6 +40,8 @@ public final class CrossingCarts {
 
 	/** The client draws a cart about three ticks behind the server, and some more after a slow update. */
 	private static final int MAX_HELD_TICKS = 40;
+	/** The steepest way a cart is posed along, the tangent of 50 degrees: a little past the 45 of a slope rail. */
+	private static final double MAX_POSE_SLOPE = 1.2;
 
 	/** A crossing from region {@code from} to {@code to}. One that does not get there in {@link #MAX_HELD_TICKS} crosses where it is. */
 	private record Held(int from, int to, int since) {}
@@ -267,6 +269,18 @@ public final class CrossingCarts {
 			return way;
 		}
 		across = across.scale(Math.signum(side));
+		// Between two slope rails the cart goes in a straight line at the 45 degrees of the rails, above the curve. Right
+		// after the crossing the curve there is close to upright, and before the next rail it is at 30 degrees: posed
+		// along the curve, the cart tipped to 90 degrees and back to 30, then snapped to the 45 of the rail. It points
+		// along its own way across the edge, unless that way is steeper than a rail.
+		Vec3 level = new Vec3(across.x, 0.0, across.z);
+		if (level.lengthSqr() > 1.0E-8) {
+			level = level.normalize();
+			double ahead = way.dot(level);
+			if (Math.abs(ahead) > 1.0E-4 && Math.abs(way.y) <= Math.abs(ahead) * MAX_POSE_SLOPE) {
+				return level.scale(ahead).add(0.0, way.y, 0.0);
+			}
+		}
 		// Past the diagonal the curve stands upright in this region, and a yaw from a way straight up or down is noise:
 		// the cart turned along the edge, onto its side. It leans the way the curve comes from, down the way gravity pulls.
 		Vec3 lean = new Vec3(gravity.x, 0.0, gravity.z).normalize().scale(-Math.signum(across.y));

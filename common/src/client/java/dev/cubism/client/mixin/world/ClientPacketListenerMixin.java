@@ -16,9 +16,11 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.protocol.game.ClientboundMoveMinecartPacket;
 import net.minecraft.tags.BlockTags;
+import net.minecraft.util.Mth;
 import net.minecraft.world.level.block.BaseRailBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LinearInterpolationHandler;
 import net.minecraft.world.entity.vehicle.minecart.AbstractMinecart;
 import net.minecraft.world.entity.vehicle.minecart.NewMinecartBehavior;
 import net.minecraft.world.entity.vehicle.minecart.OldMinecartBehavior;
@@ -40,6 +42,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class ClientPacketListenerMixin {
 	/** A seam crossing moves the entity less than this far from where the face motion puts it, in blocks. */
 	@Unique private static final double MAX_CROSSING_JUMP = 8.0;
+	/** The most ticks a crossing cart takes to catch up with the server, so that a slow cart does not trail far behind. */
+	@Unique private static final int MAX_CATCH_UP_STEPS = 8;
 	/** The carried positions, from the {@code setPos} call to the {@code setOldPosAndRot} call that follows it. */
 	@Unique private static CrossingCarts.@Nullable Carried cubism$crossed;
 	/** Whether the vehicle of the player just crossed and turned the player with it, until vanilla places the rider. */
@@ -120,6 +124,17 @@ public abstract class ClientPacketListenerMixin {
 				return;
 			}
 			CrossingCarts.easing(cart, carried.railWay());
+			// The client draws a cart about four ticks behind the server, and vanilla eases to the place of the crossing
+			// in three: the cart sped up by a third over the edge, coasted on at that speed, then crawled until the next
+			// update. It eases there at the speed it had.
+			double step = carried.position().distanceTo(carried.old());
+			if (step >= 1.0E-3 && cart.getInterpolation() instanceof LinearInterpolationHandler linear) {
+				int steps = (int) Math.round(carried.position().distanceTo(target) / step);
+				linear.setInterpolationLength(Mth.clamp(steps, LinearInterpolationHandler.DEFAULT_INTERPOLATION_STEPS, MAX_CATCH_UP_STEPS));
+				entity.moveOrInterpolateTo(target, entity.getYRot(), entity.getXRot());
+				linear.setInterpolationLength(LinearInterpolationHandler.DEFAULT_INTERPOLATION_STEPS);
+				return;
+			}
 		}
 		entity.moveOrInterpolateTo(target, entity.getYRot(), entity.getXRot());
 	}
