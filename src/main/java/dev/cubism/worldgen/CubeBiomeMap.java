@@ -62,7 +62,6 @@ public final class CubeBiomeMap {
 		private final long seed;
 		private final Climate.Sampler climate;
 		private final SeamLayout layout;
-		private final int edgeRounding;
 		private final @Nullable CubeClimate rules;
 
 		public Sampler(
@@ -71,13 +70,12 @@ public final class CubeBiomeMap {
 			this.biomes = biomes;
 			this.seed = seed;
 			this.layout = SeamLayout.of(cube);
-			this.edgeRounding = cube.edgeRounding();
 			this.rules = CubeClimate.of(cube, ((CubeClimate.Source) biomes).cubism$parameters(), this.layout);
 			RandomState state = RandomState.create(
 				noises, seed, settings.useLegacyRandomSource(), settings.defaultBlock(), settings.seaLevel(),
 				CubeDensityFunctions.rewriteRouter(
 					CubeDensityFunctions.withClimateShift(settings.noiseRouter(), cube.temperature(), cube.humidity()),
-					this.layout.centerY, this.layout.radius, CubePlanetMath.TOP_SURFACE_Y, this.layout.innerBedrockRadius, this.layout.deepslateDepth, this.edgeRounding, this.layout.land()
+					this.layout.centerY, this.layout.radius, CubePlanetMath.TOP_SURFACE_Y, this.layout.innerBedrockRadius, this.layout.deepslateDepth, this.layout.edgeRounding(), this.layout.land()
 				)
 			);
 			this.randomState = state;
@@ -104,9 +102,6 @@ public final class CubeBiomeMap {
 		 */
 		@SuppressWarnings("unchecked")
 		public @Nullable CubeBiomeMap sample(int cells, @Nullable Set<Holder<Biome>> wanted, BooleanSupplier stop) {
-			// The cube surface functions read the edge rounding from here. No server runs while the Customize screen is
-			// open, and the server sets its own value when its level loads.
-			CubePlanetMath.setEdgeRounding(this.edgeRounding);
 			Holder<Biome>[][] surface = new Holder[SeamLayout.FACES.length][cells * cells];
 			Set<Holder<Biome>> present = new HashSet<>();
 			List<Set<Holder<Biome>>> presentOnFace = new ArrayList<>();

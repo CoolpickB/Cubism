@@ -4,7 +4,6 @@ import dev.cubism.client.debug.DebugLight;
 import dev.cubism.client.debug.LoadTraceClient;
 import dev.cubism.client.render.CubeSky;
 import dev.cubism.client.render.SeamRenderer;
-import dev.cubism.cube.CubePlanetMath;
 import dev.cubism.cube.SeamLayout;
 import dev.cubism.debug.LoadTrace;
 import dev.cubism.network.CubeNetworking;
@@ -66,10 +65,8 @@ public class CubismClient implements ClientModInitializer {
 		}
 
 		ClientPlayNetworking.registerGlobalReceiver(CubeNetworking.SeamPayload.TYPE, (payload, context) -> {
-			CubePlanetMath.setEdgeRounding(payload.edgeRounding());
 			SeamClient.seam = payload;
-			SeamLayout overworld = new SeamLayout(payload.diameterChunks(), payload.deepslateDepth(), payload.coreDepth());
-			SeamLayout.setClient(overworld, payload.cubeNether() ? SeamLayout.nether(overworld) : null);
+			SeamLayout.setClient(payload.layouts());
 			ClientLevel level = context.client().level;
 			SeamClient.layout = level == null ? null : SeamLayout.of(level);
 		});
@@ -115,7 +112,7 @@ public class CubismClient implements ClientModInitializer {
 			LoadTrace.end("disconnected");
 			SeamClient.layout = null;
 			SeamClient.seam = null;
-			SeamLayout.setClient(null, null);
+			SeamLayout.setClient(null);
 			SeamRenderer.clear();
 		});
 		// A vanilla world once opened with the cube of the world before it, so DISCONNECT alone is not enough. INIT
@@ -123,7 +120,7 @@ public class CubismClient implements ClientModInitializer {
 		ClientPlayConnectionEvents.INIT.register((handler, client) -> {
 			SeamClient.layout = null;
 			SeamClient.seam = null;
-			SeamLayout.setClient(null, null);
+			SeamLayout.setClient(null);
 			SeamRenderer.clear();
 			dev.cubism.client.render.PlanetView.clear();
 		});

@@ -1,7 +1,6 @@
 package dev.cubism.mixin.structure;
 
 import dev.cubism.CubismMod;
-import dev.cubism.cube.CubePlanetMath;
 import dev.cubism.cube.SeamLayout;
 import dev.cubism.worldgen.CubeSettings;
 import dev.cubism.worldgen.SeamRandomState;
@@ -43,7 +42,6 @@ public abstract class ChunkGeneratorMixin {
 			((SeamRandomState) (Object) randomState).cubism$enableSeams(layout);
 		} else if ((Object) this instanceof NoiseBasedChunkGenerator generator && generator.generatorSettings().is(CubismMod.SEAM_SETTINGS)) {
 			CubeSettings settings = CubeSettings.of(generator);
-			CubePlanetMath.setEdgeRounding(settings.edgeRounding());
 			SeamLayout layout = SeamLayout.of(settings);
 			((CubeSettings.Holder) (Object) generator).cubism$setLayout(layout);
 			SeamRandomState.setUp(randomState, settings, layout, generator.generatorSettings().value(), generator.getBiomeSource());

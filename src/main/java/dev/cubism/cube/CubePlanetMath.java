@@ -100,20 +100,6 @@ public final class CubePlanetMath {
 	public static final int MIN_EDGE_ROUNDING = 2;
 	public static final int MAX_EDGE_ROUNDING = 96;
 	public static final int DEFAULT_EDGE_ROUNDING = 16;
-	/** Radius of the cube edges and corners that terrain height is measured from. It comes from the {@code CubeSettings} of the world: the server sets it when the level starts, a client when it joins. */
-	private static volatile int edgeRounding = DEFAULT_EDGE_ROUNDING;
-
-	public static int edgeRounding() {
-		return edgeRounding;
-	}
-
-	/**
-	 * The lower bound keeps the vanilla sea level, one block under the surface, on the rounded part of the contour,
-	 * where {@code SeamLayout.seaLevelAt} can solve it.
-	 */
-	public static void setEdgeRounding(int rounding) {
-		edgeRounding = Math.clamp(rounding, MIN_EDGE_ROUNDING, MAX_EDGE_ROUNDING);
-	}
 
 	/**
 	 * Signed distance from the cube of half size {@code r} with edges and corners rounded by {@code rounding}.

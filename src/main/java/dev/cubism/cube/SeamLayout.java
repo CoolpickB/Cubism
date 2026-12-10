@@ -50,8 +50,8 @@ public final class SeamLayout {
 	private static final double STRIP_LEAVE_MARGIN = 8.0;
 	private static final double STRIP_RETURN_MARGIN = 16.0;
 
-	private static volatile @Nullable SeamLayout clientOverworld;
-	private static volatile @Nullable SeamLayout clientNether;
+	/** The cube levels that the server sent to this client, by dimension, or null before the first seam payload. */
+	private static volatile @Nullable Map<ResourceKey<Level>, SeamLayout> clientLevels;
 	/** The cube levels of the running server. Filled as each level is made, emptied when the server stops. */
 	private static final Map<ResourceKey<Level>, SeamLayout> SERVER_LEVELS = new ConcurrentHashMap<>();
 	/**
@@ -87,6 +87,7 @@ public final class SeamLayout {
 	public final int openHeight;
 	/** True for the Nether, whose 3D terrain noise is read in the frame of each face, see {@link SeamDensity}. */
 	public final boolean nether;
+	private final int edgeRounding;
 	public final SeamFold fold;
 	public final CubeGravity gravity;
 	public final int innerBedrockRadius;
@@ -96,6 +97,7 @@ public final class SeamLayout {
 	/** Distance between region centers. A wedge is 2(R + open height) + 1 blocks wide at the top, and region edges are chunk-aligned. */
 	public final int spacing;
 	private int overworldRadius;
+	private Shape shape;
 	/** The land setting of the cube, see {@link CubeSettings#land}. The Nether has no sea, so it keeps 0. */
 	private int land;
 	/** The blocks of a flat cube, or null for the terrain of the noise. */
@@ -105,30 +107,49 @@ public final class SeamLayout {
 	/** Filled on first use. The search over the 48 rotations ran for each block a collision read across a seam (#19). */
 	private final @Nullable OctahedralGroup[][] blockRotations = new OctahedralGroup[FACES.length + 1][FACES.length + 1];
 
-	/** The overworld cube of a size with the default layers. */
+	/** The overworld cube of a size with the default rounding and layers. */
 	public SeamLayout(int diameterChunks) {
-		this(diameterChunks, CubePlanetMath.DEFAULT_DEEPSLATE_DEPTH, CubePlanetMath.DEFAULT_CORE_DEPTH);
+		this(diameterChunks, CubePlanetMath.DEFAULT_EDGE_ROUNDING, CubePlanetMath.DEFAULT_DEEPSLATE_DEPTH, CubePlanetMath.DEFAULT_CORE_DEPTH);
 	}
 
-	public SeamLayout(int diameterChunks, int deepslateDepth, int coreDepth) {
+	public SeamLayout(int diameterChunks, int edgeRounding, int deepslateDepth, int coreDepth) {
 		this(
 			CubePlanetMath.getRadiusBlocks(diameterChunks), CubePlanetMath.TOP_SURFACE_Y,
 			CubePlanetMath.BUILD_TOP_Y - CubePlanetMath.TOP_SURFACE_Y,
-			CubePlanetMath.getInnerBedrockRadius(diameterChunks, coreDepth), deepslateDepth, false
+			CubePlanetMath.getInnerBedrockRadius(diameterChunks, coreDepth), deepslateDepth, edgeRounding, false
 		);
+		this.shape = new Shape(diameterChunks, edgeRounding, deepslateDepth, coreDepth, false);
+	}
+
+	/**
+	 * What a client needs to build the same layout as the server: the size, rounding and layers of an overworld cube,
+	 * and whether the layout is the Nether made from that cube. The land and flat settings only shape generation.
+	 */
+	public record Shape(int diameterChunks, int edgeRounding, int deepslateDepth, int coreDepth, boolean nether) {}
+
+	public static SeamLayout of(Shape shape) {
+		SeamLayout cube = new SeamLayout(shape.diameterChunks(), shape.edgeRounding(), shape.deepslateDepth(), shape.coreDepth());
+		return shape.nether() ? nether(cube) : cube;
+	}
+
+	public Shape shape() {
+		return this.shape;
 	}
 
 	public static SeamLayout of(CubeSettings settings) {
 		int[] depths = settings.layerDepths();
-		SeamLayout layout = new SeamLayout(settings.diameterChunks(), depths[0], depths[1]);
+		SeamLayout layout = new SeamLayout(settings.diameterChunks(), settings.edgeRounding(), depths[0], depths[1]);
 		// A flat cube has no sea, so the land setting would only move the ocean biomes.
 		layout.land = settings.flat().isPresent() ? 0 : settings.land();
 		layout.flat = settings.flat().orElse(null);
 		return layout;
 	}
 
-	private SeamLayout(int radius, int surfaceY, int openHeight, int innerBedrockRadius, int deepslateDepth, boolean nether) {
+	private SeamLayout(int radius, int surfaceY, int openHeight, int innerBedrockRadius, int deepslateDepth, int edgeRounding, boolean nether) {
 		this.nether = nether;
+		// The lower bound keeps the vanilla sea level, one block under the surface, on the rounded part of the contour,
+		// where seaLevelAt can solve it.
+		this.edgeRounding = Math.clamp(edgeRounding, CubePlanetMath.MIN_EDGE_ROUNDING, CubePlanetMath.MAX_EDGE_ROUNDING);
 		this.radius = radius;
 		this.overworldRadius = radius;
 		this.surfaceY = surfaceY;
@@ -158,8 +179,10 @@ public final class SeamLayout {
 	 */
 	public static SeamLayout nether(SeamLayout overworld) {
 		int radius = Math.max(MIN_NETHER_RADIUS, overworld.radius / NETHER_SCALE - NETHER_LAVA_LEVEL);
-		SeamLayout nether = new SeamLayout(radius, 0, NETHER_CAVE_HEIGHT, Math.max(1, radius - NETHER_DEPTH_SPAN), NETHER_DEPTH_SPAN / 2, true);
+		SeamLayout nether = new SeamLayout(radius, 0, NETHER_CAVE_HEIGHT, Math.max(1, radius - NETHER_DEPTH_SPAN), NETHER_DEPTH_SPAN / 2, CubePlanetMath.MIN_EDGE_ROUNDING, true);
 		nether.overworldRadius = overworld.radius;
+		Shape cube = overworld.shape;
+		nether.shape = new Shape(cube.diameterChunks(), cube.edgeRounding(), cube.deepslateDepth(), cube.coreDepth(), true);
 		return nether;
 	}
 
@@ -292,10 +315,14 @@ public final class SeamLayout {
 		recorded = Map.copyOf(next);
 	}
 
-	/** The layouts that the server sent to this client, or null. The client sets them on join and clears them on leave. */
-	public static void setClient(@Nullable SeamLayout overworld, @Nullable SeamLayout nether) {
-		clientOverworld = overworld;
-		clientNether = nether;
+	/** The cube levels that the server sent to this client, or null. The client sets them on join and clears them on leave. */
+	public static void setClient(@Nullable Map<ResourceKey<Level>, SeamLayout> levels) {
+		clientLevels = levels == null ? null : Map.copyOf(levels);
+	}
+
+	/** True once this client knows every cube level of the server, so a client level without a layout has no cube. */
+	public static boolean clientLevelsKnown() {
+		return clientLevels != null;
 	}
 
 	/** The layout of a server or client level, or null when the level has no seams. */
@@ -306,7 +333,8 @@ public final class SeamLayout {
 		if (!level.isClientSide()) {
 			return null;
 		}
-		return level.dimension() == Level.OVERWORLD ? clientOverworld : level.dimension() == Level.NETHER ? clientNether : null;
+		Map<ResourceKey<Level>, SeamLayout> levels = clientLevels;
+		return levels == null ? null : levels.get(level.dimension());
 	}
 
 	/** Row-major 3x3 matrix of the rotation that turns the UP face onto {@code face}. */
@@ -884,7 +912,7 @@ public final class SeamLayout {
 	 * storage Y 0. A rounded Nether needs storage below its floor, as the overworld has under its surface.
 	 */
 	public int edgeRounding() {
-		return this.nether ? CubePlanetMath.MIN_EDGE_ROUNDING : CubePlanetMath.edgeRounding();
+		return this.edgeRounding;
 	}
 
 	/** True when the storage position maps to a cube position below the rounded cube surface. */

@@ -8,6 +8,8 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.Level;
 import org.jspecify.annotations.Nullable;
+import java.util.Map;
+import net.minecraft.resources.ResourceKey;
 
 /**
  * The cube of a Flashback replay. The replay server holds the recorded chunks in levels with an empty generator, and it
@@ -19,15 +21,13 @@ public final class ReplayCube {
 
 	/** Gives the levels of the replay server the shape that the recording holds. Runs on the replay server thread. */
 	public static void apply(MinecraftServer server, CubeNetworking.SeamPayload seam) {
-		SeamLayout overworld = new SeamLayout(seam.diameterChunks(), seam.deepslateDepth(), seam.coreDepth());
-		apply(server.getLevel(Level.OVERWORLD), overworld);
-		apply(server.getLevel(Level.NETHER), seam.cubeNether() ? SeamLayout.nether(overworld) : null);
+		Map<ResourceKey<Level>, SeamLayout> layouts = seam.layouts();
+		for (ServerLevel level : server.getAllLevels()) {
+			apply(level, layouts.get(level.dimension()));
+		}
 	}
 
-	private static void apply(@Nullable ServerLevel level, @Nullable SeamLayout layout) {
-		if (level == null) {
-			return;
-		}
+	private static void apply(ServerLevel level, @Nullable SeamLayout layout) {
 		SeamLayout.setRecorded(level, layout);
 		// The viewer may be in the level already, with a view that the tracking made without the shape.
 		ChunkMapInvoker chunkMap = (ChunkMapInvoker) level.getChunkSource().chunkMap;

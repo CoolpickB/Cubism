@@ -2,7 +2,6 @@ package dev.cubism.network;
 
 import dev.cubism.CubismMod;
 import dev.cubism.seam.ItemAim;
-import dev.cubism.worldgen.CubeSettings;
 import dev.cubism.worldgen.PlanetMap;
 import dev.cubism.cube.SeamLayout;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
@@ -18,7 +17,9 @@ import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -29,7 +30,9 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 public final class CubeNetworking {
 	private CubeNetworking() {}
@@ -50,19 +53,29 @@ public final class CubeNetworking {
 	}
 
 	/**
-	 * Tells the client the shape of the overworld cube, and whether the Nether is a cube too. Worlds made before the cube
-	 * Nether have a vanilla Nether.
+	 * Tells the client the shape of the cube of every cube level of the server. A level that is not in it has no cube,
+	 * such as the vanilla Nether of a world made before the cube Nether.
 	 */
-	public record SeamPayload(int diameterChunks, int edgeRounding, int deepslateDepth, int coreDepth, boolean cubeNether) implements CustomPacketPayload {
+	public record SeamPayload(Map<ResourceKey<Level>, SeamLayout.Shape> cubes) implements CustomPacketPayload {
 		public static final Type<SeamPayload> TYPE = new Type<>(Identifier.fromNamespaceAndPath(CubismMod.MOD_ID, "seam"));
-		public static final StreamCodec<RegistryFriendlyByteBuf, SeamPayload> CODEC = StreamCodec.composite(
-			ByteBufCodecs.VAR_INT, SeamPayload::diameterChunks,
-			ByteBufCodecs.VAR_INT, SeamPayload::edgeRounding,
-			ByteBufCodecs.VAR_INT, SeamPayload::deepslateDepth,
-			ByteBufCodecs.VAR_INT, SeamPayload::coreDepth,
-			ByteBufCodecs.BOOL, SeamPayload::cubeNether,
-			SeamPayload::new
+		private static final StreamCodec<ByteBuf, SeamLayout.Shape> SHAPE_CODEC = StreamCodec.composite(
+			ByteBufCodecs.VAR_INT, SeamLayout.Shape::diameterChunks,
+			ByteBufCodecs.VAR_INT, SeamLayout.Shape::edgeRounding,
+			ByteBufCodecs.VAR_INT, SeamLayout.Shape::deepslateDepth,
+			ByteBufCodecs.VAR_INT, SeamLayout.Shape::coreDepth,
+			ByteBufCodecs.BOOL, SeamLayout.Shape::nether,
+			SeamLayout.Shape::new
 		);
+		public static final StreamCodec<RegistryFriendlyByteBuf, SeamPayload> CODEC = ByteBufCodecs.<RegistryFriendlyByteBuf, ResourceKey<Level>, SeamLayout.Shape, Map<ResourceKey<Level>, SeamLayout.Shape>>map(
+			HashMap::new, ResourceKey.streamCodec(Registries.DIMENSION), SHAPE_CODEC
+		).map(SeamPayload::new, SeamPayload::cubes);
+
+		/** The layouts of the cubes, built as the server built them. */
+		public Map<ResourceKey<Level>, SeamLayout> layouts() {
+			Map<ResourceKey<Level>, SeamLayout> layouts = new HashMap<>();
+			this.cubes.forEach((dimension, shape) -> layouts.put(dimension, SeamLayout.of(shape)));
+			return layouts;
+		}
 
 		@Override
 		public Type<SeamPayload> type() {
@@ -129,12 +142,16 @@ public final class CubeNetworking {
 	 * through the connection of the player. A replay without this payload shows six wedges in a row.
 	 */
 	public static void sendSeam(ServerPlayer player, MinecraftServer server) {
-		if (SeamLayout.of(server.overworld()) == null) {
-			return;
+		Map<ResourceKey<Level>, SeamLayout.Shape> cubes = new HashMap<>();
+		for (ServerLevel level : server.getAllLevels()) {
+			SeamLayout layout = SeamLayout.of(level);
+			if (layout != null) {
+				cubes.put(level.dimension(), layout.shape());
+			}
 		}
-		CubeSettings settings = CubeSettings.of(server.overworld().getChunkSource().getGenerator());
-		ServerLevel nether = server.getLevel(Level.NETHER);
-		ServerPlayNetworking.send(player, new SeamPayload(settings.diameterChunks(), settings.edgeRounding(), settings.layerDepths()[0], settings.layerDepths()[1], nether != null && SeamLayout.of(nether) != null));
+		if (!cubes.isEmpty()) {
+			ServerPlayNetworking.send(player, new SeamPayload(cubes));
+		}
 	}
 
 	public static void register() {
