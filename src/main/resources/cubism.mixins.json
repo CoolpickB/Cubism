@@ -66,6 +66,8 @@
 		"navigation.EyeOfEnderMixin",
 		"navigation.LocateCommandMixin",
 		"navigation.MapItemSavedDataMixin",
+		"navigation.SpreadPlayersCommandMixin",
+		"navigation.SpreadPlayersPositionMixin",
 		"navigation.WorldCoordinatesMixin",
 		"nether.NetherPortalBlockMixin",
 		"nether.PortalForcerMixin",

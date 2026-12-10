@@ -54,6 +54,56 @@ public final class SeamPaths {
 		return flat == null ? -1.0 : Math.hypot(flat.x - from.x, flat.z - from.z);
 	}
 
+	/**
+	 * The inverse of {@link #aim}: the storage position that a position of the flat plane of the face of {@code from}
+	 * stands for. A position past an edge folds down the neighbor face, and on past the next edge to the opposite face.
+	 * The height is kept. Returns null for a position that {@link #aim} does not give: past a corner, beyond the opposite
+	 * face, or on the opposite face where another way over the edges is shorter. So each place on the surface has one
+	 * position in the plane.
+	 */
+	public static @Nullable Vec3 fold(SeamLayout layout, Vec3 from, Vec3 flat) {
+		int fromBlockX = Mth.floor(from.x);
+		if (!layout.inRegion(fromBlockX, Mth.floor(from.z))) {
+			return null;
+		}
+		int face = layout.faceIndexAt(fromBlockX);
+		double r = layout.radius;
+		double[] q = onPlane(centered(layout.storageToCube(face, flat.x, flat.y, flat.z)), normal(face), r);
+		for (int folds = 0; ; folds++) {
+			int past = -1;
+			for (int other = 0; other < SeamLayout.FACES.length; other++) {
+				if (SeamLayout.FACES[other].getAxis() != SeamLayout.FACES[face].getAxis() && dot(q, normal(other)) > r) {
+					if (past >= 0) {
+						return null;
+					}
+					past = other;
+				}
+			}
+			if (past < 0) {
+				break;
+			}
+			if (folds == 2) {
+				return null;
+			}
+			// The inverse of unfold: the part past the edge goes down the next face.
+			double[] n = normal(face);
+			double[] next = normal(past);
+			double over = dot(q, next) - r;
+			for (int i = 0; i < 3; i++) {
+				q[i] -= over * (n[i] + next[i]);
+			}
+			face = past;
+		}
+		int[] m = layout.rotation(face);
+		Vec3 target = new Vec3(
+			m[0] * q[0] + m[3] * q[1] + m[6] * q[2] + layout.offsetX(face) + 0.5,
+			flat.y,
+			m[2] * q[0] + m[5] * q[1] + m[8] * q[2] + 0.5
+		);
+		Vec3 back = aim(layout, from, target);
+		return Math.abs(back.x - flat.x) < 0.5 && Math.abs(back.z - flat.z) < 0.5 ? target : null;
+	}
+
 	private static @Nullable Vec3 unfold(SeamLayout layout, Vec3 from, Vec3 target, boolean onMap) {
 		int fromBlockX = Mth.floor(from.x);
 		int targetBlockX = Mth.floor(target.x);
