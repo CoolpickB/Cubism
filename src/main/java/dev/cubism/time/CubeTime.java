@@ -32,6 +32,13 @@ public final class CubeTime {
 	 * at the diagonal, where the camera crosses, so the sky has no step there.
 	 */
 	public static final int EDGE_BLEND = 32;
+	/**
+	 * Near the two corners on the axis, the sun circles the horizon, and the angle of a position around the axis gives a
+	 * time that runs through the whole day in a few blocks. Where the sun stays lower than this at its highest, as a
+	 * sine, the time follows the height of the sun instead, as if it rose this high. Right at the corners that is
+	 * twilight all day. Same in the air.fsh shader, CubeShaderPatch and CubeSky.
+	 */
+	private static final double CORNER_REACH = 0.5;
 	/** Local times closer than this share one sky darkening value per tick. */
 	private static final int DARKEN_STEP = 20;
 
@@ -43,10 +50,10 @@ public final class CubeTime {
 	private CubeTime() {}
 
 	/**
-	 * Ticks to add to the clock for the local time at a storage position. The time follows the direction of the rounded
-	 * cube surface under the position, which is the face normal except near the edges.
+	 * Ticks to add to the clock for the local time at a storage position, at a clock time. The time follows the direction
+	 * of the rounded cube surface under the position, which is the face normal except near the edges.
 	 */
-	public static int offsetTicks(SeamLayout layout, double x, double y, double z) {
+	public static int offsetTicks(SeamLayout layout, double clockTicks, double x, double y, double z) {
 		int face = layout.regionOfX(Mth.floor(x));
 		double[] e = surfaceNormal(layout, x, y, z);
 		double ex = e[0], ey = e[1], ez = e[2];
@@ -54,8 +61,23 @@ public final class CubeTime {
 		double nx = m[0] * ex + m[1] * ey + m[2] * ez;
 		double ny = m[3] * ex + m[4] * ey + m[5] * ez;
 		double nz = m[6] * ex + m[7] * ey + m[8] * ez;
-		double phase = Math.atan2(nx * V[0] + ny * V[1] + nz * V[2], nx * U[0] + ny * U[1] + nz * U[2]);
-		return (int) Math.round(-phase / (2.0 * Math.PI) * DAY_TICKS);
+		double u = nx * U[0] + ny * U[1] + nz * U[2];
+		double v = nx * V[0] + ny * V[1] + nz * V[2];
+		double phase = Math.atan2(v, u);
+		double offset = -phase / (2.0 * Math.PI) * DAY_TICKS;
+		double reach = Math.sqrt((u * u + v * v) / (nx * nx + ny * ny + nz * nz));
+		if (reach < CORNER_REACH) {
+			// The height of the sun is reach * cos(fromNoon). The time with the same height, if the sun rose to CORNER_REACH.
+			double fromNoon = Math.toRadians(Mth.wrapDegrees((clockTicks + offset - NOON) / DAY_TICKS * 360.0));
+			double local = Math.copySign(Math.acos(reach / CORNER_REACH * Math.cos(fromNoon)), fromNoon);
+			offset += (local - fromNoon) / (2.0 * Math.PI) * DAY_TICKS;
+		}
+		return (int) Math.round(offset);
+	}
+
+	/** The time of the day clock of a level, in ticks. */
+	public static long clockTicks(Level level) {
+		return level.dimensionType().defaultClock().map(clock -> level.clockManager().getInstance(clock).totalTicks()).orElse(0L);
 	}
 
 	/**
@@ -113,7 +135,7 @@ public final class CubeTime {
 
 	/** Ticks until the next local morning at a position, when sleepers wake. */
 	public static int ticksToMorning(SeamLayout layout, long clockTicks, Vec3 pos) {
-		return Math.floorMod(-(clockTicks + offsetTicks(layout, pos.x, pos.y, pos.z)), DAY_TICKS);
+		return Math.floorMod(-(clockTicks + offsetTicks(layout, clockTicks, pos.x, pos.y, pos.z)), DAY_TICKS);
 	}
 
 	/**
@@ -151,7 +173,7 @@ public final class CubeTime {
 				track.cubism$modifier().apply(base, track.cubism$argumentSampler().sample(clocks.getInstance(track.cubism$clock()).totalTicks())));
 		} else if (attribute.isPositional()) {
 			builder.addPositionalLayer(attribute, (base, pos, interpolator) ->
-				track.cubism$modifier().apply(base, track.cubism$argumentSampler().sample(state.ticks(clocks.getInstance(track.cubism$clock()).totalTicks(), state.offsetAt(pos)))));
+				track.cubism$modifier().apply(base, track.cubism$argumentSampler().sample(state.ticks(clocks.getInstance(track.cubism$clock()).totalTicks(), state.offsetAt(clocks.getInstance(track.cubism$clock()).totalTicks(), pos)))));
 		} else {
 			// No position: the time of the entity or chunk that ticks, which State.darken sets.
 			builder.addTimeBasedLayer(attribute, (base, cacheTickId) ->
@@ -180,7 +202,7 @@ public final class CubeTime {
 			return action.get();
 		}
 		int previous = access.cubism$skyDarken();
-		access.cubism$setSkyDarken(state.darken(offsetTicks(layout, x, y, z)));
+		access.cubism$setSkyDarken(state.darken(offsetTicks(layout, clockTicks(level), x, y, z)));
 		try {
 			return action.get();
 		} finally {
@@ -192,7 +214,7 @@ public final class CubeTime {
 	public static int darkenAt(Level level, double x, double y, double z) {
 		State state = ((CubeTimeLevel) level).cubism$cubeTime();
 		SeamLayout layout = state == null ? null : SeamLayout.of(level);
-		return layout == null ? level.getSkyDarken() : state.darken(offsetTicks(layout, x, y, z));
+		return layout == null ? level.getSkyDarken() : state.darken(offsetTicks(layout, clockTicks(level), x, y, z));
 	}
 
 	public static final class State {
@@ -209,9 +231,9 @@ public final class CubeTime {
 			this.level = level;
 		}
 
-		private int offsetAt(Vec3 pos) {
+		private int offsetAt(long clockTicks, Vec3 pos) {
 			SeamLayout layout = SeamLayout.of(this.level);
-			return layout == null ? 0 : offsetTicks(layout, pos.x, pos.y, pos.z);
+			return layout == null ? 0 : offsetTicks(layout, clockTicks, pos.x, pos.y, pos.z);
 		}
 
 		private long ticks(long clockTicks, int offset) {

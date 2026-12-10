@@ -329,7 +329,33 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 		at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/levelgen/Aquifer;computeSubstance(IIID)Lnet/minecraft/world/level/block/state/BlockState;")
 	)
 	private @Nullable BlockState cubism$seaInsteadOfBarrier(Aquifer aquifer, int x, int y, int z, double density, Operation<BlockState> original) {
-		BlockState state = original.call(aquifer, x, y, z, density);
+		return this.cubism$sea(x, y, z, density, original.call(aquifer, x, y, z, density));
+	}
+
+	/**
+	 * Caves carve with the aquifer too, and a cave that reached the sea near an edge took the low level of the aquifer
+	 * cell there. It left air in the sea, held up by the water around it until a block update next to it.
+	 */
+	@ModifyExpressionValue(
+		method = "applyCarvingMask",
+		at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/levelgen/NoiseChunk;aquifer()Lnet/minecraft/world/level/levelgen/Aquifer;")
+	)
+	private Aquifer cubism$seaInCaves(Aquifer aquifer) {
+		return new Aquifer() {
+			@Override
+			public @Nullable BlockState computeSubstance(int x, int y, int z, double density) {
+				return NoiseBasedChunkGeneratorMixin.this.cubism$sea(x, y, z, density, aquifer.computeSubstance(x, y, z, density));
+			}
+
+			@Override
+			public boolean shouldScheduleFluidUpdate() {
+				return aquifer.shouldScheduleFluidUpdate();
+			}
+		};
+	}
+
+	@Unique
+	private @Nullable BlockState cubism$sea(int x, int y, int z, double density, @Nullable BlockState state) {
 		if (density > 0.0) {
 			return state;
 		}
