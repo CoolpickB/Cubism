@@ -11,6 +11,7 @@ import net.minecraft.client.renderer.BindGroupLayouts;
 import com.mojang.renderpearl.api.pipeline.BlendFunction;
 import com.mojang.renderpearl.api.pipeline.ColorTargetState;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
+import com.mojang.renderpearl.api.GpuFormat;
 import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import com.mojang.renderpearl.api.textures.FilterMode;
 import dev.cubism.time.CubeTime;
@@ -450,8 +451,8 @@ public final class CubeSky {
 		draw(renderPass, AIR, "Cube air");
 	}
 
-	/** Draws the coarse planet over the stars, when the camera is in orbit. */
-	public static void renderPlanet(RenderPass renderPass) {
+	/** Draws the coarse planet over the stars, when the camera is in orbit, into a color buffer of {@code format}. */
+	public static void renderPlanet(RenderPass renderPass, GpuFormat format) {
 		GpuBuffer vertices = orbit > 0.0F ? PlanetView.mesh() : null;
 		if (vertices == null) {
 			return;
@@ -460,12 +461,13 @@ public final class CubeSky {
 			RenderSystem.getModelViewMatrixCopy(), new Vector4f(radius, starMax, orbit, planetSkyEnd), SUN, FRAME
 		);
 		renderPass.pushDebugGroup(() -> "Cube planet");
-		renderPass.setPipeline(RenderSystem.getCompiledPipeline(PlanetView.PIPELINE));
+		RenderPipeline[] pipelines = PlanetView.pipelines(format);
+		renderPass.setPipeline(RenderSystem.getCompiledPipeline(pipelines[0]));
 		RenderSystem.bindDefaultUniforms(renderPass);
 		renderPass.setUniform("DynamicTransforms", transforms);
 		renderPass.setVertexBuffer(0, vertices.slice());
 		renderPass.draw(PlanetView.vertices(), 1, 0, 0);
-		renderPass.setPipeline(RenderSystem.getCompiledPipeline(PlanetView.CLEAR_DEPTH));
+		renderPass.setPipeline(RenderSystem.getCompiledPipeline(pipelines[1]));
 		RenderSystem.bindDefaultUniforms(renderPass);
 		renderPass.setUniform("DynamicTransforms", transforms);
 		renderPass.setVertexBuffer(0, vertices.slice());

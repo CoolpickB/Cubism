@@ -19,7 +19,10 @@ import dev.cubism.cube.SeamLayout;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.RenderPipelines;
@@ -39,33 +42,50 @@ public final class PlanetView {
 	 * In the sky pass, drawn after the sun and the moon. The columns of one face stand in front of another near an edge,
 	 * so the mesh tests and writes depth, in a thin band at the far end of the range, behind all terrain.
 	 */
-	static final RenderPipeline PIPELINE = RenderPipelines.register(
-		RenderPipeline.builder(RenderPipelines.MATRICES_FOG_SNIPPET)
-			.withLocation(Identifier.fromNamespaceAndPath("cubism", "pipeline/planet"))
-			.withVertexShader(Identifier.fromNamespaceAndPath("cubism", "core/planet"))
-			.withFragmentShader(Identifier.fromNamespaceAndPath("cubism", "core/planet"))
-			.withVertexBinding(0, DefaultVertexFormat.POSITION_COLOR)
-			.withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
-			.withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT))
-			.withDepthStencilState(new DepthStencilState(CompareOp.GREATER_THAN_OR_EQUAL, true))
-			.build()
-	);
+	static final RenderPipeline PIPELINE = RenderPipelines.register(planet(GpuFormat.RGBA8_UNORM, ""));
 	/**
 	 * Drawn after the mesh, over the same triangles, to put back the depth of open sky. Voxy, the clouds and shader packs
 	 * read that depth to find the sky, and the planet is sky to them.
 	 */
-	static final RenderPipeline CLEAR_DEPTH = RenderPipelines.register(
-		RenderPipeline.builder(RenderPipelines.MATRICES_FOG_SNIPPET)
-			.withLocation(Identifier.fromNamespaceAndPath("cubism", "pipeline/planet_clear_depth"))
+	static final RenderPipeline CLEAR_DEPTH = RenderPipelines.register(clearDepth(GpuFormat.RGBA8_UNORM, ""));
+	/** The pipelines for the color buffer of a shader pack, which has the format that the pack asks for. */
+	private static final Map<GpuFormat, RenderPipeline[]> PACK_PIPELINES = new HashMap<>();
+
+	private static RenderPipeline planet(GpuFormat format, String suffix) {
+		return RenderPipeline.builder(RenderPipelines.MATRICES_FOG_SNIPPET)
+			.withLocation(Identifier.fromNamespaceAndPath("cubism", "pipeline/planet" + suffix))
+			.withVertexShader(Identifier.fromNamespaceAndPath("cubism", "core/planet"))
+			.withFragmentShader(Identifier.fromNamespaceAndPath("cubism", "core/planet"))
+			.withVertexBinding(0, DefaultVertexFormat.POSITION_COLOR)
+			.withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
+			.withColorTargetState(new ColorTargetState(Optional.of(BlendFunction.TRANSLUCENT), format, ColorTargetState.WRITE_ALL))
+			.withDepthStencilState(new DepthStencilState(CompareOp.GREATER_THAN_OR_EQUAL, true))
+			.build();
+	}
+
+	private static RenderPipeline clearDepth(GpuFormat format, String suffix) {
+		return RenderPipeline.builder(RenderPipelines.MATRICES_FOG_SNIPPET)
+			.withLocation(Identifier.fromNamespaceAndPath("cubism", "pipeline/planet_clear_depth" + suffix))
 			.withVertexShader(Identifier.fromNamespaceAndPath("cubism", "core/planet"))
 			.withFragmentShader(Identifier.fromNamespaceAndPath("cubism", "core/planet"))
 			.withShaderDefine("CLEAR_DEPTH")
 			.withVertexBinding(0, DefaultVertexFormat.POSITION_COLOR)
 			.withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
-			.withColorTargetState(new ColorTargetState(Optional.empty(), GpuFormat.RGBA8_UNORM, ColorTargetState.WRITE_NONE))
+			.withColorTargetState(new ColorTargetState(Optional.empty(), format, ColorTargetState.WRITE_NONE))
 			.withDepthStencilState(new DepthStencilState(CompareOp.ALWAYS_PASS, true))
-			.build()
-	);
+			.build();
+	}
+
+	/** The mesh pipeline and the depth pipeline for a color buffer of this format. */
+	static RenderPipeline[] pipelines(GpuFormat format) {
+		if (format == GpuFormat.RGBA8_UNORM) {
+			return new RenderPipeline[] {PIPELINE, CLEAR_DEPTH};
+		}
+		return PACK_PIPELINES.computeIfAbsent(format, f -> {
+			String suffix = "_" + f.name().toLowerCase(Locale.ROOT);
+			return new RenderPipeline[] {planet(f, suffix), clearDepth(f, suffix)};
+		});
+	}
 
 	/** Blocks that each column top sits under the lowest of its nodes. */
 	private static final int SINK = 6;

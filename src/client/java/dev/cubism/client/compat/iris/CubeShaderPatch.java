@@ -577,14 +577,22 @@ public final class CubeShaderPatch {
 		}
 		if (name.endsWith("/lib/atmospherics/nightNebula.glsl")) {
 			source = source.replace("float nebulaFactor = pow2(max0(VdotU) * min1(nightFactor * 2.0))",
-				"float nebulaFactor = mix(pow2(max0(VdotU) * min1(nightFactor * 2.0)), cubismSpace() > 0.0 ? cubismPlanetMiss(viewPos) : 1.0, cubismSpace())");
+				"float nebulaFactor = mix(pow2(max0(VdotU) * min1(nightFactor * 2.0)), cubismSpace() > 0.0 ? cubismPlanetMiss(viewPos) : 1.0, cubismSpace())")
+				// Euphoria Patches.
+				.replace("float nebulaFactor = pow2(VdotUFactor * min1(nightFactor * 2.0));",
+					"float nebulaFactor = mix(pow2(max0(VdotUFactor) * min1(nightFactor * 2.0)), cubismSpace() > 0.0 ? cubismPlanetMiss(viewPos) : 1.0, cubismSpace());");
 		}
 		if (name.endsWith(STARS)) {
 			// In orbit the stars show by day and below the horizon of the ground under the camera. The planet hides them.
 			source = source.replace("    if (VdotU < 0.0) return vec3(0.0);\n", "    if (VdotU < 0.0 && cubismSpace() == 0.0) return vec3(0.0);\n")
 				.replace("    star *= min1(VdotU * 3.0) * max0(", "    star *= mix(min1(max0(VdotU) * 3.0), 1.0, cubismSpace()) * max0(")
 				.replace("    star *= invRainFactor * pow2(pow2(invNoonFactor2)) * (1.0 - 0.5 * sunVisibility);\n",
-					"    star *= mix(invRainFactor * pow2(pow2(invNoonFactor2)) * (1.0 - 0.5 * sunVisibility), 1.0, cubismSpace());\n");
+					"    star *= mix(invRainFactor * pow2(pow2(invNoonFactor2)) * (1.0 - 0.5 * sunVisibility), 1.0, cubismSpace());\n")
+				// Euphoria Patches. Its early return below the horizon takes the first replace above.
+				.replace("float starBelowHorizonBrightness = min1(VdotU * 3.0);", "float starBelowHorizonBrightness = mix(min1(max0(VdotU) * 3.0), 1.0, cubismSpace());")
+				.replace("* starBelowHorizonBrightness - horizonFactor * 0.5;", "* starBelowHorizonBrightness - horizonFactor * 0.5 * (1.0 - cubismSpace());")
+				.replace("    star *= GetStarDayFactor();\n", "    star *= mix(GetStarDayFactor(), 1.0, cubismSpace());\n")
+				.replace("        star *= invRainFactorDynamic;\n", "        star *= mix(invRainFactorDynamic, 1.0, cubismSpace());\n");
 			// The stars keep their place on the sky, which turns with the sun. Its pole is the axis of the sun, and the
 			// half of the sky past the equator shows the mirror of the other half, as the projection needs y above 0.
 			return source.replace(

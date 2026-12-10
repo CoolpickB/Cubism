@@ -1,9 +1,16 @@
 package dev.cubism.client.compat.iris;
 
+import com.mojang.renderpearl.api.textures.GpuTextureView;
 import net.caffeinemc.mods.sodium.client.render.chunk.RenderSectionManager;
 import net.caffeinemc.mods.sodium.client.render.chunk.UniformBufferManager;
+import net.irisshaders.iris.Iris;
 import net.irisshaders.iris.mixinterface.ShadowRenderListAccess;
+import net.irisshaders.iris.pipeline.IrisRenderingPipeline;
+import net.irisshaders.iris.pipeline.programs.ExtendedShader;
+import net.irisshaders.iris.pipeline.programs.ShaderKey;
 import net.irisshaders.iris.shadows.ShadowRenderingState;
+import net.irisshaders.iris.targets.WorldRenderTargets;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Iris swaps the render lists and the uniform buffer of the manager that Sodium holds into a shadow set while it renders
@@ -12,6 +19,24 @@ import net.irisshaders.iris.shadows.ShadowRenderingState;
  */
 public final class IrisLink {
 	private IrisLink() {}
+
+	/**
+	 * The color buffer that the sky program of the pack writes, or null when no pack draws the world. Iris 1.12 draws a
+	 * pipeline in the world only with a program of the pack, which can neither place nor shade the planet, so the planet
+	 * draws into this buffer in a pass of its own with its own program.
+	 */
+	public static @Nullable GpuTextureView skyColor() {
+		if (!(Iris.getPipelineManager().getPipelineNullable() instanceof IrisRenderingPipeline iris) || !iris.shouldOverrideShaders()) {
+			return null;
+		}
+		ExtendedShader sky = iris.getShaderMap().getShader(ShaderKey.SKY_BASIC_COLOR);
+		if (sky == null) {
+			return null;
+		}
+		WorldRenderTargets targets = iris.getWorldTargets();
+		int index = targets.getAttachmentPlan(WorldRenderTargets.Phase.OPAQUE, sky.getName()).program(sky.getName()).attachment(0);
+		return index < 0 ? null : targets.getFramebuffer(WorldRenderTargets.Phase.OPAQUE, sky.getName()).getColorViews().get(index);
+	}
 
 	public static boolean shadowsActive() {
 		return ShadowRenderingState.areShadowsCurrentlyBeingRendered();

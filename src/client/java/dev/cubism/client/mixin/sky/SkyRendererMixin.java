@@ -4,13 +4,17 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
+import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.commands.RenderPass;
+import com.mojang.renderpearl.api.textures.GpuTextureView;
 import dev.cubism.client.SeamClient;
 import dev.cubism.client.render.CubeSky;
 import dev.cubism.client.compat.iris.CubeShaderPatch;
+import dev.cubism.client.compat.iris.IrisLink;
 import dev.cubism.time.CubeTime;
 import dev.cubism.cube.SeamLayout;
 import net.minecraft.client.Camera;
+import com.mojang.blaze3d.pipeline.RenderTarget;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.SkyRenderer;
 import net.minecraft.client.renderer.state.level.SkyRenderState;
@@ -23,6 +27,9 @@ import org.joml.Quaternionf;
 import org.joml.Vector3fc;
 import org.joml.Vector4fc;
 import org.jspecify.annotations.Nullable;
+import java.util.Optional;
+import java.util.OptionalDouble;
+import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
@@ -62,6 +69,10 @@ public abstract class SkyRendererMixin {
 	}
 
 	@Shadow
+	@Final
+	private RenderTarget renderTarget;
+
+	@Shadow
 	private void renderStars(RenderPass renderPass, float starBrightness, PoseStack poseStack) {}
 
 	/** In place of the flat sky color of vanilla: space, then the stars, then the air over them. */
@@ -82,8 +93,7 @@ public abstract class SkyRendererMixin {
 
 	/**
 	 * The planet draws after the sun and the moon, so that it hides them when they are behind it. It also draws with a
-	 * shader pack: Iris keeps the program of the mod for a pipeline that it has no program for, and the mesh writes no
-	 * depth, so the pack keeps it as the color of the sky.
+	 * shader pack, after the sky pass, and the mesh writes no depth, so the pack keeps it as the color of the sky.
 	 */
 	@WrapOperation(method = "render", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/SkyRenderer;renderSunMoonAndStars(Lcom/mojang/renderpearl/api/commands/RenderPass;Lcom/mojang/blaze3d/vertex/PoseStack;FFFLnet/minecraft/world/level/MoonPhase;FF)V"))
 	private void cubism$planetOverSun(
@@ -91,8 +101,26 @@ public abstract class SkyRendererMixin {
 		float rainBrightness, float starBrightness, Operation<Void> original
 	) {
 		original.call(renderer, renderPass, poseStack, sunAngle, moonAngle, starAngle, moonPhase, rainBrightness, starBrightness);
-		if (cubism$celestial != null && CubeSky.active()) {
-			CubeSky.renderPlanet(renderPass);
+		if (cubism$celestial != null && CubeSky.active() && !(SeamClient.IRIS && CubeShaderPatch.packInUse())) {
+			CubeSky.renderPlanet(renderPass, this.renderTarget.getColorTexture().getFormat());
+		}
+	}
+
+	@Inject(method = "render", at = @At("RETURN"))
+	private void cubism$planetWithPack(CallbackInfo ci) {
+		if (cubism$celestial == null || !CubeSky.active() || !SeamClient.IRIS || !CubeShaderPatch.packInUse()) {
+			return;
+		}
+		GpuTextureView color = IrisLink.skyColor();
+		if (color == null) {
+			return;
+		}
+		GpuTextureView depth = this.renderTarget.getDepthTextureView();
+		try (RenderPass renderPass = RenderSystem.getDevice()
+				.createCommandEncoder()
+				.createRenderPass(() -> "Cube planet", color, Optional.empty(), depth, OptionalDouble.empty())) {
+			RenderSystem.bindDefaultUniforms(renderPass);
+			CubeSky.renderPlanet(renderPass, color.texture().getFormat());
 		}
 	}
 

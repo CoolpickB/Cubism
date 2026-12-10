@@ -7,7 +7,7 @@
 		"IrisCelestialUniformsMixin",
 		"IrisCrossingMatrixMixin",
 		"IrisCrossingPositionMixin",
-		"IrisExtendedShaderMixin",
+		"IrisShaderBindingsMixin",
 		"IrisIncludeGraphMixin",
 		"IrisShadowMatricesMixin",
 		"IrisShaderPackMixin",
