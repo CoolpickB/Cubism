@@ -1,6 +1,6 @@
 {
-  "generator.cubism.cube": "Кубизм",
-  "cubism.customize.title": "Настройка Кубизма",
+  "generator.cubism.cube": "Cubism",
+  "cubism.customize.title": "Настройка Cubism",
   "cubism.customize.preview": "Предпросмотр куба",
   "cubism.customize.preview.loading": "Загрузка...",
   "cubism.customize.compass": "Метки граней",
@@ -71,7 +71,7 @@
   "cubism.customize.structures.scanning": "Сооружения (сканирование...)",
   "cubism.customize.structures.count": "Сооружения (%s/%s)",
   "cubism.customize.presets": "Шаблоны",
-  "cubism.customize.presets.title": "Шаблоны Кубизма",
+  "cubism.customize.presets.title": "Шаблоны Cubism",
   "cubism.customize.presets.use": "Использовать шаблон",
   "cubism.customize.presets.name": "Название шаблона",
   "cubism.customize.presets.save": "Сохранить",

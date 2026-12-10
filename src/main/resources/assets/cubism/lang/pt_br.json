@@ -1,6 +1,6 @@
 {
-  "generator.cubism.cube": "Cubismo",
-  "cubism.customize.title": "Customizar Cubismo",
+  "generator.cubism.cube": "Cubism",
+  "cubism.customize.title": "Customizar Cubism",
   "cubism.customize.preview": "Visualização do cubo",
   "cubism.customize.preview.loading": "Carregando...",
   "cubism.customize.compass": "Texto das Faces",
@@ -71,7 +71,7 @@
   "cubism.customize.structures.scanning": "Estruturas (escaneando...)",
   "cubism.customize.structures.count": "Estruturas (%s/%s)",
   "cubism.customize.presets": "Predefinidos",
-  "cubism.customize.presets.title": "Cubismos predefinidos",
+  "cubism.customize.presets.title": "Predefinições do Cubism",
   "cubism.customize.presets.use": "Usar Predefinição",
   "cubism.customize.presets.name": "Nome da predefinição",
   "cubism.customize.presets.save": "Salvar",
