@@ -1,0 +1,103 @@
+{
+	"schemaVersion": 1,
+	"id": "cubism",
+	"version": "${version}",
+	"name": "Cubism",
+	"description": "Makes the overworld one cube planet that floats in empty space.",
+	"authors": [
+		"Coolpick"
+	],
+	"contact": {
+		"homepage": "https://www.curseforge.com/minecraft/mc-mods/cubism",
+		"sources": "https://github.com/CoolpickB/Cubism",
+		"issues": "https://github.com/CoolpickB/Cubism/issues"
+	},
+	"license": "MIT",
+	"icon": "assets/cubism/icon.png",
+	"environment": "*",
+	"entrypoints": {
+		"main": [
+			"dev.cubism.fabric.CubismFabric"
+		],
+		"client": [
+			"dev.cubism.fabric.client.CubismFabricClient"
+		]
+	},
+	"mixins": [
+		"cubism.mixins.json",
+		"cubism.compat.voxyworldgenv3.mixins.json",
+		"cubism.compat.lithostitched.mixins.json",
+		"cubism.compat.chunky.mixins.json",
+		"cubism.compat.chunky.fabric.mixins.json",
+		"cubism.compat.server_replay.mixins.json",
+		"cubism.compat.voicechat.mixins.json",
+		{
+			"config": "cubism.client.mixins.json",
+			"environment": "client"
+		},
+		{
+			"config": "cubism.compat.fabric_renderer_indigo.mixins.json",
+			"environment": "client"
+		},
+		{
+			"config": "cubism.compat.sodium.mixins.json",
+			"environment": "client"
+		},
+		{
+			"config": "cubism.compat.iris.mixins.json",
+			"environment": "client"
+		},
+		{
+			"config": "cubism.compat.voxy.mixins.json",
+			"environment": "client"
+		},
+		{
+			"config": "cubism.compat.entityculling.mixins.json",
+			"environment": "client"
+		},
+		{
+			"config": "cubism.compat.xaerominimap.mixins.json",
+			"environment": "client"
+		},
+		{
+			"config": "cubism.compat.xaeroworldmap.mixins.json",
+			"environment": "client"
+		},
+		{
+			"config": "cubism.compat.flashback.mixins.json",
+			"environment": "client"
+		},
+		{
+			"config": "cubism.client.compat.voicechat.mixins.json",
+			"environment": "client"
+		},
+		{
+			"config": "cubism.compat.sound_physics_remastered.mixins.json",
+			"environment": "client"
+		},
+		{
+			"config": "cubism.compat.lambdabettergrass.mixins.json",
+			"environment": "client"
+		}
+	],
+	"custom": {
+		"lithium:options": {
+			"mixin.entity.collisions.movement": false,
+			"mixin.entity.collisions.intersection": false,
+			"mixin.minimal_nonvanilla.collisions.empty_space": false,
+			"mixin.experimental.entity.block_caching.block_support": false,
+			"mixin.block.hopper": false,
+			"mixin.block.redstone_wire": false,
+			"mixin.util.inventory_comparator_tracking": false
+		}
+	},
+	"depends": {
+		"fabricloader": ">=0.20.1",
+		"minecraft": "~26.3",
+		"java": ">=25",
+		"fabric-api": ">=0.165.0"
+	},
+	"breaks": {
+		"iris": "<1.11.7"
+	}
+}

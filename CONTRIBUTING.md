@@ -56,9 +56,9 @@ Each integration has its own package and its own mixin config:
 
 | Part | Location |
 |---|---|
-| Mixins | `src/client/java/dev/cubism/client/compat/<mod id>/mixin/` |
-| Helper classes | `src/client/java/dev/cubism/client/compat/<mod id>/` |
-| Mixin config | `src/client/resources/cubism.compat.<mod id>.mixins.json` |
+| Mixins | `common/src/client/java/dev/cubism/client/compat/<mod id>/mixin/` |
+| Helper classes | `common/src/client/java/dev/cubism/client/compat/<mod id>/` |
+| Mixin config | `common/src/client/resources/cubism.compat.<mod id>.mixins.json` |
 
 `CompatMixinPlugin` applies a config only when the mod with that id is loaded. It takes the id from the package name, so the package name must be the Fabric mod id. A package name cannot hold a hyphen, so write an underscore in its place.
 
@@ -66,15 +66,15 @@ To add an integration:
 
 1. Make the two packages for the mod id.
 2. Copy `cubism.compat.voxy.mixins.json` to a new file for the mod. Change `package` and the list of mixins.
-3. Add the new config to `mixins` in `src/main/resources/fabric.mod.json`, with `"environment": "client"`.
-4. Add the mod to `build.gradle` as `clientCompileOnly` from the Modrinth Maven. Put its version in `gradle.properties`.
+3. Add the new config to `mixins` in `fabric/src/main/resources/fabric.mod.json`, with `"environment": "client"`. Also add a `[[mixins]]` entry for it to `neoforge/src/main/resources/META-INF/neoforge.mods.toml`.
+4. Add the mod to `compatMods` in the root `build.gradle`, with `client: true`. Put its version in `gradle.properties`.
 
 Obey these rules:
 
 - Do not refer to a class in a `mixin` package from outside that package. Mixin does not permit it. Put shared code in the helper package. Accessor interfaces are the exception.
 - Load a class that refers to the classes of another mod only when that mod is loaded.
 - Use `"required": false` and `"defaultRequire": 1` in the config. If a new version of the mod changes a target, Mixin logs an error for that mixin and the game still starts. The rest of Cubism works, and only that part of the integration is missing.
-- If a version of the mod is known not to work, add it to `breaks` in `fabric.mod.json`. Fabric then names the mod and the version on launch instead of starting the game with a broken integration.
+- If a version of the mod is known not to work, add it to `breaks` in `fabric.mod.json`. Fabric then names the mod and the version on launch instead of starting the game with a broken integration. On NeoForge, add a dependency with `type = "incompatible"` and that version range to `neoforge.mods.toml`.
 
 ## Add support for a shader pack
 

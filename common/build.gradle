@@ -1,0 +1,23 @@
+// The code that does not depend on a loader. It compiles here against vanilla Minecraft alone, so that a call into
+// Fabric or NeoForge fails the build. Each loader compiles these sources again into its own jar.
+plugins {
+	id 'net.neoforged.moddev'
+}
+
+sourceSets {
+	main {
+		java.srcDir 'src/client/java'
+		resources.srcDir 'src/client/resources'
+	}
+}
+
+neoForge {
+	neoFormVersion = neo_form_version
+	accessTransformers.from(file('src/main/resources/META-INF/accesstransformer.cfg'))
+}
+
+dependencies {
+	compileOnly "net.fabricmc:sponge-mixin:${mixin_version}"
+	compileOnly "io.github.llamalad7:mixinextras-common:${mixinextras_version}"
+	compatMods.each { compileOnly "maven.modrinth:${it.id}:${it.version}" }
+}

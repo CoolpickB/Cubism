@@ -1,4 +1,4 @@
-<p align="center"><img src="src/main/resources/assets/cubism/icon.png" width="160" alt="Cubism logo"></p>
+<p align="center"><img src="common/src/main/resources/assets/cubism/icon.png" width="160" alt="Cubism logo"></p>
 
 <h1 align="center">Cubism<br>
 <a href="https://www.curseforge.com/minecraft/mc-mods/cubism"><img src="https://img.shields.io/badge/CurseForge-Cubism-F16436?logo=curseforge&logoColor=white&style=flat" alt="Cubism on CurseForge"></a>
@@ -14,8 +14,7 @@ Check out our [wiki](https://github.com/CoolpickB/Cubism/wiki)!
 ## Requirements
 
 - Minecraft 26.3
-- Fabric Loader 0.20.1 or later
-- Fabric API
+- Fabric Loader 0.20.1 or later with Fabric API, or NeoForge 26.3.0.119 or later
 - Java 25
 
 To play, select the **Cubism** world type when you create a world. The mod must be on the server and on each client.
@@ -46,12 +45,13 @@ To write the load timeline on a dedicated server, start the server with `-Dcubis
 2. Clone this repository.
 3. Run `./gradlew build`.
 
-The mod jar is in `build/libs`.
+The Fabric jar is in `fabric/build/libs` and the NeoForge jar is in `neoforge/build/libs`.
 
-To copy each build into the mods folder of a test instance, add this line to `~/.gradle/gradle.properties`:
+To copy each build into the mods folder of a test instance, add these lines to `~/.gradle/gradle.properties`. You can leave out the line for a loader you don't test.
 
 ```properties
-cubism.deployDir=/path/to/instance/mods
+cubism.deployDir.fabric=/path/to/fabric/instance/mods
+cubism.deployDir.neoforge=/path/to/neoforge/instance/mods
 ```
 
 ## License

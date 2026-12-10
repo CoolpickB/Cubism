@@ -10,3 +10,6 @@ pluginManagement {
 }
 
 rootProject.name = 'cubism'
+include('common')
+include('fabric')
+include('neoforge')

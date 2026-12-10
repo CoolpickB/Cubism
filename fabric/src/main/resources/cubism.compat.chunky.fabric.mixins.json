@@ -1,0 +1,12 @@
+{
+	"required": false,
+	"package": "dev.cubism.fabric.compat.chunky.mixin",
+	"plugin": "dev.cubism.compat.CompatMixinPlugin",
+	"compatibilityLevel": "JAVA_25",
+	"mixins": [
+		"FabricWorldMixin"
+	],
+	"injectors": {
+		"defaultRequire": 1
+	}
+}

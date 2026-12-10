@@ -1,0 +1,100 @@
+modLoader = "javafml"
+loaderVersion = "[1,)"
+license = "MIT"
+issueTrackerURL = "https://github.com/CoolpickB/Cubism/issues"
+# The Lithium options that Cubism turns off, the same as in fabric.mod.json. Lithium reads this key from the top
+# level of the file, not from [modproperties].
+"lithium:options" = { "mixin.entity.collisions.movement" = false, "mixin.entity.collisions.intersection" = false, "mixin.minimal_nonvanilla.collisions.empty_space" = false, "mixin.experimental.entity.block_caching.block_support" = false, "mixin.block.hopper" = false, "mixin.block.redstone_wire" = false, "mixin.util.inventory_comparator_tracking" = false }
+
+[[mods]]
+modId = "cubism"
+version = "${version}"
+displayName = "Cubism"
+displayURL = "https://www.curseforge.com/minecraft/mc-mods/cubism"
+iconFile = "assets/cubism/icon.png"
+authors = "Coolpick"
+description = '''
+Makes the overworld one cube planet that floats in empty space.
+'''
+
+[[accessTransformers]]
+file = "META-INF/accesstransformer.cfg"
+
+[[mixins]]
+config = "cubism.mixins.json"
+
+[[mixins]]
+config = "cubism.client.mixins.json"
+
+[[mixins]]
+config = "cubism.client.compat.voicechat.mixins.json"
+
+[[mixins]]
+config = "cubism.compat.sound_physics_remastered.mixins.json"
+
+[[mixins]]
+config = "cubism.compat.chunky.mixins.json"
+
+[[mixins]]
+config = "cubism.compat.chunky.neoforge.mixins.json"
+
+[[mixins]]
+config = "cubism.compat.entityculling.mixins.json"
+
+[[mixins]]
+config = "cubism.compat.flashback.mixins.json"
+
+[[mixins]]
+config = "cubism.compat.iris.mixins.json"
+
+[[mixins]]
+config = "cubism.compat.lambdabettergrass.mixins.json"
+
+[[mixins]]
+config = "cubism.compat.lithostitched.mixins.json"
+
+[[mixins]]
+config = "cubism.compat.server_replay.mixins.json"
+
+[[mixins]]
+config = "cubism.compat.sodium.mixins.json"
+
+[[mixins]]
+config = "cubism.compat.voicechat.mixins.json"
+
+[[mixins]]
+config = "cubism.compat.voxy.mixins.json"
+
+[[mixins]]
+config = "cubism.compat.voxyworldgenv3.mixins.json"
+
+[[mixins]]
+config = "cubism.compat.xaerominimap.mixins.json"
+
+[[mixins]]
+config = "cubism.compat.xaeroworldmap.mixins.json"
+
+[[mixins]]
+config = "cubism.neoforge.mixins.json"
+
+[[dependencies.cubism]]
+modId = "neoforge"
+type = "required"
+versionRange = "[26.3.0.119,)"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.cubism]]
+modId = "minecraft"
+type = "required"
+versionRange = "[26.3,26.4)"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.cubism]]
+modId = "iris"
+type = "incompatible"
+versionRange = "(,1.12.0)"
+ordering = "NONE"
+side = "CLIENT"
+reason = "Cubism needs Iris 1.12 or later."
