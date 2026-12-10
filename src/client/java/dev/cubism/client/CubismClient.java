@@ -64,6 +64,14 @@ public class CubismClient implements ClientModInitializer {
 					})))))));
 		}
 
+		net.fabricmc.fabric.api.client.networking.v1.ClientConfigurationNetworking.registerGlobalReceiver(CubeNetworking.ProtocolPayload.TYPE, (payload, context) -> {
+			if (payload.version() != CubeNetworking.PROTOCOL_VERSION) {
+				context.responseSender().disconnect(net.minecraft.network.chat.Component.translatable(
+					"cubism.disconnect.protocol", payload.modVersion(), CubeNetworking.modVersion()
+				));
+			}
+		});
+
 		ClientPlayNetworking.registerGlobalReceiver(CubeNetworking.SeamPayload.TYPE, (payload, context) -> {
 			SeamClient.seam = payload;
 			SeamLayout.setClient(payload.layouts());

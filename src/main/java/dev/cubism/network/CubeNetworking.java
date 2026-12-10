@@ -8,12 +8,16 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.PlayerLookup;
+import net.fabricmc.fabric.api.networking.v1.ServerConfigurationConnectionEvents;
+import net.fabricmc.fabric.api.networking.v1.ServerConfigurationNetworking;
+import net.fabricmc.loader.api.FabricLoader;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import io.netty.buffer.ByteBuf;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.chat.Component;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
@@ -36,6 +40,31 @@ import java.util.Map;
 
 public final class CubeNetworking {
 	private CubeNetworking() {}
+
+	/**
+	 * The version of the payloads of this class. Raise it when a payload changes its format, so that a client and a
+	 * server with different formats refuse the join with a message, instead of failing to read a payload in play.
+	 */
+	public static final int PROTOCOL_VERSION = 1;
+
+	/** Sent while a client configures. A client with another protocol version leaves, see {@link #PROTOCOL_VERSION}. */
+	public record ProtocolPayload(int version, String modVersion) implements CustomPacketPayload {
+		public static final Type<ProtocolPayload> TYPE = new Type<>(Identifier.fromNamespaceAndPath(CubismMod.MOD_ID, "protocol"));
+		public static final StreamCodec<ByteBuf, ProtocolPayload> CODEC = StreamCodec.composite(
+			ByteBufCodecs.VAR_INT, ProtocolPayload::version,
+			ByteBufCodecs.STRING_UTF8, ProtocolPayload::modVersion,
+			ProtocolPayload::new
+		);
+
+		@Override
+		public Type<ProtocolPayload> type() {
+			return TYPE;
+		}
+	}
+
+	public static String modVersion() {
+		return FabricLoader.getInstance().getModContainer(CubismMod.MOD_ID).orElseThrow().getMetadata().getVersion().getFriendlyString();
+	}
 
 	/** The eye of the camera for one item use, as an offset from the feet. See {@link ItemAim}. */
 	public record ItemEyePayload(int sequence, Vec3 offset) implements CustomPacketPayload {
@@ -136,12 +165,7 @@ public final class CubeNetworking {
 		)));
 	}
 
-	/**
-	 * Sends the shape of the cube with the level info of a join, a respawn or a change of dimension. ServerReplay builds
-	 * each snapshot of a recording as a join of its own that the join event does not see, and it records only what goes
-	 * through the connection of the player. A replay without this payload shows six wedges in a row.
-	 */
-	public static void sendSeam(ServerPlayer player, MinecraftServer server) {
+	private static Map<ResourceKey<Level>, SeamLayout.Shape> cubes(MinecraftServer server) {
 		Map<ResourceKey<Level>, SeamLayout.Shape> cubes = new HashMap<>();
 		for (ServerLevel level : server.getAllLevels()) {
 			SeamLayout layout = SeamLayout.of(level);
@@ -149,12 +173,34 @@ public final class CubeNetworking {
 				cubes.put(level.dimension(), layout.shape());
 			}
 		}
+		return cubes;
+	}
+
+	/**
+	 * Sends the shape of the cube with the level info of a join, a respawn or a change of dimension. ServerReplay builds
+	 * each snapshot of a recording as a join of its own that the join event does not see, and it records only what goes
+	 * through the connection of the player. A replay without this payload shows six wedges in a row.
+	 */
+	public static void sendSeam(ServerPlayer player, MinecraftServer server) {
+		Map<ResourceKey<Level>, SeamLayout.Shape> cubes = cubes(server);
 		if (!cubes.isEmpty()) {
 			ServerPlayNetworking.send(player, new SeamPayload(cubes));
 		}
 	}
 
 	public static void register() {
+		PayloadTypeRegistry.clientboundConfiguration().register(ProtocolPayload.TYPE, ProtocolPayload.CODEC);
+		ServerConfigurationConnectionEvents.CONFIGURE.register((handler, server) -> {
+			if (cubes(server).isEmpty()) {
+				return;
+			}
+			if (!ServerConfigurationNetworking.canSend(handler, ProtocolPayload.TYPE)) {
+				// Not translated: a client without Cubism has none of its translations.
+				handler.disconnect(Component.literal("This server needs Cubism " + modVersion() + " on your client too."));
+				return;
+			}
+			ServerConfigurationNetworking.send(handler, new ProtocolPayload(PROTOCOL_VERSION, modVersion()));
+		});
 		PayloadTypeRegistry.serverboundPlay().register(ItemEyePayload.TYPE, ItemEyePayload.CODEC);
 		ServerPlayNetworking.registerGlobalReceiver(ItemEyePayload.TYPE, (payload, context) -> ItemAim.receive(context.player(), payload.sequence(), payload.offset()));
 		PayloadTypeRegistry.clientboundPlay().register(SeamPayload.TYPE, SeamPayload.CODEC);
