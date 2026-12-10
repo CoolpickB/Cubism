@@ -412,9 +412,9 @@ public final class VoxyFaces {
 	 * the depth test of the final copy into the frame keeps the nearer of the two. The patched setup shader reads the depth
 	 * from before and after the terrain of the face.
 	 */
-	public static void bindTerrainFace() {
+	public static void bindTerrainFace(boolean ownFaceOnly) {
 		int order = drawOrder;
-		boolean on = active() && order >= 0 && order < SNAPSHOTS.length && SNAPSHOTS[order] != 0;
+		boolean on = ownFaceOnly && active() && order >= 0 && order < SNAPSHOTS.length && SNAPSHOTS[order] != 0;
 		if (on) {
 			GL45C.glBindTextureUnit(1, order > 0 ? SNAPSHOTS[order - 1] : SNAPSHOTS[order]);
 			GL45C.glBindTextureUnit(2, SNAPSHOTS[order]);

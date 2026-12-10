@@ -145,13 +145,17 @@ public abstract class VoxyPipelineMixin {
 		}
 	}
 
-	/** The terrain of the other faces hides the levels of detail only where it is in front, see {@link VoxyFaces#bindTerrainFace}. */
+	/**
+	 * The terrain of the other faces hides the levels of detail only where it is in front, see {@link VoxyFaces#bindTerrainFace}.
+	 * With a shader pack, Voxy draws its levels of detail straight into the buffers of the pack, with no copy that keeps
+	 * the nearer of the two, so there all terrain hides them.
+	 */
 	@WrapOperation(
 		method = "initDepthStencil",
 		at = @At(value = "INVOKE", target = "Lme/cortex/voxy/client/core/rendering/post/FullscreenBlit;blit()V")
 	)
 	private void cubism$otherFacesByDepth(FullscreenBlit blit, Operation<Void> original) {
-		VoxyFaces.bindTerrainFace();
+		VoxyFaces.bindTerrainFace(!((Object) this instanceof IrisVoxyRenderPipeline));
 		original.call(blit);
 	}
 
