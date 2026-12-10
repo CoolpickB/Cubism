@@ -352,7 +352,8 @@ public class CustomizeCubismScreen extends Screen {
 		LinearLayout topButtons = footer.addChild(LinearLayout.horizontal().spacing(8));
 		LinearLayout bottomButtons = footer.addChild(LinearLayout.horizontal().spacing(8));
 		topButtons.addChild(Button.builder(Component.translatable("cubism.customize.settings"), button ->
-			this.minecraft.gui.setScreen(new CubeSettingsScreen(this, this.settings, settings -> this.settings = settings))
+			this.minecraft.gui.setScreen(new CubeSettingsScreen(this, this.settings, this.seedText.isBlank() ? Long.toString(this.seed) : this.seedText,
+				settings -> this.settings = settings))
 		).build());
 		topButtons.addChild(Button.builder(Component.translatable("cubism.customize.presets"), button ->
 			this.minecraft.gui.setScreen(new PresetScreen(this, PRESETS, this.currentPreset(), this::usePreset))

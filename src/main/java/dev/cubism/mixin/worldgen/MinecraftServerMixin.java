@@ -1,5 +1,6 @@
 package dev.cubism.mixin.worldgen;
 
+import com.mojang.serialization.JsonOps;
 import dev.cubism.debug.LoadTrace;
 import dev.cubism.worldgen.CubePregen;
 import dev.cubism.worldgen.CubeSettings;
@@ -89,6 +90,8 @@ public abstract class MinecraftServerMixin {
 		if (layout != null) {
 			CubeSettings settings = CubeSettings.of(this.overworld().getChunkSource().getGenerator());
 			LoadTrace.event("server: createLevels done, cube " + settings + ", spawn " + this.selectLevelLoadFocusPos().pos());
+			// In the form of generator-settings. A world keeps the settings it was made with, whatever server.properties says now.
+			cubism$LOGGER.info("Cube world settings: {}", CubeSettings.CODEC.encodeStart(JsonOps.INSTANCE, settings).getOrThrow());
 		} else {
 			LoadTrace.event("server: createLevels done, not a cube world");
 		}

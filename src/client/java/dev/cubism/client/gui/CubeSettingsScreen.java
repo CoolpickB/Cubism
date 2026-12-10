@@ -1,5 +1,7 @@
 package dev.cubism.client.gui;
 
+import com.google.gson.JsonElement;
+import com.mojang.serialization.JsonOps;
 import dev.cubism.cube.CubePlanetMath;
 import dev.cubism.worldgen.CubePregen;
 import dev.cubism.worldgen.CubeSettings;
@@ -8,6 +10,7 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.CycleButton;
 import net.minecraft.client.gui.components.StringWidget;
 import net.minecraft.client.gui.components.Tooltip;
+import net.minecraft.client.gui.components.toasts.SystemToast;
 import net.minecraft.client.gui.layouts.HeaderAndFooterLayout;
 import net.minecraft.client.gui.layouts.LinearLayout;
 import net.minecraft.client.gui.screens.Screen;
@@ -19,21 +22,23 @@ import java.util.function.Consumer;
 import java.util.function.IntConsumer;
 import java.util.function.IntFunction;
 
-/** Pre-generation, extra item sources and edge rounding of the cube. The size is set on the Customize screen. Done gives the new settings to the Customize screen. */
+/** Pre-generation, extra item sources and edge rounding of the cube, and the lines that make a server generate it. The size is set on the Customize screen. Done gives the new settings to the Customize screen. */
 final class CubeSettingsScreen extends Screen {
 	private static final int WIDTH = 310;
 
 	private final Screen parent;
+	private final String seed;
 	private final Consumer<CubeSettings> onDone;
 	private final HeaderAndFooterLayout layout = new HeaderAndFooterLayout(this);
 	private CubeSettings settings;
 	private StringWidget pregenLabel;
 	private CycleButton<CubeSettings.Pregen> pregenButton;
 
-	CubeSettingsScreen(Screen parent, CubeSettings settings, Consumer<CubeSettings> onDone) {
+	CubeSettingsScreen(Screen parent, CubeSettings settings, String seed, Consumer<CubeSettings> onDone) {
 		super(Component.translatable("cubism.customize.settings.title"));
 		this.parent = parent;
 		this.settings = settings;
+		this.seed = seed;
 		this.onDone = onDone;
 	}
 
@@ -58,6 +63,9 @@ final class CubeSettingsScreen extends Screen {
 			blocks -> this.update(this.settings.withEdgeRounding(blocks))
 		));
 		rounding.setTooltip(Tooltip.create(Component.translatable("cubism.customize.edge_rounding.tooltip")));
+		content.addChild(Button.builder(Component.translatable("cubism.customize.server"), button -> this.copyServerSettings())
+			.tooltip(Tooltip.create(Component.translatable("cubism.customize.server.tooltip")))
+			.width(WIDTH).build());
 		this.update(this.settings);
 
 		LinearLayout footer = this.layout.addToFooter(LinearLayout.horizontal().spacing(8));
@@ -86,6 +94,14 @@ final class CubeSettingsScreen extends Screen {
 				onChange.accept(this.current);
 			}
 		};
+	}
+
+	/** The lines of server.properties that make a dedicated server generate this cube. */
+	private void copyServerSettings() {
+		JsonElement settings = CubeSettings.CODEC.encodeStart(JsonOps.INSTANCE, this.settings).getOrThrow();
+		this.minecraft.keyboardHandler.setClipboard("level-type=cubism:cube\nlevel-seed=" + this.seed + "\ngenerator-settings=" + settings + "\n");
+		SystemToast.addOrUpdate(this.minecraft.gui.toastManager(), SystemToast.SystemToastId.PERIODIC_NOTIFICATION,
+			Component.translatable("cubism.customize.server.copied"), Component.translatable("cubism.customize.server.copied.detail"));
 	}
 
 	private void update(CubeSettings settings) {
