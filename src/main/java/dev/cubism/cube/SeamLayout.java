@@ -338,7 +338,7 @@ public final class SeamLayout {
 	}
 
 	/** Row-major 3x3 matrix of the rotation that turns the UP face onto {@code face}. */
-	private static int[] rotation(Direction face) {
+	public static int[] rotation(Direction face) {
 		return switch (face) {
 			case UP -> new int[] {1, 0, 0, 0, 1, 0, 0, 0, 1};
 			case DOWN -> new int[] {-1, 0, 0, 0, -1, 0, 0, 0, 1};
