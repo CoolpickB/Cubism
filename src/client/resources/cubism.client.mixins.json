@@ -3,6 +3,8 @@
 	"package": "dev.cubism.client.mixin",
 	"compatibilityLevel": "JAVA_25",
 	"client": [
+		"border.ClientLevelMixin",
+		"border.WorldBorderRendererMixin",
 		"debug.LevelLoadTrackerMixin",
 		"gui.AccessibilityOptionsScreenMixin",
 		"gui.CreateWorldScreenMixin",
