@@ -4,12 +4,12 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.mojang.renderpearl.api.pipeline.BindGroupLayout;
 import com.mojang.renderpearl.api.pipeline.UniformType;
-import net.caffeinemc.mods.sodium.client.render.chunk.ShaderChunkRenderer;
+import net.caffeinemc.mods.sodium.client.render.chunk.shader.SodiumTerrainPipelines;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
-@Mixin(value = ShaderChunkRenderer.class, remap = false)
-public abstract class ShaderChunkRendererMixin {
+@Mixin(value = SodiumTerrainPipelines.class, remap = false)
+public abstract class SodiumTerrainPipelinesMixin {
 	/** The second layout built there is the light group. The patched terrain shader blends four more lightmaps, see TerrainShaderPatch. */
 	@WrapOperation(
 		method = "<clinit>",

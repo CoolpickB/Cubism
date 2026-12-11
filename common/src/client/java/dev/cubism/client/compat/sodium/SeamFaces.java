@@ -5,7 +5,6 @@ import dev.cubism.client.compat.iris.IrisLink;
 import dev.cubism.client.compat.voxy.VoxyFaces;
 
 import com.mojang.renderpearl.api.commands.RenderPass;
-import com.mojang.renderpearl.api.textures.GpuSampler;
 import dev.cubism.client.SeamClient;
 import dev.cubism.client.compat.sodium.mixin.ViewportAccessor;
 import dev.cubism.cube.SeamLayout;
@@ -341,8 +340,8 @@ public final class SeamFaces {
 		}
 	}
 
-	public static void draw(RenderPass renderPass, ChunkSectionLayerGroup group, ChunkRenderMatrices matrices, GpuSampler sampler,
-		@Nullable OitStage stage, FogParameters fog, boolean sorting) {
+	public static void draw(RenderPass renderPass, ChunkSectionLayerGroup group, ChunkRenderMatrices matrices,
+		@Nullable OitStage stage, boolean waterMask, FogParameters fog, boolean sorting) {
 		// The shadow pass needs them too: the pack lays the water caustics out on the world x and z of each shadow vertex.
 		boolean faceUniforms = SeamClient.IRIS;
 		for (int f : group == ChunkSectionLayerGroup.TRANSLUCENT ? farthestFirst() : ALL_FACES) {
@@ -359,10 +358,10 @@ public final class SeamFaces {
 			UniformBufferManager ubm = uniforms[f];
 			updateUniforms(ubm, turned, fog, p);
 			if (group == ChunkSectionLayerGroup.OPAQUE) {
-				drawPass(manager, ubm, turned, DefaultTerrainRenderPasses.SOLID, p, fog, sorting, renderPass, sampler, stage);
-				drawPass(manager, ubm, turned, DefaultTerrainRenderPasses.CUTOUT, p, fog, sorting, renderPass, sampler, stage);
+				drawPass(manager, ubm, turned, DefaultTerrainRenderPasses.SOLID, p, fog, sorting, renderPass, stage, waterMask);
+				drawPass(manager, ubm, turned, DefaultTerrainRenderPasses.CUTOUT, p, fog, sorting, renderPass, stage, waterMask);
 			} else if (group == ChunkSectionLayerGroup.TRANSLUCENT) {
-				drawPass(manager, ubm, turned, DefaultTerrainRenderPasses.TRANSLUCENT, p, fog, sorting, renderPass, sampler, stage);
+				drawPass(manager, ubm, turned, DefaultTerrainRenderPasses.TRANSLUCENT, p, fog, sorting, renderPass, stage, waterMask);
 			}
 		}
 		working = -1;
@@ -401,9 +400,9 @@ public final class SeamFaces {
 	}
 
 	private static void drawPass(RenderSectionManager manager, UniformBufferManager ubm, ChunkRenderMatrices matrices, TerrainRenderPass pass,
-		Vector3d p, FogParameters fog, boolean sorting, RenderPass renderPass, GpuSampler sampler, @Nullable OitStage stage) {
+		Vector3d p, FogParameters fog, boolean sorting, RenderPass renderPass, @Nullable OitStage stage, boolean waterMask) {
 		manager.getChunkRenderer().render(matrices, manager.getRenderLists(), pass, new CameraTransform(p.x, p.y, p.z), fog, sorting,
-			renderPass, sampler, ubm.getUniformBuffer(), ubm.getSectionTimeInfo(), stage);
+			renderPass, ubm.getUniformBuffer(), ubm.getSectionTimeInfo(), stage, waterMask);
 	}
 
 	/**

@@ -1,11 +1,15 @@
 package dev.cubism.mixin.structure;
 
+import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import dev.cubism.CubismMod;
+import java.util.concurrent.CompletableFuture;
 import dev.cubism.cube.SeamLayout;
 import dev.cubism.worldgen.CubeSettings;
 import dev.cubism.worldgen.SeamRandomState;
+import dev.cubism.worldgen.VanillaHeights;
 import dev.cubism.worldgen.structure.FoldedStarts;
 import dev.cubism.worldgen.structure.StructureMargins;
+import net.minecraft.core.HolderGetter;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.resources.ResourceKey;
@@ -44,6 +48,8 @@ public abstract class ChunkGeneratorMixin {
 			CubeSettings settings = CubeSettings.of(generator);
 			SeamLayout layout = SeamLayout.of(settings);
 			((CubeSettings.Holder) (Object) generator).cubism$setLayout(layout);
+			// The RandomState made its heights before the generator had a layout. The Nether keeps the vanilla heights.
+			((VanillaHeights) (Object) randomState.verticalAnchors()).cubism$setLayout(layout);
 			SeamRandomState.setUp(randomState, settings, layout, generator.generatorSettings().value(), generator.getBiomeSource());
 		}
 	}
@@ -61,18 +67,23 @@ public abstract class ChunkGeneratorMixin {
 	}
 
 	/** After the starts of a chunk, the starts of other faces that fold over an edge into it. */
-	@Inject(method = "createStructures", at = @At("TAIL"))
-	private void cubism$foldStarts(
-		RegistryAccess registries,
+	@ModifyReturnValue(method = "createStructures", at = @At("RETURN"))
+	private CompletableFuture<ChunkAccess> cubism$foldStarts(
+		CompletableFuture<ChunkAccess> starts,
+		HolderGetter.Provider registries,
 		ChunkGeneratorStructureState state,
 		StructureManager structureManager,
 		ChunkAccess centerChunk,
 		StructureTemplateManager templates,
-		ResourceKey<Level> level,
-		CallbackInfo ci
+		ResourceKey<Level> level
 	) {
-		if ((Object) this instanceof NoiseBasedChunkGenerator generator && SeamLayout.isSeam(generator)) {
-			FoldedStarts.addTo(generator, registries, state, structureManager, centerChunk, templates, level);
+		// The only caller passes the registries of the level, which the copies need to save and load their pieces.
+		if ((Object) this instanceof NoiseBasedChunkGenerator generator && SeamLayout.isSeam(generator) && registries instanceof RegistryAccess access) {
+			return starts.thenApply(chunk -> {
+				FoldedStarts.addTo(generator, access, state, structureManager, chunk, templates, level);
+				return chunk;
+			});
 		}
+		return starts;
 	}
 }

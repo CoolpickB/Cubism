@@ -26,7 +26,7 @@ import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.gui.screens.worldselection.CreateWorldScreen;
 import net.minecraft.client.gui.screens.worldselection.WorldCreationContext;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Holder;
@@ -434,16 +434,16 @@ public class CustomizeCubismScreen extends Screen {
 	}
 
 	@Override
-	public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float a) {
-		super.extractBackground(graphics, mouseX, mouseY, a);
+	public void extractBackground(GuiGraphicsExtractor graphics) {
+		super.extractBackground(graphics);
 		// The lists draw their own background and separators. This is the same for the middle column.
 		int side = Math.round(this.width * SIDE_SHARE);
 		int top = this.layout.getHeaderHeight();
 		int height = this.layout.getContentHeight();
 		int middle = this.width - 2 * side;
-		graphics.blit(RenderPipelines.GUI_TEXTURED, LIST_BACKGROUND, side, top, (float) side, (float) top, middle, height, 32, 32);
-		graphics.blit(RenderPipelines.GUI_TEXTURED, Screen.HEADER_SEPARATOR, side, top - 2, 0.0F, 0.0F, middle, 2, 32, 2);
-		graphics.blit(RenderPipelines.GUI_TEXTURED, Screen.FOOTER_SEPARATOR, side, top + height, 0.0F, 0.0F, middle, 2, 32, 2);
+		graphics.blit(GuiPipeline.TEXTURED, LIST_BACKGROUND, side, top, (float) side, (float) top, middle, height, 32, 32);
+		graphics.blit(GuiPipeline.TEXTURED, Screen.HEADER_SEPARATOR, side, top - 2, 0.0F, 0.0F, middle, 2, 32, 2);
+		graphics.blit(GuiPipeline.TEXTURED, Screen.FOOTER_SEPARATOR, side, top + height, 0.0F, 0.0F, middle, 2, 32, 2);
 	}
 
 	@Override
@@ -531,7 +531,7 @@ public class CustomizeCubismScreen extends Screen {
 	private void step(int direction) {
 		this.typedPending = false;
 		this.remember(this.seedText);
-		this.historyAt = Mth.clamp(this.historyAt + direction, 0, this.history.size() - 1);
+		this.historyAt = Math.min(Math.max(this.historyAt + direction, 0), this.history.size() - 1);
 		this.task.incrementAndGet();
 		this.searching = false;
 		this.seedText = this.history.get(this.historyAt);
@@ -880,7 +880,7 @@ public class CustomizeCubismScreen extends Screen {
 			}
 
 			private int diameter() {
-				return sizes.get(Mth.clamp((int) Math.round(this.value * last), 0, last));
+				return sizes.get(Math.clamp((int) Math.round(this.value * last), 0, last));
 			}
 
 			@Override
@@ -971,15 +971,15 @@ public class CustomizeCubismScreen extends Screen {
 		// The layer view has the terrain row in place of the climate row: the climate does not change the layers.
 		boolean layerView = this.layers.on();
 		FlatLayers flat = this.settings.flat().orElse(null);
-		this.temperatureSlider.visible = !layerView;
-		this.humiditySlider.visible = !layerView;
-		this.landSlider.visible = !layerView;
+		this.temperatureSlider.setVisible(!layerView);
+		this.humiditySlider.setVisible(!layerView);
+		this.landSlider.setVisible(!layerView);
 		// A flat cube has no sea for the land setting to move.
 		this.landSlider.active = flat == null;
-		this.terrainButton.visible = layerView;
+		this.terrainButton.setVisible(layerView);
 		this.terrainButton.setMessage(Component.translatable(flat == null ? "cubism.customize.terrain.normal" : "cubism.customize.terrain.flat"));
 		for (int i = 0; i < this.bandButtons.length; i++) {
-			this.bandButtons[i].visible = layerView && flat != null;
+			this.bandButtons[i].setVisible(layerView && flat != null);
 			if (flat != null) {
 				this.bandButtons[i].show(flat.band(i));
 			}
@@ -1037,7 +1037,7 @@ public class CustomizeCubismScreen extends Screen {
 		@Override
 		public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
 			if (event.button() == InputConstants.MOUSE_BUTTON_RIGHT && this.active && this.isMouseOver(event.x(), event.y())) {
-				Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK.value(), 1.6F, 0.2F));
+				Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.6F, 0.2F));
 				this.set(0);
 				this.show(0);
 				return true;
@@ -1104,7 +1104,7 @@ public class CustomizeCubismScreen extends Screen {
 		}
 		this.searchButton.setMessage(label);
 		// The button grows with the count that it shows, and the seed box gives way.
-		int width = Mth.clamp(this.font.width(label) + 12, SEARCH_WIDTH, this.searchMaxWidth());
+		int width = Math.clamp(this.font.width(label) + 12, SEARCH_WIDTH, this.searchMaxWidth());
 		if (width != this.searchWidth) {
 			this.searchWidth = width;
 			this.repositionElements();

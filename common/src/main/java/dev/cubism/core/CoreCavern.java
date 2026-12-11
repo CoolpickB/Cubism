@@ -74,7 +74,7 @@ public record CoreCavern() implements Feature {
 	 * of a geode are.
 	 */
 	private static final int SURE_SPOT = 2;
-	/** The bedrock floor of vanilla reaches this many blocks over the core, see AboveBottomAnchorMixin. */
+	/** The bedrock floor of vanilla reaches this many blocks over the core, see VerticalAnchorMixin. */
 	private static final int LOOSE_BEDROCK = 5;
 
 	@Override

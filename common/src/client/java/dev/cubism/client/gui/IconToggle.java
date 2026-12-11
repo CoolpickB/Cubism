@@ -1,7 +1,7 @@
 package dev.cubism.client.gui;
 
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
@@ -41,11 +41,11 @@ final class IconToggle extends AbstractWidget {
 	}
 
 	@Override
-	protected void extractWidgetRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float a) {
+	protected void extractWidgetRenderState(GuiGraphicsExtractor graphics) {
 		int x = this.getX();
 		int y = this.getY();
 		int tint = this.on ? 0xFFFFFFFF : this.isHovered() ? 0xFFB0B0B0 : 0xFF707070;
-		graphics.blit(RenderPipelines.GUI_TEXTURED, this.icon, x + 2, y + 2, 0.0F, 0.0F, 16, 16, 16, 16, tint);
+		graphics.blit(GuiPipeline.TEXTURED, this.icon, x + 2, y + 2, 0.0F, 0.0F, 16, 16, 16, 16, tint);
 	}
 
 	@Override

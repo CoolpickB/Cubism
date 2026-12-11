@@ -14,6 +14,7 @@ import dev.cubism.worldgen.structure.LegLanding;
 import dev.cubism.debug.StructureAudit;
 import com.mojang.brigadier.CommandDispatcher;
 import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.CommandPermissionLevels;
 import net.minecraft.commands.Commands;
 import net.minecraft.core.Registry;
 import net.minecraft.core.Holder;
@@ -133,7 +134,7 @@ public class CubismMod {
 	public static void registerCommands(CommandDispatcher<CommandSourceStack> dispatcher) {
 		if (StructureAudit.ENABLED) {
 			dispatcher.register(
-				Commands.literal("cubeaudit").requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+				Commands.literal("cubeaudit").requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS))
 					.executes(command -> StructureAudit.print(command.getSource()))
 					.then(Commands.literal("reset").executes(command -> {
 						StructureAudit.reset();

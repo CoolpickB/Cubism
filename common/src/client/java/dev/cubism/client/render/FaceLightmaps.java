@@ -131,14 +131,9 @@ public final class FaceLightmaps {
 	 * all this and takes the light of the camera.
 	 */
 	public static int tag(int lightCoords, double x, double y, double z) {
-		return tagging() ? tagTerrain(lightCoords, x, y, z) : lightCoords;
-	}
-
-	/**
-	 * The light of a vertex of the vanilla terrain, tagged as in {@link #tag}. The mesh keeps it from frame to frame, and a
-	 * lightmap with one row reads only the light bits, so it is tagged whether or not the lightmaps of the faces are ready.
-	 */
-	public static int tagTerrain(int lightCoords, double x, double y, double z) {
+		if (!tagging()) {
+			return lightCoords;
+		}
 		SeamLayout layout = SeamClient.layout;
 		int bx = Mth.floor(x), bz = Mth.floor(z);
 		if (layout == null || !layout.inRegion(bx, bz)) {
@@ -157,7 +152,7 @@ public final class FaceLightmaps {
 		if (height >= FaceLightBlend.WIDTH || neighbor(layout, face, side) < 0) {
 			return 0;
 		}
-		return (int) Math.round((1.0 - Mth.clamp(height / FaceLightBlend.WIDTH, 0.0, 1.0)) * WEIGHT_STEPS);
+		return (int) Math.round((1.0 - Math.clamp(height / FaceLightBlend.WIDTH, 0.0, 1.0)) * WEIGHT_STEPS);
 	}
 
 	/** The rows of {@link #stacked} where the lightmap of a face goes: its own, and the side of each face it is across. */
@@ -261,8 +256,8 @@ public final class FaceLightmaps {
 	/**
 	 * The lightmap of the folded face that draws now, where the one of the camera is asked for, or {@link #stacked} for the
 	 * entities, block entities and particles. The face of the camera gets its lightmap where Sodium binds it for the
-	 * terrain (see FaceLightBlend). Without Sodium the terrain is tagged too, so everything gets {@link #stacked}: a light
-	 * without a tag reads the row of the camera.
+	 * terrain (see FaceLightBlend). Without Sodium everything gets {@link #stacked}, and the terrain, whose light has no
+	 * room for a tag, reads the row of the camera.
 	 */
 	public static GpuTextureView view(GpuTextureView requested, GpuTextureView camera) {
 		if (requested != camera) {

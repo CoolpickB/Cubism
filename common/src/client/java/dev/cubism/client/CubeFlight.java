@@ -150,15 +150,15 @@ public final class CubeFlight {
 		boolean wide = tickLayout != null && player.getAbilities().flying && !player.isFallFlying() && !player.isPassenger();
 		// The free frame hides the flight radius, so behind it the weight goes to its target at once. Eased after the
 		// free frame ended, it tilted the view for some ticks, and the look turned with that tilt.
-		wideWeight = free ? (wide ? 1.0F : 0.0F) : Mth.clamp(wideWeight + (wide ? 1.0F : -1.0F) / EASE_TICKS, 0.0F, 1.0F);
+		wideWeight = free ? (wide ? 1.0F : 0.0F) : Math.clamp(wideWeight + (wide ? 1.0F : -1.0F) / EASE_TICKS, 0.0F, 1.0F);
 		boolean held = tickLayout != null && GravityLock.locked(player);
-		lockWeight = Mth.clamp(lockWeight + (held ? 1.0F : -1.0F) / EASE_TICKS, 0.0F, 1.0F);
+		lockWeight = Math.clamp(lockWeight + (held ? 1.0F : -1.0F) / EASE_TICKS, 0.0F, 1.0F);
 		if (held) {
 			lastLocked.set(lockedFrame(tickLayout, player));
 			hasLastLocked = true;
 		}
 		boolean flies = SeamLayout.of(player.level()) != null && SeamCrossing.flies(player);
-		weight = Mth.clamp(weight + (flies ? 1.0F : -1.0F) / EASE_TICKS, 0.0F, 1.0F);
+		weight = Math.clamp(weight + (flies ? 1.0F : -1.0F) / EASE_TICKS, 0.0F, 1.0F);
 		float startYRot = player.getYRot();
 		float startXRot = player.getXRot();
 		if (flies || !player.isPassenger() && !player.isSpectator() || SeamCrossing.ridden(player.getRootVehicle()) == player) {
@@ -649,7 +649,7 @@ public final class CubeFlight {
 	}
 
 	private static float pitch(Vector3f look) {
-		return (float) Math.toDegrees(Math.asin(Mth.clamp(-look.y, -1.0F, 1.0F)));
+		return (float) Math.toDegrees(Math.asin(Math.clamp(-look.y, -1.0F, 1.0F)));
 	}
 
 	/**
@@ -758,9 +758,9 @@ public final class CubeFlight {
 		Vector3f up = frame.transform(new Vector3f(0.0F, 1.0F, 0.0F));
 		// The pitch from the look and the screen up, which goes past 90 where the look went over straight down.
 		float pitch = (float) Math.toDegrees(Math.atan2(-look.dot(up), screenUp.dot(up)));
-		float change = Mth.clamp(pitch + pitchChange, -MAX_PITCH, MAX_PITCH) - pitch;
+		float change = Math.clamp(pitch + pitchChange, -MAX_PITCH, MAX_PITCH) - pitch;
 		// Past the exosphere the pitch past the limit turns the frame over with the look, about the screen right.
-		float over = free ? pitch + pitchChange - Mth.clamp(pitch + pitchChange, -MAX_PITCH, MAX_PITCH) : 0.0F;
+		float over = free ? pitch + pitchChange - Math.clamp(pitch + pitchChange, -MAX_PITCH, MAX_PITCH) : 0.0F;
 		change += over;
 		// Down about the right of the screen, then right about the up of the frame. Both keep the screen upright. The
 		// last look turns the same way, as vanilla adds the change to both.

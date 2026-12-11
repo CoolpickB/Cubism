@@ -3,6 +3,7 @@ package dev.cubism.mixin.block;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.llamalad7.mixinextras.sugar.Local;
 import dev.cubism.seam.SeamInteraction;
 import dev.cubism.cube.SeamLayout;
 import net.minecraft.server.level.ServerLevel;
@@ -19,9 +20,9 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.ModifyArg;
 
 import java.util.List;
-import java.util.Map;
 
 /**
  * An explosion next to a seam hurts and pushes the entities that show across it. Positions of those entities move
@@ -75,9 +76,13 @@ public abstract class ServerExplosionMixin {
 		original.call(entity, this.cubism$turnInto(entity, knockback));
 	}
 
-	@WrapOperation(method = "hurtEntities*", at = @At(value = "INVOKE", target = "Ljava/util/Map;put(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;"))
-	private Object cubism$playerKnockbackInPlayerRegion(Map<Object, Object> hitPlayers, Object player, Object knockback, Operation<Object> original) {
-		return original.call(hitPlayers, player, this.cubism$turnInto((Entity) player, (Vec3) knockback));
+	@ModifyArg(
+		method = "hurtEntities*",
+		at = @At(value = "INVOKE", target = "Lnet/minecraft/network/protocol/game/ClientboundAddEntityMotionPacket;<init>(ILnet/minecraft/world/phys/Vec3;)V"),
+		index = 1
+	)
+	private Vec3 cubism$playerKnockbackInPlayerRegion(Vec3 knockback, @Local(name = "entity") Entity entity) {
+		return this.cubism$turnInto(entity, knockback);
 	}
 
 	@Unique

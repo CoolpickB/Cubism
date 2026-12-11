@@ -238,7 +238,7 @@ public final class FoldedStarts {
 		StructurePiece piece, BoundingBox folded, SeamFold.Fold fold, RegistryAccess registries, StructureTemplateManager templates
 	) {
 		// Mineshaft and fortress pieces do not read from the resource manager.
-		StructurePieceSerializationContext context = new StructurePieceSerializationContext(null, registries, templates);
+		StructurePieceSerializationContext context = new StructurePieceSerializationContext(registries, templates);
 		CompoundTag tag = piece.createTag(context);
 		tag.store("BB", BoundingBox.CODEC, folded);
 		int facing = tag.getIntOr("O", -1);
@@ -334,9 +334,9 @@ public final class FoldedStarts {
 			Predicate<Holder<Biome>> validBiome = structure.biomes()::contains;
 			StructureStart start = structure.generate(
 				selected.structure(), level, registries, generator, generator.getBiomeSource(), climate, state.randomState(),
-				templates, state.getLevelSeed(), new ChunkPos(chunkX, chunkZ), 0, heights, validBiome
+				templates, state.getLevelSeed(), new ChunkPos(chunkX, chunkZ), heights, validBiome
 			);
-			if (start.isValid()) {
+			if (start != null) {
 				return start;
 			}
 			options.remove(index);

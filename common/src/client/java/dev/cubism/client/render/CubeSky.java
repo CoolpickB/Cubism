@@ -14,7 +14,8 @@ import com.mojang.renderpearl.api.pipeline.BlendFunction;
 import com.mojang.renderpearl.api.pipeline.ColorTargetState;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import com.mojang.renderpearl.api.GpuFormat;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
+import com.mojang.renderpearl.api.pipeline.RenderPassLayout;
 import com.mojang.renderpearl.api.textures.FilterMode;
 import com.mojang.renderpearl.api.textures.GpuTexture;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
@@ -22,8 +23,7 @@ import dev.cubism.time.CubeTime;
 import dev.cubism.time.CubeTimeLevel;
 import dev.cubism.cube.SeamLayout;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.client.renderer.pipeline.RenderPipelines;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.ARGB;
 import net.minecraft.util.Mth;
@@ -65,7 +65,7 @@ public final class CubeSky {
 		.withCull(false)
 		.buildSnippet();
 	/** Black space under the stars. */
-	private static final RenderPipeline SPACE = RenderPipelines.register(
+	private static final RenderPipeline SPACE = (
 		RenderPipeline.builder(SNIPPET)
 			.withLocation(Identifier.fromNamespaceAndPath("cubism", "pipeline/space"))
 			.withShaderDefine("SPACE")
@@ -73,24 +73,24 @@ public final class CubeSky {
 			.build()
 	);
 	/** The air over the stars. Its alpha is how much of the starlight the air hides. */
-	private static final RenderPipeline AIR = RenderPipelines.register(
+	private static final RenderPipeline AIR = (
 		RenderPipeline.builder(SNIPPET)
 			.withLocation(Identifier.fromNamespaceAndPath("cubism", "pipeline/air"))
 			.withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT_PREMULTIPLIED_ALPHA))
 			.build()
 	);
 	
-	private static final RenderPipeline AIR_OFFSCREEN = RenderPipelines.register(
+	private static final RenderPipeline AIR_OFFSCREEN = (
 		RenderPipeline.builder(SNIPPET)
 			.withLocation(Identifier.fromNamespaceAndPath("cubism", "pipeline/air_offscreen"))
 			.withShaderDefine("OFFSCREEN")
-			.withColorTargetState(new ColorTargetState(Optional.empty(), GpuFormat.RGBA16_FLOAT, ColorTargetState.WRITE_ALL))
+			.withColorTargetState(ColorTargetState.DEFAULT)
 			.build()
 	);
-	private static final RenderPipeline AIR_BLIT = RenderPipelines.register(
+	private static final RenderPipeline AIR_BLIT = (
 		RenderPipeline.builder()
 			.withLocation(Identifier.fromNamespaceAndPath("cubism", "pipeline/air_blit"))
-			.withVertexShader(Identifier.withDefaultNamespace("core/screenquad"))
+			.withVertexShader(Identifier.withDefaultNamespace("core/screentriangle"))
 			.withFragmentShader(Identifier.fromNamespaceAndPath("cubism", "core/air_blit"))
 			.withBindGroupLayout(BindGroupLayouts.GLOBALS)
 			.withBindGroupLayout(BindGroupLayouts.IN_SAMPLER)
@@ -99,10 +99,11 @@ public final class CubeSky {
 			.withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT_PREMULTIPLIED_ALPHA))
 			.build()
 	);
+	private static final RenderPassLayout AIR_LAYOUT = RenderPassLayout.simple("Cube air lowres", GpuFormat.RGBA16_FLOAT);
 	private static final Vector4f ZERO_CLEAR = new Vector4f(0.0F, 0.0F, 0.0F, 0.0F);
 
 	private static @Nullable GpuBuffer box;
-	private static @Nullable DynamicTexture table;
+	private static @Nullable CpuTexture table;
 	private static @Nullable GpuTexture airTarget;
 	private static @Nullable GpuTextureView airTargetView;
 	private static int airTargetWidth;
@@ -217,7 +218,7 @@ public final class CubeSky {
 	}
 
 	private static Vector3f clampToCore(Vector3f point) {
-		return new Vector3f(Mth.clamp(point.x, -core, core), Mth.clamp(point.y, -core, core), Mth.clamp(point.z, -core, core));
+		return new Vector3f(Math.clamp(point.x, -core, core), Math.clamp(point.y, -core, core), Math.clamp(point.z, -core, core));
 	}
 
 	/**
@@ -227,7 +228,7 @@ public final class CubeSky {
 	 */
 	private static boolean packLightIsSun(Vector3f sun, Vector3f axis, Vector3f up) {
 		double axial = axis.dot(up);
-		double local = Math.acos(Mth.clamp(sun.dot(up) / Math.max(Math.sqrt(Math.max(1.0 - axial * axial, 0.0)), 0.5), -1.0, 1.0));
+		double local = Math.acos(Math.clamp(sun.dot(up) / Math.max(Math.sqrt(Math.max(1.0 - axial * axial, 0.0)), 0.5), -1.0, 1.0));
 		if (sun.dot(axis.cross(up, new Vector3f())) < 0.0F) {
 			local = -local;
 		}
@@ -377,7 +378,7 @@ public final class CubeSky {
 		return starMax;
 	}
 
-	private static void fillTable(ClientLevel level, CubeTime.State time, DynamicTexture texture, Vec3 sample, Vec3 planet) {
+	private static void fillTable(ClientLevel level, CubeTime.State time, CpuTexture texture, Vec3 sample, Vec3 planet) {
 		float maxStars = 0.0F;
 		float maxSky = 1.0E-4F;
 		for (int i = 0; i < TABLE_SIZE; i++) {
@@ -430,9 +431,9 @@ public final class CubeSky {
 		PlanetView.prepare();
 		Vec3 sample = layout.ownerStorage(camera);
 		Vec3 planet = new Vec3(layout.offsetX(0) + 0.5, layout.centerY + layout.radius, 0.5);
-		DynamicTexture texture = table;
+		CpuTexture texture = table;
 		if (texture == null) {
-			texture = new DynamicTexture(() -> "Cube sky colors", TABLE_SIZE, 3, false);
+			texture = new CpuTexture(() -> "Cube sky colors", TABLE_SIZE, 3);
 			table = texture;
 		}
 		if (level.getGameTime() != tableTick || orbit != tableOrbit || level != tableLevel) {
@@ -456,7 +457,7 @@ public final class CubeSky {
 		// How high the camera is over the rounded cube, from cloud height to well past the top of the air.
 		double over = Math.sqrt(sq(cubeX - Math.clamp(cubeX, -core, core)) + sq(cubeY - Math.clamp(cubeY, -core, core))
 			+ sq(cubeZ - Math.clamp(cubeZ, -core, core))) - CubeTime.EDGE_BLEND - ORBIT_START;
-		orbit = Mth.smoothstep(Mth.clamp((float) (over / ORBIT_SPAN), 0.0F, 1.0F));
+		orbit = Mth.smoothstep(Math.clamp((float) (over / ORBIT_SPAN), 0.0F, 1.0F));
 		double aboveAir = over + ORBIT_START - (layout.stratosphereTop() - layout.radius);
 		// Near an edge an entity moves to space by its side distance, before it is over the stratosphere.
 		double ax = Math.abs(cubeX);
@@ -464,7 +465,7 @@ public final class CubeSky {
 		double az = Math.abs(cubeZ);
 		double side = Math.max(Math.min(ax, ay), Math.min(Math.max(ax, ay), az));
 		double toSide = side - layout.sideSpaceLevel() + 4.0 + FOG_CLEAR_SPAN;
-		fogClear = Mth.smoothstep(Mth.clamp((float) (Math.max(aboveAir, toSide) / FOG_CLEAR_SPAN), 0.0F, 1.0F));
+		fogClear = Mth.smoothstep(Math.clamp((float) (Math.max(aboveAir, toSide) / FOG_CLEAR_SPAN), 0.0F, 1.0F));
 		double[] sun = CubeTime.sunDirection(ticks);
 		SUN.set(sun[0], sun[1], sun[2]);
 
@@ -472,7 +473,7 @@ public final class CubeSky {
 		float daylight = Math.max(cameraSky.x(), Math.max(cameraSky.y(), cameraSky.z())) / daySkyMax;
 		planetSkyEnd = level.environmentAttributes().getValue(EnvironmentAttributes.SKY_FOG_END_DISTANCE, new Vec3(layout.offsetX(0) + 0.5, layout.centerY + layout.radius, 0.5), null);
 		// From orbit the moon is lit by the sun whatever the local time under the camera is.
-		moonBrightness = Mth.lerp(orbit, 1.0F - 0.85F * Mth.clamp(daylight, 0.0F, 1.0F), 1.0F);
+		moonBrightness = Mth.lerp(orbit, 1.0F - 0.85F * Math.clamp(daylight, 0.0F, 1.0F), 1.0F);
 	}
 
 	/** Draws black space, for the stars that the caller draws next. */
@@ -502,7 +503,7 @@ public final class CubeSky {
 			airTargetHeight = h;
 		}
 		CommandEncoder encoder = RenderSystem.getDevice().createCommandEncoder();
-		try (RenderPass pass = encoder.createRenderPass(() -> "Cube air lowres", airTargetView, Optional.of(ZERO_CLEAR))) {
+		try (RenderPass pass = encoder.createRenderPass(() -> "Cube air lowres", AIR_LAYOUT, airTargetView, Optional.of(ZERO_CLEAR))) {
 			draw(pass, AIR_OFFSCREEN, "Cube air offscreen");
 		}
 		airReady = true;
@@ -532,7 +533,7 @@ public final class CubeSky {
 		if (airReady && airTargetView != null) {
 			airReady = false;
 			renderPass.pushDebugGroup(() -> "Cube air blit");
-			renderPass.setPipeline(RenderSystem.getCompiledPipeline(AIR_BLIT));
+			renderPass.setPipeline(RenderSystem.getCompiledPipeline(AIR_BLIT, renderPass.activeSubpass()));
 			RenderSystem.bindDefaultUniforms(renderPass);
 			renderPass.setUniform("InSampler", airTargetView, RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR));
 			renderPass.draw(3, 1, 0, 0);
@@ -542,8 +543,8 @@ public final class CubeSky {
 		draw(renderPass, AIR, "Cube air");
 	}
 
-	/** Draws the coarse planet over the stars, when the camera is in orbit, into a color buffer of {@code format}. */
-	public static void renderPlanet(RenderPass renderPass, GpuFormat format) {
+	/** Draws the coarse planet over the stars, when the camera is in orbit. */
+	public static void renderPlanet(RenderPass renderPass) {
 		GpuBuffer vertices = orbit > 0.0F ? PlanetView.mesh() : null;
 		if (vertices == null) {
 			return;
@@ -551,14 +552,18 @@ public final class CubeSky {
 		var transforms = RenderSystem.getDynamicUniforms().writeTransform(
 			RenderSystem.getModelViewMatrixCopy(), new Vector4f(radius, starMax, orbit, planetSkyEnd), SUN, FRAME
 		);
+		boolean depth = renderPass.activeSubpass().depthStencilAttachment() != RenderPassLayout.ATTACHMENT_UNUSED;
 		renderPass.pushDebugGroup(() -> "Cube planet");
-		RenderPipeline[] pipelines = PlanetView.pipelines(format);
-		renderPass.setPipeline(RenderSystem.getCompiledPipeline(pipelines[0]));
+		renderPass.setPipeline(RenderSystem.getCompiledPipeline(depth ? PlanetView.PIPELINE : PlanetView.PIPELINE_NO_DEPTH, renderPass.activeSubpass()));
 		RenderSystem.bindDefaultUniforms(renderPass);
 		renderPass.setUniform("DynamicTransforms", transforms);
 		renderPass.setVertexBuffer(0, vertices.slice());
 		renderPass.draw(PlanetView.vertices(), 1, 0, 0);
-		renderPass.setPipeline(RenderSystem.getCompiledPipeline(pipelines[1]));
+		if (!depth) {
+			renderPass.popDebugGroup();
+			return;
+		}
+		renderPass.setPipeline(RenderSystem.getCompiledPipeline(PlanetView.CLEAR_DEPTH, renderPass.activeSubpass()));
 		RenderSystem.bindDefaultUniforms(renderPass);
 		renderPass.setUniform("DynamicTransforms", transforms);
 		renderPass.setVertexBuffer(0, vertices.slice());
@@ -567,7 +572,7 @@ public final class CubeSky {
 	}
 
 	private static void draw(RenderPass renderPass, RenderPipeline pipeline, String label) {
-		DynamicTexture texture = table;
+		CpuTexture texture = table;
 		if (texture == null) {
 			return;
 		}
@@ -580,10 +585,10 @@ public final class CubeSky {
 			RenderSystem.getModelViewMatrixCopy(), new Vector4f(radius, starMax, orbit, planetSkyEnd), SUN, FRAME
 		);
 		renderPass.pushDebugGroup(() -> label);
-		renderPass.setPipeline(RenderSystem.getCompiledPipeline(pipeline));
+		renderPass.setPipeline(RenderSystem.getCompiledPipeline(pipeline, renderPass.activeSubpass()));
 		RenderSystem.bindDefaultUniforms(renderPass);
 		renderPass.setUniform("DynamicTransforms", transforms);
-		renderPass.setUniform("Sampler0", texture.getTextureView(), RenderSystem.getSamplerCache().getRepeat(FilterMode.LINEAR));
+		renderPass.setUniform("Sampler0", texture.resources().textureView(), RenderSystem.getSamplerCache().getRepeat(FilterMode.LINEAR));
 		renderPass.setVertexBuffer(0, vertices.slice());
 		renderPass.draw(36, 1, 0, 0);
 		renderPass.popDebugGroup();

@@ -13,8 +13,8 @@ Check out our [wiki](https://github.com/CoolpickB/Cubism/wiki)!
 
 ## Requirements
 
-- Minecraft 26.3
-- Fabric Loader 0.20.1 or later with Fabric API, or NeoForge 26.3.0.119 or later
+- Minecraft 26.4
+- Fabric Loader 0.20.1 or later with Fabric API, or NeoForge 26.4.0.19-beta or later
 - Java 25
 
 To play, select the **Cubism** world type when you create a world. The mod must be on the server and on each client.

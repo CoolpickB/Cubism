@@ -224,10 +224,13 @@ public final class CubeDensityFunctions {
 			return new LerpFunction(lerp.alpha(), new CubeCoreFloorFunction(solid.value(), centerY, innerBedrockRadius + CoreCavern.BEDROCK_TOP), lerp.second());
 		}
 
-		if (fn instanceof GradientFunction gf && gf.axis() == Direction.Axis.Y) {
+		// Vanilla gives its gradients as plain heights. One given by an anchor is placed by VerticalAnchorMixin.
+		if (fn instanceof GradientFunction gf && gf.axis() == Direction.Axis.Y
+			&& gf.fromCoordinate() instanceof GradientFunction.Coordinate.Absolute(int from)
+			&& gf.toCoordinate() instanceof GradientFunction.Coordinate.Absolute(int to)) {
 			return new CubeRadialGradientFunction(
-				gf.fromCoordinate(),
-				gf.toCoordinate(),
+				from,
+				to,
 				gf.fromValue(),
 				gf.toValue(),
 				centerY,
@@ -236,7 +239,7 @@ public final class CubeDensityFunctions {
 				innerBedrockRadius,
 				deepslateDepth,
 				rounding,
-				squareFloor && Math.max(gf.fromCoordinate(), gf.toCoordinate()) <= SQUARE_FLOOR_TOP,
+				squareFloor && Math.max(from, to) <= SQUARE_FLOOR_TOP,
 				gf.range()
 			);
 		}
@@ -394,10 +397,10 @@ public final class CubeDensityFunctions {
 	) {
 		double[] surface = new double[3];
 		int index = 0;
-		for (int z = 0; z < volume.sizeZ(); z++) {
-			int blockZ = volume.blockZ(z);
-			for (int x = 0; x < volume.sizeX(); x++) {
-				int blockX = volume.blockX(x);
+		for (int x = 0; x < volume.sizeX(); x++) {
+			int blockX = volume.blockX(x);
+			for (int z = 0; z < volume.sizeZ(); z++) {
+				int blockZ = volume.blockZ(z);
 				for (int y = 0; y < volume.sizeY(); y++) {
 					int blockY = volume.blockY(y);
 					CubePlanetMath.roundedCubeSurfacePoint(blockX, blockY - centerY, blockZ, r, rounding, surface);
@@ -450,7 +453,7 @@ public final class CubeDensityFunctions {
 		// The distance to the nearest edge, along the face: the largest coordinate is the face axis, the next is the edge.
 		double second = Math.max(Math.min(ax, ay), Math.min(Math.max(ax, ay), az));
 		double width = rounding + EDGE_LAND_WIDTH;
-		double t = Mth.clamp(1.0 - (r - second) / width, 0.0, 1.0);
+		double t = Math.clamp(1.0 - (r - second) / width, 0.0, 1.0);
 		return (float) (EDGE_LAND_BIAS * t * t * (3.0 - 2.0 * t));
 	}
 
@@ -550,7 +553,7 @@ public final class CubeDensityFunctions {
 				public float sampleValue(SamplerContext ctx, int x, int y, int z) {
 					int dy = y - cy;
 					double k = scale * half / Math.max(1, Math.max(Math.abs(x), Math.max(Math.abs(dy), Math.abs(z))));
-					float patch = Mth.clamp((float) ((noise.get(x * k, dy * k, z * k) - PATCH_THRESHOLD) / PATCH_FADE), 0.0f, 1.0f);
+					float patch = Math.clamp((float) ((noise.get(x * k, dy * k, z * k) - PATCH_THRESHOLD) / PATCH_FADE), 0.0f, 1.0f);
 					return solid + patch * (PATCH_DENSITY - solid);
 				}
 			};
@@ -620,7 +623,7 @@ public final class CubeDensityFunctions {
 						: height <= -core ? surface - 128.0f
 						: surface - CubePlanetMath.vanillaDepth(-height, deepslate, core);
 
-					float t = Mth.clamp((vanillaY - fromC) * invSpan, 0.0f, 1.0f);
+					float t = Math.clamp((vanillaY - fromC) * invSpan, 0.0f, 1.0f);
 					return fromV + t * deltaV;
 				}
 			};

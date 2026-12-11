@@ -96,11 +96,6 @@ public final class CubeClouds {
 		return NO_FADE;
 	}
 
-	/** In the OIT passes, only the first layer copies the main depth. */
-	public static boolean copiesDepth(Object renderer) {
-		return SHOWN.isEmpty() || SHOWN.getFirst() == renderer;
-	}
-
 	/**
 	 * Prepares the layers for the frame. Returns false outside the cube, where the vanilla layer draws. The arguments
 	 * are those of {@link CloudRenderer#prepare}.

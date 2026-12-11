@@ -122,7 +122,7 @@ public final class CubeGravity {
 		Vec3 radial = new Vec3(-cx / distance, -cy / distance, -cz / distance);
 		double exosphere = this.exosphereRadius();
 		if (distance >= exosphere) {
-			double x = Mth.clamp((distance - exosphere) / EXOSPHERE_FADE, 0.0, 1.0);
+			double x = Math.clamp((distance - exosphere) / EXOSPHERE_FADE, 0.0, 1.0);
 			double share = 1.0 - x * x * (3.0 - 2.0 * x);
 			return share <= 0.0 ? null : radial.scale(share);
 		}

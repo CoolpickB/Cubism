@@ -1,5 +1,6 @@
 package dev.cubism.client.mixin.sky;
 
+import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
@@ -9,8 +10,10 @@ import dev.cubism.client.render.CubeClouds;
 import dev.cubism.client.render.CubeSky;
 import dev.cubism.time.CubeTime;
 import dev.cubism.cube.SeamLayout;
+import net.minecraft.client.CloudStatus;
 import net.minecraft.client.renderer.CloudRenderer;
 import net.minecraft.client.renderer.DynamicGpuData;
+import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import org.joml.Vector4f;
 import org.spongepowered.asm.mixin.Mixin;
@@ -18,7 +21,7 @@ import org.spongepowered.asm.mixin.injection.At;
 
 @Mixin(CloudRenderer.class)
 public abstract class CloudRendererMixin {
-	@WrapOperation(method = "render(Lcom/mojang/renderpearl/api/commands/RenderPass;Lcom/mojang/renderpearl/api/pipeline/RenderPipeline;)V", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/DynamicGpuData;writeTransform(Lorg/joml/Matrix4f;)Lcom/mojang/renderpearl/api/buffers/GpuBufferSlice;"))
+	@WrapOperation(method = "render(Lcom/mojang/renderpearl/api/commands/RenderPass;Lcom/mojang/blaze3d/pipeline/RenderPipeline;)V", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/DynamicGpuData;writeTransform(Lorg/joml/Matrix4f;)Lcom/mojang/renderpearl/api/buffers/GpuBufferSlice;"))
 	private GpuBufferSlice cubism$placeLayer(DynamicGpuData uniforms, Matrix4f modelView, Operation<GpuBufferSlice> original) {
 		CubeClouds.Placement placement = CubeClouds.placement(this);
 		if (placement == null) {
@@ -45,11 +48,25 @@ public abstract class CloudRendererMixin {
 		return uniforms.writeTransform(new Matrix4f(modelView).mul(placement.rotation()), cube, placement.cameraInFace(), toCube);
 	}
 
-	/** The OIT passes copy the main depth before the clouds. Only the first layer copies it, or it erases the others. */
-	@WrapOperation(method = "renderOit", at = @At(value = "INVOKE", target = "Lcom/mojang/renderpearl/api/commands/RenderPass;draw(IIII)V"))
-	private void cubism$copyDepthOnce(RenderPass renderPass, int vertices, int instances, int firstVertex, int firstInstance, Operation<Void> original) {
-		if (CubeClouds.copiesDepth(this)) {
-			original.call(renderPass, vertices, instances, firstVertex, firstInstance);
+	/**
+	 * In the cube, one cloud layer per face, which fold over the edges, in place of the one flat layer of vanilla. The
+	 * layers are cloud renderers too, and they have a placement, so they prepare and draw as vanilla does.
+	 */
+	@WrapMethod(method = "prepare(ILnet/minecraft/client/CloudStatus;FILnet/minecraft/world/phys/Vec3;JF)V")
+	private void cubism$prepareCubeClouds(
+		int color, CloudStatus status, float bottomY, int range, Vec3 camera, long gameTime, float partialTicks, Operation<Void> original
+	) {
+		if (CubeClouds.placement(this) != null || !CubeClouds.prepare(SeamClient.layout, color, status, bottomY, range, camera, gameTime, partialTicks)) {
+			original.call(color, status, bottomY, range, camera, gameTime, partialTicks);
+		}
+	}
+
+	@WrapMethod(method = "render(Lnet/minecraft/client/CloudStatus;Lcom/mojang/renderpearl/api/commands/RenderPass;)V")
+	private void cubism$renderCubeClouds(CloudStatus status, RenderPass renderPass, Operation<Void> original) {
+		if (CubeClouds.placement(this) == null && CubeClouds.active()) {
+			CubeClouds.forEachShown(layer -> layer.render(status, renderPass));
+		} else {
+			original.call(status, renderPass);
 		}
 	}
 }

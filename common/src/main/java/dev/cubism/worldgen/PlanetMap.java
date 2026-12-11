@@ -20,7 +20,7 @@ import net.minecraft.core.Holder;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.biome.Biome;
-import net.minecraft.world.level.biome.BiomeResolver;
+import net.minecraft.world.level.biome.NoiseBiomeResolver;
 import net.minecraft.world.level.chunk.ChunkGenerator;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.RandomState;
@@ -185,7 +185,7 @@ public final class PlanetMap {
 		ChunkGenerator generator = level.getChunkSource().getGenerator();
 		RandomState random = level.getChunkSource().randomState();
 		// The caches of a sampler are not shared between threads.
-		BiomeResolver biomes = generator.getBiomeSource().createResolver(random.createClimateSampler(SamplerContext.builder().enableCaches().build()));
+		NoiseBiomeResolver biomes = generator.getBiomeSource().createResolver(random.createClimateSampler(SamplerContext.builder().enableCaches().build()));
 		int sea = generator.getSeaLevel();
 		int cells = bounds.length - 1;
 		int at = (face * cells + i) * cells * BYTES_PER_CELL;
@@ -194,7 +194,7 @@ public final class PlanetMap {
 		try {
 			for (int j = 0; j < cells; j++) {
 				int z = (int) Math.floor((bounds[j] + bounds[j + 1]) / 2.0);
-				int floor = generator.getBaseHeight(x, z, Heightmap.Types.OCEAN_FLOOR_WG, level, random);
+				int floor = generator.getFirstFreeHeight(x, z, Heightmap.Types.OCEAN_FLOOR_WG, level, random);
 				// The sea bends over each edge with the terrain, and past its curve there is none.
 				int localSea = layout.seaLevelAt(x, z, sea);
 				boolean water = floor <= localSea;
@@ -222,7 +222,7 @@ public final class PlanetMap {
 		Biome biome = holder.value();
 		float temperature = biome.getBaseTemperature();
 		if (water) {
-			float shade = Mth.clamp(1.0F - depth / 60.0F, 0.35F, 1.0F);
+			float shade = Math.clamp(1.0F - depth / 60.0F, 0.35F, 1.0F);
 			return scale(temperature <= 0.0F && depth < 4 ? 0xA8C8E8 : biome.getWaterColor() & 0xFFFFFF, shade);
 		}
 		if (aboveSea > SNOW_ABOVE || temperature <= COLD) {

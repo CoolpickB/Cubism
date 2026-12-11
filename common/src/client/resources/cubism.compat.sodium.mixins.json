@@ -9,7 +9,7 @@
 		"DefaultChunkRendererMixin",
 		"LevelSliceMixin",
 		"RenderSectionManagerMixin",
-		"ShaderChunkRendererMixin",
+		"SodiumTerrainPipelinesMixin",
 		"ShaderManagerMixin",
 		"SodiumWorldRendererMixin",
 		"ViewportAccessor",

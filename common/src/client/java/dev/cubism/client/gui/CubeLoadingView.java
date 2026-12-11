@@ -155,7 +155,7 @@ public final class CubeLoadingView {
 	}
 
 	private static Quaternionf turnAt(long millis) {
-		float t = Mth.clamp((millis - turnStart) / (float) TURN_MS, 0.0F, 1.0F);
+		float t = Math.clamp((millis - turnStart) / (float) TURN_MS, 0.0F, 1.0F);
 		lastFold = finishStart == 0L ? 0.0F : t;
 		// Fast at first, then easing into place.
 		float eased = 1.0F - (1.0F - t) * (1.0F - t) * (1.0F - t);

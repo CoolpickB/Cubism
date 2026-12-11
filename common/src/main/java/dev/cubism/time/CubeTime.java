@@ -101,7 +101,7 @@ public final class CubeTime {
 	}
 
 	private static double beyond(double value, double limit) {
-		return value - Mth.clamp(value, -limit, limit);
+		return value - Math.clamp(value, -limit, limit);
 	}
 
 	/**

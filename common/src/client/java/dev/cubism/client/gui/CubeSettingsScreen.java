@@ -90,7 +90,7 @@ final class CubeSettingsScreen extends Screen {
 
 			@Override
 			protected void applyValue() {
-				this.current = Mth.clamp(min + (int) Math.round(this.value * (max - min)), min, max);
+				this.current = Math.clamp(min + (int) Math.round(this.value * (max - min)), min, max);
 				onChange.accept(this.current);
 			}
 		};

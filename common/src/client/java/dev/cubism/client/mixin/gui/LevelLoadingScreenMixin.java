@@ -57,14 +57,15 @@ public abstract class LevelLoadingScreenMixin {
 		LoadTrace.event("client: loading screen reused, reason " + this.reason);
 	}
 
-	@WrapOperation(method = "extractRenderState", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/screens/LevelLoadingScreen;extractChunksForRendering(Lnet/minecraft/client/gui/GuiGraphicsExtractor;IIIILnet/minecraft/server/level/progress/ChunkLoadStatusView;)V"))
+	@WrapOperation(method = "extractRenderState", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/screens/LevelLoadingScreen;extractChunksForRendering(Lnet/minecraft/client/gui/GuiGraphicsExtractor;IIIILnet/minecraft/server/level/progress/ChunkLoadStatusView;Z)V"))
 	private void cubism$drawCube(
-		GuiGraphicsExtractor graphics, int xCenter, int yCenter, int size, int margin, ChunkLoadStatusView statusView, Operation<Void> original
+		GuiGraphicsExtractor graphics, int xCenter, int yCenter, int size, int margin, ChunkLoadStatusView statusView, boolean showCenter,
+		Operation<Void> original
 	) {
 		CubePregen.Progress progress = this.cubism$pregen();
 		if (progress == null) {
 			this.cubism$textShift = 0;
-			original.call(graphics, xCenter, yCenter, size, margin, statusView);
+			original.call(graphics, xCenter, yCenter, size, margin, statusView, showCenter);
 			cubism$traceView("vanilla map", null, statusView);
 			return;
 		}

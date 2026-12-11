@@ -18,6 +18,7 @@ import net.minecraft.world.level.StructureManager;
 import net.minecraft.world.level.WorldGenLevel;
 import net.minecraft.world.level.chunk.ChunkGenerator;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
+import net.minecraft.world.level.levelgen.structure.Structure;
 import net.minecraft.world.level.levelgen.structure.StructureStart;
 import net.minecraft.world.level.levelgen.structure.pieces.StructurePieceSerializationContext;
 import org.jspecify.annotations.Nullable;
@@ -133,9 +134,9 @@ public abstract class StructureStartMixin implements StartClip {
 		return tag;
 	}
 
-	@ModifyReturnValue(method = "loadStaticStart", at = @At("RETURN"))
+	@ModifyReturnValue(method = "load", at = @At("RETURN"))
 	private static @Nullable StructureStart cubism$loadClip(
-		@Nullable StructureStart start, StructurePieceSerializationContext context, CompoundTag tag, long seed
+		@Nullable StructureStart start, StructurePieceSerializationContext context, CompoundTag tag, long seed, Structure structure
 	) {
 		if (start != null) {
 			tag.getIntArray(CLIP_TAG).filter(box -> box.length == 6).ifPresent(box ->

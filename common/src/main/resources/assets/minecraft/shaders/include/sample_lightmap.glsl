@@ -9,8 +9,14 @@ vec4 cubism_row(sampler2D lightMap, vec2 coord, int slot, int maps) {
     return texture(lightMap, vec2(coord.x, (coord.y + float(min(slot, maps - 1))) / float(maps)));
 }
 
+// The terrain stores its light in 8 bits a channel, with no room for a tag, so it reads the row of the camera.
+vec4 sample_lightmap(sampler2D lightMap, vec2 uv) {
+    vec2 coord = clamp(uv + 0.5 / 16.0, vec2(0.5 / 16.0), vec2(15.5 / 16.0));
+    return cubism_row(lightMap, coord, 0, max(textureSize(lightMap, 0).y / 16, 1));
+}
+
 vec4 sample_lightmap(sampler2D lightMap, ivec2 uv) {
-    vec2 coord = clamp(((uv & 0xFF) / 256.0) + 0.5 / 16.0, vec2(0.5 / 16.0), vec2(15.5 / 16.0));
+    vec2 coord = clamp(((uv & 0xFF) / 255.0) + 0.5 / 16.0, vec2(0.5 / 16.0), vec2(15.5 / 16.0));
     int maps = textureSize(lightMap, 0).y / 16;
     int face = (uv.y >> 8) & 7;
     if (maps <= 1 || face == 0) {

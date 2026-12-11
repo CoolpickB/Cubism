@@ -5,7 +5,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
+import com.mojang.renderpearl.api.pipeline.RenderPassLayout;
 import com.mojang.renderpearl.api.commands.RenderPass;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
 import dev.cubism.client.SeamClient;
@@ -15,6 +15,7 @@ import dev.cubism.client.compat.iris.IrisLink;
 import dev.cubism.time.CubeTime;
 import dev.cubism.cube.SeamLayout;
 import net.minecraft.client.Camera;
+import net.minecraft.client.Minecraft;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.SkyRenderer;
@@ -30,7 +31,6 @@ import org.joml.Vector4fc;
 import org.jspecify.annotations.Nullable;
 import java.util.Optional;
 import java.util.OptionalDouble;
-import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
@@ -49,7 +49,7 @@ public abstract class SkyRendererMixin {
 	@Unique
 	private static @Nullable Matrix3f cubism$celestial;
 
-	@Inject(method = "extractRenderState", at = @At("TAIL"))
+	@Inject(method = "extractRenderState", at = @At("RETURN"))
 	private void cubism$extractCelestial(ClientLevel level, float partialTicks, Camera camera, SkyRenderState state, CallbackInfo ci) {
 		SeamLayout layout = SeamLayout.of(level);
 		cubism$celestial = null;
@@ -65,31 +65,22 @@ public abstract class SkyRendererMixin {
 			net.minecraft.world.entity.Entity body = camera.entity();
 			CubeSky.extract(level, camera.position(), body == null ? camera.position() : dev.cubism.client.CubeFlight.timeFocus(body, partialTicks), ticks);
 			// The air already covers the sky below the horizon.
-			state.shouldRenderDarkDisc = false;
+			state.hasSkyOccluder = false;
 		});
 	}
 
 	@Shadow
-	@Final
-	private RenderTarget renderTarget;
-
-	@Shadow
 	private void renderStars(RenderPass renderPass, float starBrightness, PoseStack poseStack) {}
 	
-	@Inject(
-		method = "render",
-		at = @At(
-			value = "INVOKE",
-			target = "Lcom/mojang/blaze3d/systems/RenderSystem;setShaderFog(Lcom/mojang/renderpearl/api/buffers/GpuBufferSlice;)V",
-			shift = At.Shift.AFTER
-		)
-	)
-	private void cubism$renderAirOffscreen(GpuBufferSlice fog, SkyRenderState state, CallbackInfo ci) {
+	/** Vanilla prepares the sky before it opens the pass that draws it, so another pass can still run here. */
+	@Inject(method = "prepare", at = @At("RETURN"))
+	private void cubism$renderAirOffscreen(SkyRenderState state, CallbackInfo ci) {
 		if (cubism$celestial == null || !CubeSky.active() || state.skybox != DimensionType.Skybox.OVERWORLD || SeamClient.IRIS && CubeShaderPatch.packInUse()) {
 			CubeSky.clearOffscreenAir();
 			return;
 		}
-		CubeSky.renderAirOffscreen(this.renderTarget.width, this.renderTarget.height);
+		RenderTarget main = Minecraft.getInstance().gameRenderer.mainRenderTarget();
+		CubeSky.renderAirOffscreen(main.width, main.height);
 	}
 
 	@Inject(method = "close", at = @At("TAIL"))
@@ -125,7 +116,7 @@ public abstract class SkyRendererMixin {
 	) {
 		original.call(renderer, renderPass, poseStack, sunAngle, moonAngle, starAngle, moonPhase, rainBrightness, starBrightness);
 		if (cubism$celestial != null && CubeSky.active() && !(SeamClient.IRIS && CubeShaderPatch.packInUse() && IrisLink.planetInOwnPass())) {
-			CubeSky.renderPlanet(renderPass, this.renderTarget.getColorTexture().getFormat());
+			CubeSky.renderPlanet(renderPass);
 		}
 	}
 
@@ -138,12 +129,13 @@ public abstract class SkyRendererMixin {
 		if (color == null) {
 			return;
 		}
-		GpuTextureView depth = this.renderTarget.getDepthTextureView();
+		GpuTextureView depth = Minecraft.getInstance().gameRenderer.mainRenderTarget().getDepthTextureView();
+		RenderPassLayout layout = RenderPassLayout.simple("Cube planet", color.texture().getFormat(), depth.texture().getFormat());
 		try (RenderPass renderPass = RenderSystem.getDevice()
 				.createCommandEncoder()
-				.createRenderPass(() -> "Cube planet", color, Optional.empty(), depth, OptionalDouble.empty())) {
+				.createRenderPass(() -> "Cube planet", layout, color, Optional.empty(), depth, OptionalDouble.empty())) {
 			RenderSystem.bindDefaultUniforms(renderPass);
-			CubeSky.renderPlanet(renderPass, color.texture().getFormat());
+			CubeSky.renderPlanet(renderPass);
 		}
 	}
 

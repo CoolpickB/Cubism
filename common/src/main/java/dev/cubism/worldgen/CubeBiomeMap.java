@@ -10,6 +10,7 @@ import net.minecraft.world.level.biome.Climate;
 import net.minecraft.world.level.biome.MultiNoiseBiomeSource;
 import net.minecraft.world.level.levelgen.NoiseGeneratorSettings;
 import net.minecraft.world.level.levelgen.RandomState;
+import net.minecraft.world.level.levelgen.VerticalAnchor;
 import net.minecraft.world.level.levelgen.densityfunction.SamplerContext;
 import net.minecraft.world.level.levelgen.synth.NormalNoise;
 import org.jspecify.annotations.Nullable;
@@ -71,12 +72,13 @@ public final class CubeBiomeMap {
 			this.seed = seed;
 			this.layout = SeamLayout.of(cube);
 			this.rules = CubeClimate.of(cube, ((CubeClimate.Source) biomes).cubism$parameters(), this.layout);
-			RandomState state = RandomState.create(
-				noises, seed, settings.useLegacyRandomSource(), settings.defaultBlock(), settings.seaLevel(),
+			RandomState state = new RandomState(
+				noises, seed, settings.useLegacyRandomSource(),
 				CubeDensityFunctions.rewriteRouter(
 					CubeDensityFunctions.withClimateShift(settings.noiseRouter(), cube.temperature(), cube.humidity()),
 					this.layout.centerY, this.layout.radius, CubePlanetMath.TOP_SURFACE_Y, this.layout.innerBedrockRadius, this.layout.deepslateDepth, this.layout.edgeRounding(), this.layout.land()
-				)
+				),
+				new VerticalAnchor.Context(settings.noiseSettings().minY(), settings.noiseSettings().height(), settings.seaLevel())
 			);
 			this.randomState = state;
 			this.climate = state.createClimateSampler(SamplerContext.EMPTY_UNCACHED);

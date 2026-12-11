@@ -31,7 +31,7 @@ public abstract class FogRendererMixin {
 	 * and there is none between the camera and the terrain. The fog goes out with the same turn as the sky.
 	 */
 	@Inject(method = "setupFog", at = @At("RETURN"))
-	private void cubism$noFogInOrbit(Camera camera, int renderDistance, DeltaTracker tracker, float darkness, ClientLevel level, CallbackInfoReturnable<FogData> cir) {
+	private void cubism$noFogInOrbit(Camera camera, int renderDistance, DeltaTracker tracker, float darkness, ClientLevel level, boolean bossFog, CallbackInfoReturnable<FogData> cir) {
 		float orbit = CubeSky.orbit();
 		// Rain and other weather thicken the fog over the whole cube, so it clears from the top of the stratosphere, faster than the sky turns.
 		float clear = Math.max(Math.min(2.0F * orbit, 1.0F), CubeSky.fogClear());

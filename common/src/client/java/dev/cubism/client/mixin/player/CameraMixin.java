@@ -311,7 +311,7 @@ public abstract class CameraMixin {
 
 	@Unique
 	private Quaternionf cubism$smoothed(Quaternionf correction, float now) {
-		float t = Mth.clamp((now - this.cubism$flipTime) / this.cubism$smoothTicks, 0.0F, 1.0F);
+		float t = Math.clamp((now - this.cubism$flipTime) / this.cubism$smoothTicks, 0.0F, 1.0F);
 		float eased = t * t * (3.0F - 2.0F * t);
 		return new Quaternionf(correction).slerp(new Quaternionf(), eased);
 	}

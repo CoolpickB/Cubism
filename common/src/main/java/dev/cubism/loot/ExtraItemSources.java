@@ -4,6 +4,7 @@ import com.mojang.serialization.MapCodec;
 import dev.cubism.CubismMod;
 import dev.cubism.mixin.loot.AbstractVillagerInvoker;
 import dev.cubism.worldgen.CubeSettings;
+import org.jspecify.annotations.Nullable;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
@@ -13,6 +14,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.trading.MerchantOffers;
 import net.minecraft.world.item.trading.TradeSet;
 import net.minecraft.world.level.storage.loot.LootContext;
+import net.minecraft.world.level.storage.loot.ValidationContext;
 import net.minecraft.world.level.storage.loot.predicates.LootItemCondition;
 
 /**
@@ -43,6 +45,16 @@ public final class ExtraItemSources {
 		@Override
 		public MapCodec<Condition> codec() {
 			return CODEC;
+		}
+
+		/** The setting can change while the server runs, so the condition is never constant. */
+		@Override
+		public @Nullable Boolean constantValue(LootItemCondition.ConstantConditionEvaluationContext context) {
+			return null;
+		}
+
+		@Override
+		public void validate(ValidationContext context) {
 		}
 
 		@Override

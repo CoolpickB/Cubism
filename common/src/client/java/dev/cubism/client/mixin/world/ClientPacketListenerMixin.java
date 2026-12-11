@@ -130,7 +130,7 @@ public abstract class ClientPacketListenerMixin {
 			double step = carried.position().distanceTo(carried.old());
 			if (step >= 1.0E-3 && cart.getInterpolation() instanceof LinearInterpolationHandler linear) {
 				int steps = (int) Math.round(carried.position().distanceTo(target) / step);
-				linear.setInterpolationLength(Mth.clamp(steps, LinearInterpolationHandler.DEFAULT_INTERPOLATION_STEPS, MAX_CATCH_UP_STEPS));
+				linear.setInterpolationLength(Math.clamp(steps, LinearInterpolationHandler.DEFAULT_INTERPOLATION_STEPS, MAX_CATCH_UP_STEPS));
 				entity.moveOrInterpolateTo(target, entity.getYRot(), entity.getXRot());
 				linear.setInterpolationLength(LinearInterpolationHandler.DEFAULT_INTERPOLATION_STEPS);
 				return;
