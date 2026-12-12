@@ -31,6 +31,7 @@
 		"cubism.compat.chunky.fabric.mixins.json",
 		"cubism.compat.server_replay.mixins.json",
 		"cubism.compat.voicechat.mixins.json",
+		"cubism.compat.distanthorizons.mixins.json",
 		{
 			"config": "cubism.client.mixins.json",
 			"environment": "client"
@@ -49,6 +50,10 @@
 		},
 		{
 			"config": "cubism.compat.voxy.mixins.json",
+			"environment": "client"
+		},
+		{
+			"config": "cubism.compat.distanthorizons.client.mixins.json",
 			"environment": "client"
 		},
 		{

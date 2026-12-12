@@ -87,5 +87,4 @@ The Steadfast effect keeps you on the face where you stand. Use it to mine near 
 ## Later
 
 - The End as a cube dimension, and more content in space.
-- Distant Horizons support.
 - Other mechanics that use the turn between faces, for example tripwire across an edge.
