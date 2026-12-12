@@ -34,10 +34,6 @@ sourceSets {
 		java.srcDir '../common/src/client/java'
 		resources.srcDir '../common/src/client/resources'
 	}
-	iris1117 {
-		java.srcDir '../common/src/iris1117/java'
-		compileClasspath += client.output + client.compileClasspath.filter { !it.name.contains('iris') }
-	}
 }
 
 loom {
@@ -45,7 +41,6 @@ loom {
 		"cubism" {
 			sourceSet sourceSets.main
 			sourceSet sourceSets.client
-			sourceSet sourceSets.iris1117
 		}
 	}
 }
@@ -55,7 +50,6 @@ dependencies {
 	implementation "net.fabricmc:fabric-loader:${project.loader_version}"
 	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
 	compatMods.each { add(it.client ? 'clientCompileOnly' : 'compileOnly', "maven.modrinth:${it.id}:${it.version}") }
-	iris1117CompileOnly "maven.modrinth:iris:${project.iris_legacy_version}"
 }
 
 processResources {
@@ -69,15 +63,6 @@ processResources {
 
 java {
 	withSourcesJar()
-}
-
-// The Iris 1.11.7 bridge and its mixins ship in the same jar; CompatMixinPlugin and IrisLink pick them at runtime.
-tasks.named('jar', Jar) {
-	from sourceSets.iris1117.output
-}
-
-tasks.named('sourcesJar', Jar) {
-	from sourceSets.iris1117.allSource
 }
 
 // Set cubism.deployDir.fabric in ~/.gradle/gradle.properties to copy each build into the mods folder of a test instance.

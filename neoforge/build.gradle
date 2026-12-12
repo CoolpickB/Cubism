@@ -17,10 +17,6 @@ sourceSets {
 		java.srcDirs '../common/src/main/java', '../common/src/client/java'
 		resources.srcDirs '../common/src/main/resources', '../common/src/client/resources'
 	}
-	iris1117 {
-		java.srcDir '../common/src/iris1117/java'
-		compileClasspath += main.output + main.compileClasspath.filter { !it.name.contains('iris') }
-	}
 }
 
 neoForge {
@@ -45,7 +41,6 @@ neoForge {
 
 dependencies {
 	compatMods.each { compileOnly "maven.modrinth:${it.id}:${it.version}" }
-	iris1117CompileOnly "maven.modrinth:iris:${project.iris_legacy_version}"
 }
 
 processResources {
@@ -59,15 +54,6 @@ processResources {
 
 java {
 	withSourcesJar()
-}
-
-// The Iris 1.11.7 bridge and its mixins ship in the same jar; CompatMixinPlugin and IrisLink pick them at runtime.
-tasks.named('jar', Jar) {
-	from sourceSets.iris1117.output
-}
-
-tasks.named('sourcesJar', Jar) {
-	from sourceSets.iris1117.allSource
 }
 
 // Set cubism.deployDir.neoforge in ~/.gradle/gradle.properties to copy each build into the mods folder of a test instance.
