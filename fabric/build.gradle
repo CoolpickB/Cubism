@@ -2,15 +2,6 @@ plugins {
 	id 'net.fabricmc.fabric-loom'
 }
 
-base {
-	archivesName = 'cubism'
-}
-
-// cubism-<version>-fabric-<minecraft version>.jar, so the jars of every loader and Minecraft version can sit side by side.
-tasks.withType(Jar).configureEach {
-	archiveVersion = "${project.version}-fabric-${project.minecraft_version}"
-}
-
 sourceSets {
 	main {
 		java.srcDir '../common/src/main/java'
@@ -50,31 +41,4 @@ dependencies {
 	implementation "net.fabricmc:fabric-loader:${project.loader_version}"
 	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
 	compatMods.each { add(it.client ? 'clientCompileOnly' : 'compileOnly', "maven.modrinth:${it.id}:${it.version}") }
-}
-
-processResources {
-	def version = project.version
-	inputs.property "version", version
-
-	filesMatching("fabric.mod.json") {
-		expand "version": version
-	}
-}
-
-java {
-	withSourcesJar()
-}
-
-// Set cubism.deployDir.fabric in ~/.gradle/gradle.properties to copy each build into the mods folder of a test instance.
-def deployDir = providers.gradleProperty('cubism.deployDir.fabric')
-if (deployDir.isPresent()) {
-	tasks.register('deployToInstance', Copy) {
-		dependsOn tasks.named('jar')
-		from(tasks.named('jar').flatMap { it.archiveFile })
-		into(deployDir.get())
-	}
-
-	tasks.named('build') {
-		finalizedBy('deployToInstance')
-	}
 }

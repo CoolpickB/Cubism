@@ -53,3 +53,53 @@ subprojects {
 		targetCompatibility = JavaVersion.VERSION_25
 	}
 }
+
+// What the Fabric and NeoForge jars share. The name of the project is the name of its loader.
+configure(subprojects.findAll { it.name != 'common' }) {
+	def loader = project.name
+
+	base {
+		archivesName = 'cubism'
+	}
+
+	// cubism-<version>-<loader>-<minecraft version>.jar, so the jars of every loader and Minecraft version can sit side
+	// by side.
+	tasks.withType(Jar).configureEach {
+		archiveVersion = "${project.version}-${loader}-${minecraft_version}"
+	}
+
+	java {
+		withSourcesJar()
+	}
+
+	// The versions in fabric.mod.json and neoforge.mods.toml come from gradle.properties, so that a branch for another
+	// Minecraft version changes only that file.
+	def minecraft = minecraft_version.tokenize('.')
+	def metadata = [
+		version: project.version,
+		minecraft_version: minecraft_version,
+		next_minecraft_version: "${minecraft[0]}.${minecraft[1].toInteger() + 1}",
+		loader_version: loader_version,
+		fabric_api_version: fabric_api_version.takeWhile { it != '+' },
+		neoforge_version: neoforge_version,
+	]
+	processResources {
+		inputs.properties metadata
+		filesMatching(['fabric.mod.json', 'META-INF/neoforge.mods.toml']) {
+			expand metadata
+		}
+	}
+
+	// Set cubism.deployDir.<loader> in ~/.gradle/gradle.properties to copy each build into the mods folder of a test
+	// instance.
+	def deployDir = providers.gradleProperty("cubism.deployDir.${loader}")
+	if (deployDir.isPresent()) {
+		def deploy = tasks.register('deployToInstance', Copy) {
+			from(tasks.named('jar').flatMap { it.archiveFile })
+			into(deployDir.get())
+		}
+		tasks.named('build') {
+			finalizedBy(deploy)
+		}
+	}
+}

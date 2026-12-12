@@ -109,12 +109,8 @@ public final class CubismClient {
 	}
 
 	public static void onDisconnect() {
-		dev.cubism.client.render.PlanetView.clear();
 		LoadTrace.end("disconnected");
-		SeamClient.layout = null;
-		SeamClient.seam = null;
-		SeamLayout.setClient(null);
-		SeamRenderer.clear();
+		onConnectionStart();
 	}
 
 	/**

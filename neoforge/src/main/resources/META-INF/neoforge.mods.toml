@@ -80,14 +80,14 @@ config = "cubism.neoforge.mixins.json"
 [[dependencies.cubism]]
 modId = "neoforge"
 type = "required"
-versionRange = "[26.3.0.119,)"
+versionRange = "[${neoforge_version},)"
 ordering = "NONE"
 side = "BOTH"
 
 [[dependencies.cubism]]
 modId = "minecraft"
 type = "required"
-versionRange = "[26.3,26.4)"
+versionRange = "[${minecraft_version},${next_minecraft_version})"
 ordering = "NONE"
 side = "BOTH"
 

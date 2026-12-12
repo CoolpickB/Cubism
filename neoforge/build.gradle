@@ -2,15 +2,6 @@ plugins {
 	id 'net.neoforged.moddev'
 }
 
-base {
-	archivesName = 'cubism'
-}
-
-// cubism-<version>-neoforge-<minecraft version>.jar, so the jars of every loader and Minecraft version can sit side by side.
-tasks.withType(Jar).configureEach {
-	archiveVersion = "${project.version}-neoforge-${project.minecraft_version}"
-}
-
 // NeoForge has no split between client and common code at build time, so both folders of common go into main.
 sourceSets {
 	main {
@@ -41,31 +32,4 @@ neoForge {
 
 dependencies {
 	compatMods.each { compileOnly "maven.modrinth:${it.id}:${it.version}" }
-}
-
-processResources {
-	def version = project.version
-	inputs.property "version", version
-
-	filesMatching("META-INF/neoforge.mods.toml") {
-		expand "version": version
-	}
-}
-
-java {
-	withSourcesJar()
-}
-
-// Set cubism.deployDir.neoforge in ~/.gradle/gradle.properties to copy each build into the mods folder of a test instance.
-def deployDir = providers.gradleProperty('cubism.deployDir.neoforge')
-if (deployDir.isPresent()) {
-	tasks.register('deployToInstance', Copy) {
-		dependsOn tasks.named('jar')
-		from(tasks.named('jar').flatMap { it.archiveFile })
-		into(deployDir.get())
-	}
-
-	tasks.named('build') {
-		finalizedBy('deployToInstance')
-	}
 }
