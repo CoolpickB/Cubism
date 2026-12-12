@@ -39,6 +39,12 @@ config = "cubism.compat.chunky.mixins.json"
 config = "cubism.compat.chunky.neoforge.mixins.json"
 
 [[mixins]]
+config = "cubism.compat.distanthorizons.mixins.json"
+
+[[mixins]]
+config = "cubism.compat.distanthorizons.client.mixins.json"
+
+[[mixins]]
 config = "cubism.compat.entityculling.mixins.json"
 
 [[mixins]]

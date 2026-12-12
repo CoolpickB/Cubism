@@ -16,6 +16,7 @@ def compatMods = [
 	[id: 'xaeros-minimap', version: xaerominimap_version, client: true],
 	[id: 'flashback', version: flashback_version, client: true],
 	[id: 'sound-physics-remastered', version: soundphysics_version, client: true],
+	[id: 'distanthorizons', version: distanthorizons_version, client: false],
 ]
 
 subprojects {
