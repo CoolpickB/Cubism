@@ -7,6 +7,8 @@ import dev.cubism.cube.SeamLayout;
 import dev.cubism.time.CubeTime;
 import dev.cubism.client.compat.voxy.mixin.VoxyRenderDistanceTrackerAccessor;
 import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.LongConsumer;
 import me.cortex.voxy.client.core.IVoxyRenderSystemHolder;
 import me.cortex.voxy.client.core.VoxyRenderSystem;
@@ -477,6 +479,7 @@ public final class VoxyFaces {
 
 	private static void drawDeferred(VoxyRenderSystem system) {
 		drawingDeferred = true;
+		flushReingest(system);
 		copied = false;
 		sortFarToNear();
 		try {
@@ -602,6 +605,17 @@ public final class VoxyFaces {
 
 	private static final ThreadLocal<Boolean> SKIP_STORE = ThreadLocal.withInitial(() -> false);
 
+	/** Chunks across a seam to store again, see {@link #flushReingest}. Used on the render thread only. */
+	private static final LongOpenHashSet REINGEST = new LongOpenHashSet();
+	/** Voxy jobs in its queue above which the chunks of {@link #REINGEST} wait. */
+	private static final int REINGEST_QUEUE_LIMIT = 4096;
+	/**
+	 * The chunks that Sodium counts as ready, with their light. {@link #fillPastWedge} runs on Voxy threads and asked the
+	 * light engine of the client instead, whose sets are not safe to read while the render thread changes them (#98).
+	 */
+	private static final Set<Long> READY = ConcurrentHashMap.newKeySet();
+	private static @Nullable ClientLevel readyLevel;
+
 	/** Whether the section that {@link #fillPastWedge} saw last on this thread is not to be stored. */
 	public static boolean willSkipStore() {
 		return SKIP_STORE.get();
@@ -656,8 +670,7 @@ public final class VoxyFaces {
 				// The owner also needs its light: a voxel filled before it arrived took light 0, and the faces of this face that
 				// look into it were black until the chunk was stored again.
 				boolean owned = layout.ownerStorage(x, y, z, owner);
-				boolean known = owned && loaded(level, owner[0] >> 4, owner[2] >> 4)
-					&& level.getLightEngine().lightOnInColumn(SectionPos.getZeroNode(owner[0] >> 4, owner[2] >> 4));
+				boolean known = owned && loaded(level, owner[0] >> 4, owner[2] >> 4) && READY.contains(ChunkPos.pack(owner[0] >> 4, owner[2] >> 4));
 				// Without the owner on the client, Voxy often holds it already: Voxygen stores chunks that the client never
 				// loads. The mirror guessed solid where the next face is lower at the diagonal, that face left out its side
 				// beside it, and the sky showed through a hole along the seam.
@@ -1034,15 +1047,44 @@ public final class VoxyFaces {
 				}
 			}
 		}
+		REINGEST.addAll(chunks);
+	}
+
+	/**
+	 * Stores the chunks that {@link #reingestAcrossSeam} collected, each once. Voxy keeps every chunk it is given in its
+	 * queue, also one it holds already. Stored at once on each load, the chunks along a seam were queued again for every
+	 * neighbor that loaded, and a rebuild of the renderer queued them all at once: the queue held millions of sections
+	 * and filled the heap (#98). While Voxy is busy the chunks wait here, where each one is held once.
+	 */
+	private static void flushReingest(VoxyRenderSystem system) {
+		ClientLevel level = Minecraft.getInstance().level;
+		if (REINGEST.isEmpty() || level == null || system.getEngine().instanceIn.getIngestService().getTaskCount() > REINGEST_QUEUE_LIMIT) {
+			return;
+		}
 		// A chunk counts as ready in Sodium once it and its neighbors have their blocks and their light. Stored before its
 		// light arrived, a chunk across the seam was dark and stayed dark until a block in it changed. Voxy stores it
 		// itself when it is ready.
 		LongCollection ready = ChunkTrackerHolder.get(level).getReadyChunks();
-		for (long key : chunks) {
+		for (long key : REINGEST) {
 			LevelChunk chunk = ready.contains(key) ? level.getChunkSource().getChunk(ChunkPos.getX(key), ChunkPos.getZ(key), ChunkStatus.FULL, false) : null;
 			if (chunk != null) {
 				VoxelIngestService.tryAutoIngestChunk(chunk);
 			}
 		}
+		REINGEST.clear();
+	}
+
+	/** Records a chunk that Sodium counts as ready, for {@link #fillPastWedge} on the Voxy threads. */
+	public static void chunkReady(ClientLevel level, int x, int z) {
+		if (level != readyLevel) {
+			READY.clear();
+			REINGEST.clear();
+			readyLevel = level;
+		}
+		READY.add(ChunkPos.pack(x, z));
+	}
+
+	public static void chunkGone(int x, int z) {
+		READY.remove(ChunkPos.pack(x, z));
 	}
 }

@@ -19,6 +19,12 @@ public abstract class VoxySectionManagerMixin {
 
 	@Inject(method = "onChunkAdded", at = @At("TAIL"))
 	private void cubism$reingestAcrossSeam(int x, int z, CallbackInfo ci) {
+		VoxyFaces.chunkReady(this.level, x, z);
 		VoxyFaces.reingestAcrossSeam(this.level, x, z);
+	}
+
+	@Inject(method = "onChunkRemoved", at = @At("TAIL"))
+	private void cubism$chunkGone(int x, int z, CallbackInfo ci) {
+		VoxyFaces.chunkGone(x, z);
 	}
 }
