@@ -460,7 +460,12 @@ public final class VoxyFaces {
 			return;
 		}
 		Vec3 camera = Minecraft.getInstance().gameRenderer.mainCamera().position();
-		Vec3 c = layout.cubeOffset(layout.regionAt(Mth.floor(camera.x), Mth.floor(camera.z)), camera.x, camera.y, camera.z);
+		int region = layout.regionAt(Mth.floor(camera.x), Mth.floor(camera.z));
+		// A camera outside every region (a teleport past the cube in the Nether, see #97) has no cube position to sort by.
+		if (region < 0) {
+			return;
+		}
+		Vec3 c = layout.cubeOffset(region, camera.x, camera.y, camera.z);
 		DEFERRED.sort(java.util.Comparator.comparingDouble(draw -> {
 			if (draw.face >= SeamLayout.FACES.length) {
 				return Double.NEGATIVE_INFINITY;
