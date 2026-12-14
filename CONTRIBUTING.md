@@ -37,7 +37,7 @@ Each package holds one feature. The mixins of a feature are in a subpackage of `
 | Package | Contents |
 |---|---|
 | `dev.cubism.cube` | The shape of the cube (`SeamLayout`), its gravity (`CubeGravity`), the paths over edges and the sizes |
-| `dev.cubism.api` | Hooks for mods that build on Cubism: a `CubeResolver` says which cube holds a position, so a level can hold more than one cube. Code that works at a position looks up its cube with `SeamLayout.at`, not `SeamLayout.of` |
+| `dev.cubism.api` | Hooks for mods that build on Cubism, see [docs/api.md](docs/api.md) |
 | `dev.cubism.seam` | Blocks, light, updates and entities across a seam |
 | `dev.cubism.worldgen` | Terrain, biomes, pregeneration and the Customize settings |
 | `dev.cubism.worldgen.structure` | Structures and features that meet an edge |
