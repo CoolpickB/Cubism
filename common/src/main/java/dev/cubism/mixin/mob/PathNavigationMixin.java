@@ -27,7 +27,7 @@ public abstract class PathNavigationMixin {
 	)
 	private BlockPos cubism$targetAcrossSeam(BlockPos pos, @Local(argsOnly = true) Entity target) {
 		Mob mob = ((PathNavigationAccessor) this).cubism$getMob();
-		SeamLayout layout = SeamLayout.of(mob.level());
+		SeamLayout layout = SeamLayout.at(mob);
 		return layout == null ? pos : BlockPos.containing(SeamInteraction.intoRegionOf(layout, target.position(), mob.getX(), mob.getZ()));
 	}
 }

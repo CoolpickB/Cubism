@@ -25,7 +25,7 @@ public abstract class PortalForcerMixin {
 		if (!replaceable) {
 			return false;
 		}
-		SeamLayout layout = SeamLayout.of(this.level);
+		SeamLayout layout = SeamLayout.at(this.level, pos);
 		return layout == null || layout.insideWedge(pos.getX(), pos.getY(), pos.getZ());
 	}
 }

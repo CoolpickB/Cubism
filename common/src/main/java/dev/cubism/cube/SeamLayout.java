@@ -3,6 +3,8 @@ package dev.cubism.cube;
 import com.mojang.math.OctahedralGroup;
 import org.joml.Vector3i;
 import dev.cubism.CubismMod;
+import dev.cubism.api.CubeResolver;
+import dev.cubism.api.CubeResolvers;
 import it.unimi.dsi.fastutil.longs.LongSet;
 import dev.cubism.time.CubeTime;
 import dev.cubism.worldgen.CubeSettings;
@@ -13,6 +15,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.level.dimension.DimensionType;
@@ -335,6 +338,26 @@ public final class SeamLayout {
 		}
 		Map<ResourceKey<Level>, SeamLayout> levels = clientLevels;
 		return levels == null ? null : levels.get(level.dimension());
+	}
+
+	/**
+	 * The cube that holds the storage column ({@code x}, {@code z}) of a level: the one that a {@link CubeResolver} of
+	 * another mod gives, else the cube of the level, see {@link #of(Level)}. Code that works at a position asks here
+	 * instead, so that a mod can put more than one cube in a level.
+	 */
+	public static @Nullable SeamLayout at(Level level, double x, double z) {
+		SeamLayout resolved = CubeResolvers.resolve(level, x, z);
+		return resolved != null ? resolved : of(level);
+	}
+
+	/** The cube that holds a block of a level, see {@link #at(Level, double, double)}. */
+	public static @Nullable SeamLayout at(Level level, BlockPos pos) {
+		return at(level, pos.getX() + 0.5, pos.getZ() + 0.5);
+	}
+
+	/** The cube that holds an entity, see {@link #at(Level, double, double)}. */
+	public static @Nullable SeamLayout at(Entity entity) {
+		return at(entity.level(), entity.getX(), entity.getZ());
 	}
 
 	/** Row-major 3x3 matrix of the rotation that turns the UP face onto {@code face}. */

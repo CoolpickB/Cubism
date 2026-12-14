@@ -24,7 +24,7 @@ public final class SeamUpdates {
 		Level level, BlockState state, BlockPos pos, Block changed, @Nullable Orientation orientation, boolean movedByPiston,
 		Operation<Void> original
 	) {
-		SeamLayout layout = level instanceof ServerLevel serverLevel ? SeamLayout.of(serverLevel) : null;
+		SeamLayout layout = level instanceof ServerLevel serverLevel ? SeamLayout.at(serverLevel, pos) : null;
 		BlockPos owner = layout == null ? pos : SeamInteraction.owner(layout, pos);
 		if (owner == pos) {
 			original.call(level, state, pos, changed, orientation, movedByPiston);
@@ -40,7 +40,7 @@ public final class SeamUpdates {
 		LevelAccessor level, Direction direction, BlockPos pos, BlockPos neighborPos, BlockState neighborState, int flags, int limit,
 		Operation<Void> original
 	) {
-		SeamLayout layout = level instanceof ServerLevel serverLevel ? SeamLayout.of(serverLevel) : null;
+		SeamLayout layout = level instanceof ServerLevel serverLevel ? SeamLayout.at(serverLevel, pos) : null;
 		BlockPos owner = layout == null ? pos : SeamInteraction.owner(layout, pos);
 		if (owner == pos) {
 			original.call(level, direction, pos, neighborPos, neighborState, flags, limit);

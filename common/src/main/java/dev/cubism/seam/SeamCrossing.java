@@ -496,7 +496,7 @@ public final class SeamCrossing {
 	 * pulls toward the edge farther out pulls away from it as a flat rail there does.
 	 */
 	public static @Nullable Vec3 slopePull(AbstractMinecart cart, RailShape shape, double slideSpeed) {
-		SeamLayout layout = SeamLayout.of(cart.level());
+		SeamLayout layout = SeamLayout.at(cart);
 		if (layout == null) {
 			return null;
 		}
@@ -655,7 +655,7 @@ public final class SeamCrossing {
 	 * The crosshair starts there, so rays of the server that must hit the same block start there too.
 	 */
 	public static Vec3 shownEye(Player player, Vec3 vanillaEye) {
-		SeamLayout layout = SeamLayout.of(player.level());
+		SeamLayout layout = SeamLayout.at(player);
 		if (layout == null || GravityLock.locked(player)) {
 			return vanillaEye;
 		}

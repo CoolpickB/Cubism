@@ -75,7 +75,7 @@ public abstract class CameraMixin {
 	 */
 	@ModifyArg(method = "tick", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/attribute/EnvironmentAttributeProbe;tick(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/phys/Vec3;)V"), index = 1)
 	private Vec3 cubism$probeAtTimeFocus(Vec3 position) {
-		SeamLayout layout = SeamLayout.of(this.entity.level());
+		SeamLayout layout = SeamLayout.at(this.entity);
 		return layout == null ? position : layout.ownerStorage(CubeFlight.timeFocus(this.entity, 1.0F));
 	}
 
@@ -208,7 +208,7 @@ public abstract class CameraMixin {
 	/** The lights of the camera turn about its up as the view turns over an edge, see {@link SeamRenderer#lightTwist}. */
 	@Unique
 	private static Quaternionf cubism$lightTwist(Entity entity, Quaternionf view, float partialTicks) {
-		SeamLayout layout = SeamLayout.of(entity.level());
+		SeamLayout layout = SeamLayout.at(entity);
 		Vec3 position = entity.getPosition(partialTicks);
 		int region = layout == null ? -1 : SeamInteraction.regionFace(layout, position.x, position.z);
 		return SeamRenderer.lightTwist(layout, region, view.transform(new Vector3f(0.0F, 1.0F, 0.0F)));
@@ -216,7 +216,7 @@ public abstract class CameraMixin {
 
 	@Unique
 	private void cubism$turnAcrossSeam(float partialTicks, float now, Quaternionf airTurn) {
-		SeamLayout layout = SeamLayout.of(this.entity.level());
+		SeamLayout layout = SeamLayout.at(this.entity);
 		Vec3 position = this.entity.getPosition(partialTicks);
 		int face = layout == null ? -1 : SeamInteraction.regionFace(layout, position.x, position.z);
 		if (face >= 0 && this.cubism$lastFace >= 0 && face != this.cubism$lastFace && this.entity instanceof LocalPlayer player

@@ -51,7 +51,7 @@ public abstract class BlockUpdateHoldMixin {
 		if (!(level instanceof ServerLevel serverLevel)) {
 			return false;
 		}
-		SeamLayout layout = SeamLayout.of(serverLevel);
+		SeamLayout layout = SeamLayout.at(serverLevel, pos);
 		return layout != null && SeamInteraction.ownerMissing(serverLevel, layout, new AABB(pos).inflate(1.0));
 	}
 }

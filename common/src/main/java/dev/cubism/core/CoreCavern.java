@@ -84,7 +84,7 @@ public record CoreCavern() implements Feature {
 
 	@Override
 	public boolean place(WorldGenLevel level, ChunkGenerator generator, RandomSource random, BlockPos origin) {
-		SeamLayout layout = SeamLayout.of(level.getLevel());
+		SeamLayout layout = SeamLayout.at(level.getLevel(), origin);
 		if (layout == null || !layout.inRegion(origin.getX(), origin.getZ())) {
 			return false;
 		}

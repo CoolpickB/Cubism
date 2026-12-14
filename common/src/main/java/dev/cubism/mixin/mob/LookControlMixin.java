@@ -25,7 +25,7 @@ public abstract class LookControlMixin {
 
 	@Inject(method = "setLookAt(DDDFF)V", at = @At("HEAD"), cancellable = true)
 	private void cubism$lookAcrossSeam(double x, double y, double z, float yMaxRotSpeed, float xMaxRotAngle, CallbackInfo ci) {
-		SeamLayout layout = SeamLayout.of(this.mob.level());
+		SeamLayout layout = SeamLayout.at(this.mob);
 		int[] m = layout == null ? null : SeamInteraction.regionMotion(layout, x, z, this.mob.getX(), this.mob.getZ());
 		if (m != null) {
 			// The moved point is in the region of the mob, so the second call passes.

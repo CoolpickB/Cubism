@@ -17,7 +17,7 @@ public abstract class MobMixin {
 	@ModifyExpressionValue(method = "isWithinMeleeAttackRange", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/LivingEntity;getHitbox()Lnet/minecraft/world/phys/AABB;"))
 	private AABB cubism$targetHitboxAcrossSeam(AABB hitbox) {
 		Mob self = (Mob) (Object) this;
-		SeamLayout layout = SeamLayout.of(self.level());
+		SeamLayout layout = SeamLayout.at(self);
 		return layout == null ? hitbox : SeamInteraction.intoRegionOf(layout, hitbox, self.getX(), self.getZ());
 	}
 }

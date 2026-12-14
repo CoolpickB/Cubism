@@ -19,7 +19,7 @@ import org.spongepowered.asm.mixin.injection.At;
 public abstract class BucketItemMixin {
 	@ModifyExpressionValue(method = "use", at = @At(value = "INVOKE", target = "Lnet/minecraft/core/BlockPos;relative(Lnet/minecraft/core/Direction;)Lnet/minecraft/core/BlockPos;"))
 	private BlockPos cubism$besideAcrossSeam(BlockPos pos, @Local(argsOnly = true) Level level) {
-		SeamLayout layout = SeamLayout.of(level);
+		SeamLayout layout = SeamLayout.at(level, pos);
 		return layout == null ? pos : SeamInteraction.owner(layout, pos);
 	}
 }

@@ -32,7 +32,7 @@ public abstract class PoweredRailMixin {
 		if (owner == null) {
 			return;
 		}
-		SeamLayout layout = SeamLayout.of(level);
+		SeamLayout layout = SeamLayout.at(level, pos);
 		cir.setReturnValue(false);
 		BlockState state = level.getBlockState(owner);
 		if (!state.is((PoweredRailBlock) (Object) this) || !state.getValue(PoweredRailBlock.POWERED) || !SeamCrossing.railShapeEnds(state, SeamCrossing.towardEdge(layout, pos, owner))) {

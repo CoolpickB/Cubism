@@ -37,7 +37,7 @@ public abstract class ClonedClientLevelMixin {
 
 	@Inject(method = "<init>", at = @At("TAIL"))
 	private void cubism$copyNeighborFaces(ClientLevel level, BlockPos origin, long tick, int range, CallbackInfo ci) {
-		SeamLayout layout = SeamLayout.of(level);
+		SeamLayout layout = SeamLayout.at(level, origin);
 		this.cubism$layout = layout;
 		if (layout == null) {
 			return;

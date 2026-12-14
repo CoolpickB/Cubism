@@ -25,7 +25,7 @@ public abstract class MoveToTargetSinkMixin {
 	)
 	private BlockPos cubism$targetAcrossSeam(PositionTracker target, Operation<BlockPos> original, @Local(argsOnly = true) Mob body) {
 		BlockPos pos = original.call(target);
-		SeamLayout layout = SeamLayout.of(body.level());
+		SeamLayout layout = SeamLayout.at(body);
 		return layout == null ? pos : BlockPos.containing(SeamInteraction.intoRegionOf(layout, Vec3.atCenterOf(pos), body.getX(), body.getZ()));
 	}
 }

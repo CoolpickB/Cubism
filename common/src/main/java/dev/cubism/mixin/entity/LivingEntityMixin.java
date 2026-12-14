@@ -57,7 +57,7 @@ public abstract class LivingEntityMixin extends Entity {
 		cancellable = true
 	)
 	private void cubism$lineOfSightAcrossSeams(Entity target, ClipContext.Block block, ClipContext.Fluid fluid, double eyeY, CallbackInfoReturnable<Boolean> cir) {
-		SeamLayout layout = target.level() == this.level() ? SeamLayout.of(this.level()) : null;
+		SeamLayout layout = target.level() == this.level() ? SeamLayout.at(this) : null;
 		int[] m = layout == null ? null : SeamInteraction.regionMotion(layout, target.getX(), target.getZ(), this.getX(), this.getZ());
 		if (m == null) {
 			return;
@@ -72,7 +72,7 @@ public abstract class LivingEntityMixin extends Entity {
 	// The knockback points away from where the attacker shows, also when it is stored in another face region.
 	@ModifyExpressionValue(method = "dealDefaultKnockback", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/damagesource/DamageSource;getSourcePosition()Lnet/minecraft/world/phys/Vec3;"))
 	private @Nullable Vec3 cubism$sourceInOwnRegion(@Nullable Vec3 source) {
-		SeamLayout layout = source == null ? null : SeamLayout.of(this.level());
+		SeamLayout layout = source == null ? null : SeamLayout.at(this);
 		return layout == null ? source : SeamInteraction.intoRegionOf(layout, source, this.getX(), this.getZ());
 	}
 
@@ -81,7 +81,7 @@ public abstract class LivingEntityMixin extends Entity {
 	private void cubism$extraKnockbackAcrossSeam(
 		LivingEntity target, double power, double xd, double zd, DamageSource source, float damage, boolean comesFromEffect, Operation<Void> original
 	) {
-		SeamLayout layout = SeamLayout.of(this.level());
+		SeamLayout layout = SeamLayout.at(this);
 		Vec3 direction = layout == null ? new Vec3(xd, 0.0, zd)
 			: SeamInteraction.turnIntoRegionOf(layout, new Vec3(xd, 0.0, zd), this.getX(), this.getZ(), target.getX(), target.getZ());
 		original.call(target, power, direction.x, direction.z, source, damage, comesFromEffect);
@@ -96,7 +96,7 @@ public abstract class LivingEntityMixin extends Entity {
 	 */
 	@Inject(method = "travelInAir", at = @At("TAIL"))
 	private void cubism$edgeGravity(Vec3 input, CallbackInfo ci) {
-		SeamLayout layout = SeamLayout.of(this.level());
+		SeamLayout layout = SeamLayout.at(this);
 		if (layout == null) {
 			return;
 		}

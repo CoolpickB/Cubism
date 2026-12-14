@@ -64,7 +64,7 @@ public abstract class PathNavigationRegionMixin {
 	/** The position of the real block, or null when the position is inside its wedge or in no region. */
 	@Unique
 	private @Nullable BlockPos cubism$owner(BlockPos pos) {
-		SeamLayout layout = SeamLayout.of(this.level);
+		SeamLayout layout = SeamLayout.at(this.level, pos);
 		BlockPos owner = layout == null ? pos : SeamInteraction.owner(layout, pos);
 		return owner == pos ? null : owner;
 	}

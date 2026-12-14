@@ -19,7 +19,7 @@ public abstract class EyeOfEnderMixin {
 	@ModifyVariable(method = "signalTo", at = @At("HEAD"), argsOnly = true)
 	private Vec3 cubism$unfoldTarget(Vec3 target) {
 		Entity self = (Entity) (Object) this;
-		SeamLayout layout = SeamLayout.of(self.level());
+		SeamLayout layout = SeamLayout.at(self);
 		return layout == null ? target : SeamPaths.aim(layout, self.position(), target);
 	}
 }

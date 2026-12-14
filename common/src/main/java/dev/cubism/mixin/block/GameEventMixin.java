@@ -26,7 +26,7 @@ public abstract class GameEventMixin {
 
 	@Inject(method = "gameEvent(Lnet/minecraft/core/Holder;Lnet/minecraft/world/phys/Vec3;Lnet/minecraft/world/level/gameevent/GameEvent$Context;)V", at = @At("TAIL"))
 	private void cubism$acrossSeams(Holder<GameEvent> gameEvent, Vec3 position, GameEvent.Context context, CallbackInfo ci) {
-		SeamLayout layout = SeamLayout.of((ServerLevel) (Object) this);
+		SeamLayout layout = SeamLayout.at((ServerLevel) (Object) this, position.x, position.z);
 		int face = layout == null ? -1 : layout.regionAt(Mth.floor(position.x), Mth.floor(position.z));
 		if (face < 0 || face == SeamLayout.SPACE) {
 			return;
