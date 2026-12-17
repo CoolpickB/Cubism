@@ -27,6 +27,10 @@ public final class IrisLink {
 		return LEGACY ? null : IrisSkyColor.get();
 	}
 
+	public static @Nullable GpuTextureView skyDepth() {
+		return LEGACY ? null : IrisSkyColor.depth();
+	}
+
 	/** Iris 1.11 keeps the program of the mod for a pipeline that it has no program for, so the planet draws in the sky pass. */
 	public static boolean planetInOwnPass() {
 		return !LEGACY;

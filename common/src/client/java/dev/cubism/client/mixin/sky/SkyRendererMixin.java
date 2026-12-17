@@ -4,10 +4,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.renderpearl.api.pipeline.RenderPassLayout;
 import com.mojang.renderpearl.api.commands.RenderPass;
-import com.mojang.renderpearl.api.textures.GpuTextureView;
 import dev.cubism.client.SeamClient;
 import dev.cubism.client.render.CubeSky;
 import dev.cubism.client.compat.iris.CubeShaderPatch;
@@ -29,8 +26,6 @@ import org.joml.Quaternionf;
 import org.joml.Vector3fc;
 import org.joml.Vector4fc;
 import org.jspecify.annotations.Nullable;
-import java.util.Optional;
-import java.util.OptionalDouble;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
@@ -105,9 +100,10 @@ public abstract class SkyRendererMixin {
 	}
 
 	/**
-	 * The planet draws after the sun and the moon, so that it hides them when they are behind it. It also draws with a
-	 * shader pack, after the sky pass on Iris 1.12 and in it on Iris 1.11, and the mesh writes no depth, so the pack keeps
-	 * it as the color of the sky.
+	 * The planet draws after the sun and the moon, so that it hides them when they are behind it. Iris 1.11 draws it here
+	 * with a shader pack too. Iris 1.12 would draw it with a program of the pack, and 26.4 draws the sky inside a pass
+	 * of the level renderer, where no pass of its own can open, so the planet waits for that pass to close (see
+	 * {@link CubeSky#renderPlanetAfterPass}).
 	 */
 	@WrapOperation(method = "render", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/SkyRenderer;renderSunMoonAndStars(Lcom/mojang/renderpearl/api/commands/RenderPass;Lcom/mojang/blaze3d/vertex/PoseStack;FFFLnet/minecraft/world/level/MoonPhase;FF)V"))
 	private void cubism$planetOverSun(
@@ -115,26 +111,12 @@ public abstract class SkyRendererMixin {
 		float rainBrightness, float starBrightness, Operation<Void> original
 	) {
 		original.call(renderer, renderPass, poseStack, sunAngle, moonAngle, starAngle, moonPhase, rainBrightness, starBrightness);
-		if (cubism$celestial != null && CubeSky.active() && !(SeamClient.IRIS && CubeShaderPatch.packInUse() && IrisLink.planetInOwnPass())) {
-			CubeSky.renderPlanet(renderPass);
-		}
-	}
-
-	@Inject(method = "render", at = @At("RETURN"))
-	private void cubism$planetWithPack(CallbackInfo ci) {
-		if (cubism$celestial == null || !CubeSky.active() || !SeamClient.IRIS || !CubeShaderPatch.packInUse()) {
+		if (cubism$celestial == null || !CubeSky.active()) {
 			return;
 		}
-		GpuTextureView color = IrisLink.skyColor();
-		if (color == null) {
-			return;
-		}
-		GpuTextureView depth = Minecraft.getInstance().gameRenderer.mainRenderTarget().getDepthTextureView();
-		RenderPassLayout layout = RenderPassLayout.simple("Cube planet", color.texture().getFormat(), depth.texture().getFormat());
-		try (RenderPass renderPass = RenderSystem.getDevice()
-				.createCommandEncoder()
-				.createRenderPass(() -> "Cube planet", layout, color, Optional.empty(), depth, OptionalDouble.empty())) {
-			RenderSystem.bindDefaultUniforms(renderPass);
+		if (SeamClient.IRIS && CubeShaderPatch.packInUse() && IrisLink.planetInOwnPass()) {
+			CubeSky.planetAfterPass();
+		} else {
 			CubeSky.renderPlanet(renderPass);
 		}
 	}

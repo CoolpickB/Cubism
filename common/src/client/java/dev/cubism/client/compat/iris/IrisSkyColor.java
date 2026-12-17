@@ -5,6 +5,7 @@ import net.irisshaders.iris.Iris;
 import net.irisshaders.iris.pipeline.IrisRenderingPipeline;
 import net.irisshaders.iris.pipeline.programs.ExtendedShader;
 import net.irisshaders.iris.pipeline.programs.ShaderKey;
+import net.irisshaders.iris.targets.RenderFramebuffer;
 import net.irisshaders.iris.targets.WorldRenderTargets;
 import org.jspecify.annotations.Nullable;
 
@@ -13,6 +14,15 @@ final class IrisSkyColor {
 	private IrisSkyColor() {}
 
 	static @Nullable GpuTextureView get() {
+		return view(false);
+	}
+
+	/** The depth that the opaque terrain of the pack drew into. */
+	static @Nullable GpuTextureView depth() {
+		return view(true);
+	}
+
+	private static @Nullable GpuTextureView view(boolean depth) {
 		if (!(Iris.getPipelineManager().getPipelineNullable() instanceof IrisRenderingPipeline iris) || !iris.shouldOverrideShaders()) {
 			return null;
 		}
@@ -21,7 +31,11 @@ final class IrisSkyColor {
 			return null;
 		}
 		WorldRenderTargets targets = iris.getWorldTargets();
+		RenderFramebuffer framebuffer = targets.getFramebuffer(WorldRenderTargets.Phase.OPAQUE, sky.getName());
+		if (depth) {
+			return framebuffer.hasDepthAttachment() ? framebuffer.getDepthView() : null;
+		}
 		int index = targets.getAttachmentPlan(WorldRenderTargets.Phase.OPAQUE, sky.getName()).program(sky.getName()).attachment(0);
-		return index < 0 ? null : targets.getFramebuffer(WorldRenderTargets.Phase.OPAQUE, sky.getName()).getColorViews().get(index);
+		return index < 0 ? null : framebuffer.getColorViews().get(index);
 	}
 }

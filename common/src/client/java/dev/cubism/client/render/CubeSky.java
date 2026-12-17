@@ -19,6 +19,7 @@ import com.mojang.renderpearl.api.pipeline.RenderPassLayout;
 import com.mojang.renderpearl.api.textures.FilterMode;
 import com.mojang.renderpearl.api.textures.GpuTexture;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
+import dev.cubism.client.compat.iris.IrisLink;
 import dev.cubism.time.CubeTime;
 import dev.cubism.time.CubeTimeLevel;
 import dev.cubism.cube.SeamLayout;
@@ -40,6 +41,7 @@ import org.joml.Vector4f;
 import org.joml.Vector4fc;
 import org.jspecify.annotations.Nullable;
 import java.util.Optional;
+import java.util.OptionalDouble;
 
 /**
  * The air of the cube: a shell around the rounded cube, thick at the ground and thin at the build limit. The shader
@@ -543,8 +545,62 @@ public final class CubeSky {
 		draw(renderPass, AIR, "Cube air");
 	}
 
+	/** Set when the sky drew under a shader pack on Iris 1.12, so that the planet draws once the pass of the sky has closed. */
+	private static boolean planetAfterPass;
+
+	public static void planetAfterPass() {
+		planetAfterPass = true;
+	}
+
+	/** A copy of the depth of the shader pack, for the planet under a pack (see {@link #renderPlanetAfterPass}). */
+	private static @Nullable GpuTexture planetDepth;
+	private static @Nullable GpuTextureView planetDepthView;
+
+	/**
+	 * Draws the planet into the sky buffer of the shader pack in a pass of its own (see {@link IrisLink#skyColor}). Iris
+	 * draws the sky in the main pass, which it closes after the opaque terrain, so the planet draws there. The columns
+	 * need the depth test against each other, but the pack must keep the depth of open sky where the planet is, so the
+	 * planet tests and writes a copy of the depth of the pack.
+	 */
+	public static void renderPlanetAfterPass() {
+		if (!planetAfterPass) {
+			return;
+		}
+		planetAfterPass = false;
+		GpuTextureView color = IrisLink.skyColor();
+		GpuTextureView packDepth = IrisLink.skyDepth();
+		if (color == null || packDepth == null) {
+			return;
+		}
+		GpuTexture source = packDepth.texture();
+		int width = source.getWidth(0);
+		int height = source.getHeight(0);
+		GpuDevice device = RenderSystem.getDevice();
+		if (planetDepth == null || planetDepth.getWidth(0) != width || planetDepth.getHeight(0) != height || planetDepth.getFormat() != source.getFormat()) {
+			if (planetDepth != null) {
+				planetDepthView.close();
+				planetDepth.close();
+			}
+			planetDepth = device.createTexture("Cubism planet depth", GpuTexture.USAGE_COPY_DST | GpuTexture.USAGE_RENDER_ATTACHMENT,
+				source.getFormat(), width, height, 1, 1);
+			planetDepthView = device.createTextureView(planetDepth);
+		}
+		CommandEncoder encoder = device.createCommandEncoder();
+		encoder.copyTextureToTexture(source, planetDepth, 0, 0, 0, 0, 0, width, height);
+		RenderPassLayout layout = RenderPassLayout.simple("Cube planet", color.texture().getFormat(), source.getFormat());
+		try (RenderPass renderPass = encoder.createRenderPass(() -> "Cube planet", layout, color, Optional.empty(), planetDepthView, OptionalDouble.empty())) {
+			RenderSystem.bindDefaultUniforms(renderPass);
+			renderPlanet(renderPass, PlanetView.PIPELINE, false);
+		}
+	}
+
 	/** Draws the coarse planet over the stars, when the camera is in orbit. */
 	public static void renderPlanet(RenderPass renderPass) {
+		boolean depth = renderPass.activeSubpass().depthStencilAttachment() != RenderPassLayout.ATTACHMENT_UNUSED;
+		renderPlanet(renderPass, depth ? PlanetView.PIPELINE : PlanetView.PIPELINE_NO_DEPTH, depth);
+	}
+
+	private static void renderPlanet(RenderPass renderPass, RenderPipeline pipeline, boolean restoreDepth) {
 		GpuBuffer vertices = orbit > 0.0F ? PlanetView.mesh() : null;
 		if (vertices == null) {
 			return;
@@ -552,14 +608,13 @@ public final class CubeSky {
 		var transforms = RenderSystem.getDynamicUniforms().writeTransform(
 			RenderSystem.getModelViewMatrixCopy(), new Vector4f(radius, starMax, orbit, planetSkyEnd), SUN, FRAME
 		);
-		boolean depth = renderPass.activeSubpass().depthStencilAttachment() != RenderPassLayout.ATTACHMENT_UNUSED;
 		renderPass.pushDebugGroup(() -> "Cube planet");
-		renderPass.setPipeline(RenderSystem.getCompiledPipeline(depth ? PlanetView.PIPELINE : PlanetView.PIPELINE_NO_DEPTH, renderPass.activeSubpass()));
+		renderPass.setPipeline(RenderSystem.getCompiledPipeline(pipeline, renderPass.activeSubpass()));
 		RenderSystem.bindDefaultUniforms(renderPass);
 		renderPass.setUniform("DynamicTransforms", transforms);
 		renderPass.setVertexBuffer(0, vertices.slice());
 		renderPass.draw(PlanetView.vertices(), 1, 0, 0);
-		if (!depth) {
+		if (!restoreDepth) {
 			renderPass.popDebugGroup();
 			return;
 		}
