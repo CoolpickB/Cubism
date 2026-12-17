@@ -122,7 +122,8 @@ public final class CubismClient {
 		SeamClient.seam = null;
 		SeamLayout.setClient(null);
 		SeamRenderer.clear();
-		dev.cubism.client.render.PlanetView.clear();
+		// The disconnect comes on a network thread, which has no GL context to free the mesh with: the game aborted.
+		Minecraft.getInstance().execute(dev.cubism.client.render.PlanetView::clear);
 	}
 
 	/** Lets test scripts in a development run take a screenshot without a keypress: they create screenshot.request in the game directory. */
