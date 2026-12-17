@@ -106,7 +106,7 @@ public final class DhFaces {
 				foldedCamera = new Vec3(folded.x, folded.y, folded.z);
 				if (iris) {
 					// The terrain programs of a shader pack take the frame from the pack uniforms, as the folded faces of Sodium do.
-					IrisFaceUniforms.beginFace(m);
+					IrisFaceUniforms.beginFace(m, REGION);
 				}
 				drawFace.accept(new IDhApiReadOnlyList<>() {
 					@Override
