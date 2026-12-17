@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Optional;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.pipeline.RenderPipelines;
+import net.minecraft.client.renderer.BindGroupLayouts;
 import net.minecraft.client.renderer.texture.ExternalTextureProvider;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
@@ -38,7 +39,7 @@ public final class PlanetView {
 	 * In the sky pass, drawn after the sun and the moon. The columns of one face stand in front of another near an edge,
 	 * so the mesh tests and writes depth, in a thin band at the far end of the range, behind all terrain.
 	 */
-	static final RenderPipeline PIPELINE = planet("planet", true);
+	static final RenderPipeline PIPELINE = planet("planet", true, false);
 	/**
 	 * Drawn after the mesh, over the same triangles, to put back the depth of open sky. Voxy, the clouds and shader packs
 	 * read that depth to find the sky, and the planet is sky to them.
@@ -48,9 +49,14 @@ public final class PlanetView {
 	 * For a sky pass without a depth buffer, which 26.4 uses when Improved Fog is on. The sky is drawn into its own
 	 * target there and put behind the terrain later, so the mesh only loses the depth test against itself.
 	 */
-	static final RenderPipeline PIPELINE_NO_DEPTH = planet("planet_no_depth", false);
+	static final RenderPipeline PIPELINE_NO_DEPTH = planet("planet_no_depth", false, false);
+	/**
+	 * For the planet under a shader pack with Distant Horizons, whose terrain has a depth buffer of its own: the planet
+	 * draws only where that depth is still clear (see CubeSky#renderPlanetAfterPass).
+	 */
+	static final RenderPipeline PIPELINE_DH_MASK = planet("planet_dh_mask", true, true);
 
-	private static RenderPipeline planet(String name, boolean depth) {
+	private static RenderPipeline planet(String name, boolean depth, boolean dhMask) {
 		RenderPipeline.Builder builder = RenderPipeline.builder(RenderPipelines.MATRICES_FOG_SNIPPET)
 			.withLocation(Identifier.fromNamespaceAndPath("cubism", "pipeline/" + name))
 			.withVertexShader(Identifier.fromNamespaceAndPath("cubism", "core/planet"))
@@ -58,6 +64,9 @@ public final class PlanetView {
 			.withVertexBinding(0, DefaultVertexFormat.POSITION_COLOR)
 			.withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
 			.withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT));
+		if (dhMask) {
+			builder.withShaderDefine("DH_MASK").withBindGroupLayout(BindGroupLayouts.IN_SAMPLER);
+		}
 		if (depth) {
 			builder.withDepthStencilState(new DepthStencilState(CompareOp.GREATER_THAN_OR_EQUAL, true));
 		}

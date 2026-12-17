@@ -10,10 +10,20 @@ layout(location = 1) in vec3 cubePosition;
 
 layout(location = 0) out vec4 fragColor;
 
+#ifdef DH_MASK
+// The depth of Distant Horizons, cleared to 0: any other value is its terrain, which stands in front of the planet.
+uniform sampler2D InSampler;
+#endif
+
 // The rounded edges of the cube surface have this radius, as in CubeTime.
 const float EDGE = 32.0;
 
 void main() {
+#ifdef DH_MASK
+    if (texelFetch(InSampler, ivec2(gl_FragCoord.xy), 0).r > 0.0) {
+        discard;
+    }
+#endif
     float inner = ColorModulator.x - EDGE;
     vec3 normal = normalize(cubePosition - clamp(cubePosition, -inner, inner));
     // The day and night of the planet follow the smooth normal. The normal of the face under the pixel, from the

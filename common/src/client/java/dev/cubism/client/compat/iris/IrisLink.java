@@ -17,6 +17,7 @@ public final class IrisLink {
 	private IrisLink() {}
 
 	private static final boolean LEGACY = CompatMixinPlugin.irisBefore112();
+	private static final boolean DH = dev.cubism.platform.Platform.INSTANCE.isModLoaded("distanthorizons");
 
 	/**
 	 * The color buffer that the sky program of the pack writes, or null when no pack draws the world. Iris 1.12 draws a
@@ -29,6 +30,11 @@ public final class IrisLink {
 
 	public static @Nullable GpuTextureView skyDepth() {
 		return LEGACY ? null : IrisSkyColor.depth();
+	}
+
+	/** The depth of the terrain of Distant Horizons under a shader pack, kept apart from the depth of the pack. */
+	public static @Nullable GpuTextureView dhDepth() {
+		return LEGACY || !DH ? null : IrisSkyColor.dhDepth();
 	}
 
 	/** Iris 1.11 keeps the program of the mod for a pipeline that it has no program for, so the planet draws in the sky pass. */

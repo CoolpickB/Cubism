@@ -2,6 +2,7 @@ package dev.cubism.client.compat.iris;
 
 import com.mojang.renderpearl.api.textures.GpuTextureView;
 import net.irisshaders.iris.Iris;
+import net.irisshaders.iris.compat.dh.DHCompatInternal;
 import net.irisshaders.iris.pipeline.IrisRenderingPipeline;
 import net.irisshaders.iris.pipeline.programs.ExtendedShader;
 import net.irisshaders.iris.pipeline.programs.ShaderKey;
@@ -20,6 +21,12 @@ final class IrisSkyColor {
 	/** The depth that the opaque terrain of the pack drew into. */
 	static @Nullable GpuTextureView depth() {
 		return view(true);
+	}
+
+	/** Only call this with Distant Horizons present, as the class of Iris that it reads loads classes of it. */
+	static @Nullable GpuTextureView dhDepth() {
+		DHCompatInternal dh = DHCompatInternal.current();
+		return dh == null || !DHCompatInternal.hasRenderingEnabled() ? null : dh.getDepthTexture(false);
 	}
 
 	private static @Nullable GpuTextureView view(boolean depth) {

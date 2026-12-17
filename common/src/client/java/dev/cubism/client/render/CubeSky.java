@@ -588,9 +588,15 @@ public final class CubeSky {
 		CommandEncoder encoder = device.createCommandEncoder();
 		encoder.copyTextureToTexture(source, planetDepth, 0, 0, 0, 0, 0, width, height);
 		RenderPassLayout layout = RenderPassLayout.simple("Cube planet", color.texture().getFormat(), source.getFormat());
+		GpuTextureView dhDepth = IrisLink.dhDepth();
 		try (RenderPass renderPass = encoder.createRenderPass(() -> "Cube planet", layout, color, Optional.empty(), planetDepthView, OptionalDouble.empty())) {
 			RenderSystem.bindDefaultUniforms(renderPass);
-			renderPlanet(renderPass, PlanetView.PIPELINE, false);
+			if (dhDepth == null) {
+				renderPlanet(renderPass, PlanetView.PIPELINE, false);
+			} else {
+				renderPass.setUniform("InSampler", dhDepth, RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST));
+				renderPlanet(renderPass, PlanetView.PIPELINE_DH_MASK, false);
+			}
 		}
 	}
 
