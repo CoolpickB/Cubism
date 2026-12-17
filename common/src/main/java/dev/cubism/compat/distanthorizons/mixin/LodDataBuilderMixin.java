@@ -34,7 +34,7 @@ abstract class LodDataBuilderMixin {
 	private static final ThreadLocal<Built> BUILT = new ThreadLocal<>();
 
 	@Unique
-	private record Built(@Nullable SeamLayout layout, int minX, int minZ, IBlockStateWrapper stone) {}
+	private record Built(@Nullable SeamLayout layout, int minX, int minZ, IBlockStateWrapper stone, IBlockStateWrapper water, IBlockStateWrapper air) {}
 
 	/**
 	 * DH reads a chunk only down to its lowest section that holds a block. Near an edge the storage past the wedge is
@@ -52,7 +52,9 @@ abstract class LodDataBuilderMixin {
 	private static void cubism$holdLayout(ILevelWrapper level, IChunkWrapper chunk, CallbackInfoReturnable<?> cir) {
 		SeamLayout layout = level.getWrappedMcObject() instanceof Level mcLevel ? SeamLayout.of(mcLevel) : null;
 		BUILT.set(new Built(layout, chunk.getChunkPos().getX() << 4, chunk.getChunkPos().getZ() << 4,
-			BlockStateWrapper.fromBlockState(Blocks.STONE.defaultBlockState(), level)));
+			BlockStateWrapper.fromBlockState(Blocks.STONE.defaultBlockState(), level),
+			BlockStateWrapper.fromBlockState(Blocks.WATER.defaultBlockState(), level),
+			BlockStateWrapper.fromBlockState(Blocks.AIR.defaultBlockState(), level)));
 	}
 
 	@WrapOperation(method = "createFromChunk", at = @At(value = "INVOKE", target = "Lcom/seibel/distanthorizons/core/wrapperInterfaces/chunk/IChunkWrapper;getBlockState(IIILcom/seibel/distanthorizons/core/wrapperInterfaces/misc/IMutableBlockPosWrapper;Lcom/seibel/distanthorizons/core/wrapperInterfaces/block/IBlockStateWrapper;)Lcom/seibel/distanthorizons/core/wrapperInterfaces/block/IBlockStateWrapper;"))
@@ -63,9 +65,19 @@ abstract class LodDataBuilderMixin {
 			return original.call(chunk, x, y, z, pos, last);
 		}
 		IBlockStateWrapper fill = original.call(chunk, x, source, z, pos, last);
+		if (fill.isAir()) {
+			return fill;
+		}
+		// The fill stands for the next face, whose blocks DH cannot read. Right under the column it is air under land and
+		// water under the sea, which the next face mostly holds there, so the block beside it, a step closer to the middle,
+		// keeps its face toward the next face. Deeper, land repeats itself and the sea turns to stone: DH merges four
+		// columns into one for its far LODs by the most common block, and a deep sea there outnumbered the seabed.
+		boolean wet = fill.getMaterialId() == EDhApiBlockMaterial.WATER.index || fill.isWaterlogged();
+		if (!wet && fill.isFullBlock()) {
+			return y == source - 1 ? BUILT.get().air() : fill;
+		}
 		// Kelp and seagrass at the diagonal are waterlogged and not full, so DH drew the water beside them as steps too.
-		return !fill.isAir() && (fill.getMaterialId() == EDhApiBlockMaterial.WATER.index || fill.isWaterlogged() || !fill.isFullBlock())
-			? BUILT.get().stone() : fill;
+		return wet && y == source - 1 ? BUILT.get().water() : BUILT.get().stone();
 	}
 
 	/**
