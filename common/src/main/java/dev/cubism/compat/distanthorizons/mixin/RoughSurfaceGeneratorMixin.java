@@ -31,9 +31,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  */
 @Mixin(value = DhRoughSurfaceGenerator.class, remap = false)
 abstract class RoughSurfaceGeneratorMixin {
-	/** Blocks past the rounded shoulder that the quick pass also leaves without water. */
-	@Unique
-	private static final int EDGE_MARGIN = 16;
 	/** DH's NO_WATER_HEIGHT. */
 	@Unique
 	private static final int NO_WATER = Integer.MIN_VALUE;
@@ -101,13 +98,17 @@ abstract class RoughSurfaceGeneratorMixin {
 		if (fromCenter > layout.radius) {
 			return;
 		}
-		// The quick pass fills water flat to sea level. Near an edge the surface of the cube curves down under sea level,
-		// so that flat water stood out over the next face once folded. Those columns keep their land and lose the water
-		// until the chunk pass fills them. Leaving the columns out instead left a ring of holes around each face, and
-		// DH's fade showed those holes through the vanilla chunks at the end of the render distance.
-		int water = fromCenter > layout.radius - layout.edgeRounding() - EDGE_MARGIN ? NO_WATER : waterHeight;
+		// The quick pass fills water flat to sea level, but near an edge the sea curves down with the rounded edge. Each
+		// column takes the sea of the chunk pass, and the draw drops the water past the diagonal. Leaving the water out
+		// near the edges instead left the sides of the sea standing as walls in the LODs that the chunk pass did not reach.
+		int minHeight = this.serverLevelWrapper.getMinHeight();
+		int water = waterHeight;
+		if (water != NO_WATER && !layout.nether) {
+			int sea = layout.seaLevelAt(blockX, blockZ, waterHeight + minHeight) - minHeight;
+			water = sea <= surfaceHeight ? NO_WATER : sea;
+		}
 		int[] floor = WEDGE_FLOOR.get();
-		floor[0] = layout.nether ? Integer.MIN_VALUE : layout.centerY + fromCenter - this.serverLevelWrapper.getMinHeight();
+		floor[0] = layout.nether ? Integer.MIN_VALUE : layout.centerY + fromCenter - minHeight;
 		try {
 			original.call(generator, source, points, water, surfaceHeight, cold, block, biome, maxHeight, x, z);
 		} finally {
