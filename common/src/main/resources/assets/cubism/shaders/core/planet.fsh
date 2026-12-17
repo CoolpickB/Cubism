@@ -7,6 +7,9 @@
 // TextureMat column 3 is the camera position in the cube frame.
 layout(location = 0) in vec4 vertexColor;
 layout(location = 1) in vec3 cubePosition;
+#ifndef RENDERPEARL_DEPTH_IS_ZERO_TO_ONE
+layout(location = 2) noperspective in float planetDepth;
+#endif
 
 layout(location = 0) out vec4 fragColor;
 
@@ -14,6 +17,9 @@ layout(location = 0) out vec4 fragColor;
 const float EDGE = 32.0;
 
 void main() {
+#ifndef RENDERPEARL_DEPTH_IS_ZERO_TO_ONE
+    gl_FragDepth = planetDepth;
+#endif
     float inner = ColorModulator.x - EDGE;
     vec3 normal = normalize(cubePosition - clamp(cubePosition, -inner, inner));
     // The day and night of the planet follow the smooth normal. The normal of the face under the pixel, from the
