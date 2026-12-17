@@ -42,7 +42,8 @@ public final class CubeShaderPatch {
 	};
 	/** The programs that draw the ground and what stands on it. They take the rounded up at each point. */
 	private static final String[] POINT_UP_PROGRAMS = {
-		"gbuffers_terrain", "gbuffers_water", "gbuffers_block", "gbuffers_entities", "gbuffers_textured", "gbuffers_basic", "voxy_opaque", "voxy_translucent"
+		"gbuffers_terrain", "gbuffers_water", "gbuffers_block", "gbuffers_entities", "gbuffers_textured", "gbuffers_basic", "voxy_opaque", "voxy_translucent",
+		"dh_terrain", "dh_water"
 	};
 
 	/**
@@ -323,7 +324,15 @@ public final class CubeShaderPatch {
 		    }
 		    // The programs that draw the ground take the up, and so the time of day, of each point they draw. Two faces
 		    // then meet at an edge with the same light, and the light turns smoothly around it.
-		    #if defined CUBISM_POINT_UP && defined FRAGMENT_SHADER
+		    #if defined CUBISM_POINT_UP && defined FRAGMENT_SHADER && (defined DH_TERRAIN || defined DH_WATER)
+		        // The depth of a DH fragment does not give its point back through dhProjectionInverse on the cube, so the
+		        // point comes from the vertices.
+		        in vec3 cubismDhView;
+		        vec3 cubismPointUp() {
+		            if (cubism_active == 0) return normalize(gbufferModelView[1].xyz);
+		            return cubismUpAtView(cubismDhView);
+		        }
+		    #elif defined CUBISM_POINT_UP && defined FRAGMENT_SHADER
 		        vec3 cubismPointUp() {
 		            if (cubism_active == 0) return normalize(gbufferModelView[1].xyz);
 		            vec4 clip = vec4(vec3(gl_FragCoord.xy / vec2(viewWidth, viewHeight), gl_FragCoord.z) * 2.0 - 1.0, 1.0);
@@ -331,6 +340,9 @@ public final class CubeShaderPatch {
 		            return cubismUpAtView(view.xyz / view.w);
 		        }
 		    #elif defined CUBISM_POINT_UP && defined VERTEX_SHADER
+		        #if defined DH_TERRAIN || defined DH_WATER
+		            out vec3 cubismDhView;
+		        #endif
 		        vec3 cubismPointUp() {
 		            if (cubism_active == 0) return normalize(gbufferModelView[1].xyz);
 		            return cubismUpAtView((gl_ModelViewMatrix * gl_Vertex).xyz);
@@ -791,6 +803,12 @@ public final class CubeShaderPatch {
 				    #else
 				        float RVdotU = dot(nViewPosR, upVec);
 				    #endif""");
+		}
+		if (name.endsWith("/program/dh_terrain.glsl") || name.endsWith("/program/dh_water.glsl")) {
+			// The DH programs pass one up from the vertex shader for a whole face of a LOD, which can be wider than the light
+			// turns over an edge. The fragment shader takes the up of each point instead, as the terrain programs do.
+			source = source.replace("flat in vec3 upVec, sunVec, northVec, eastVec;", "flat in vec3 sunVec, northVec, eastVec;\nvec3 upVec = cubismPointUp();")
+				.replace(UP, UP + "\n    cubismDhView = (gl_ModelViewMatrix * gl_Vertex).xyz;");
 		}
 		if (name.endsWith("/program/gbuffers_water.glsl") || name.endsWith("/program/gbuffers_terrain.glsl")) {
 			// The normal matrix of the pack comes from the global model view matrix of Iris, which is the one of the camera
