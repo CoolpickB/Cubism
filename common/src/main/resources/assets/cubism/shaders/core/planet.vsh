@@ -11,6 +11,9 @@ layout(location = 1) in vec4 Color;
 
 layout(location = 0) out vec4 vertexColor;
 layout(location = 1) out vec3 cubePosition;
+#ifndef RENDERPEARL_DEPTH_IS_ZERO_TO_ONE
+layout(location = 2) noperspective out float planetDepth;
+#endif
 
 void main() {
     vec3 direction = transpose(mat3(TextureMat)) * (Position - TextureMat[3].xyz);
@@ -24,6 +27,12 @@ void main() {
     // that all terrain stands in front of the planet. As 1 over the view depth it runs evenly over each triangle on the
     // screen. The vertex lies at 40 / length of the way along its ray, so its w is that much of the real view depth.
     gl_Position.z = 4.0e-6 / length(direction);
+#endif
+#ifndef RENDERPEARL_DEPTH_IS_ZERO_TO_ONE
+    // Without clip control (macOS) the depth on the screen is (z / w + 1) / 2, so a depth this close to 0 rounds to 0, and
+    // the columns of the planet drew in the order they were sent, far over near. The fragment writes the depth itself.
+    planetDepth = gl_Position.z / gl_Position.w;
+    gl_Position.z = 2.0 * gl_Position.z - gl_Position.w;
 #endif
     vertexColor = Color;
     cubePosition = Position;
