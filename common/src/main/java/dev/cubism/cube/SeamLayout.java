@@ -148,8 +148,8 @@ public final class SeamLayout {
 	private SeamLayout(int radius, int surfaceY, int openHeight, int innerBedrockRadius, int deepslateDepth, int edgeRounding, boolean nether) {
 		this.nether = nether;
 		// The lower bound keeps the vanilla sea level, one block under the surface, on the rounded part of the contour,
-		// where seaLevelAt can solve it.
-		this.edgeRounding = Math.clamp(edgeRounding, CubePlanetMath.MIN_EDGE_ROUNDING, CubePlanetMath.MAX_EDGE_ROUNDING);
+		// where seaLevelAt can solve it. The upper bound stops at the half size, where a small cube is already a ball.
+		this.edgeRounding = Math.clamp(edgeRounding, CubePlanetMath.MIN_EDGE_ROUNDING, Math.min(CubePlanetMath.MAX_EDGE_ROUNDING, radius));
 		this.radius = radius;
 		this.overworldRadius = radius;
 		this.surfaceY = surfaceY;
