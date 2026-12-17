@@ -65,9 +65,13 @@ public final class IrisFaceFrame {
 		MemoryUtil.memCopy(MemoryUtil.memAddress(source), MemoryUtil.memAddress(data), size);
 		turn(frameUniforms.getLayout().uniforms(), data, m);
 		ShaderResourceLayout.Uniform regionAt = frameUniforms.getLayout().uniforms().get("cubism_dhRegion");
-		if (regionAt != null) {
-			for (int i = 0; i < 4; i++) {
+		ShaderResourceLayout.Uniform dhCameraAt = frameUniforms.getLayout().uniforms().get("cubism_dhCamera");
+		for (int i = 0; i < 4; i++) {
+			if (regionAt != null) {
 				data.putFloat(regionAt.offset() + i * 4, region[i]);
+			}
+			if (dhCameraAt != null) {
+				data.putFloat(dhCameraAt.offset() + i * 4, region[4 + i]);
 			}
 		}
 

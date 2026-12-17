@@ -15,7 +15,8 @@ import org.spongepowered.asm.mixin.Unique;
  * A LOD section of Distant Horizons can be wider than the gap between two faces, so each face draws every section that
  * reaches into its region (see DhFaces). Without a pack the terrain shader of DH drops what lies outside the region.
  * The DH programs of a pack get the same test: the vertex shader passes on the position next to the camera, and the
- * fragment shader drops it outside {@code cubism_dhRegion}, which IrisFaceUniforms sets while a face draws.
+ * fragment shader drops it outside {@code cubism_dhRegion}, which IrisFaceUniforms sets while a face draws. It also drops
+ * the faces of the blocks past the wedge of the face, as DH's own shader does, see LodDataBuilderMixin.
  */
 @Mixin(value = TransformPatcher.class, remap = false)
 abstract class IrisDhRegionMixin {
@@ -29,12 +30,20 @@ abstract class IrisDhRegionMixin {
 			Object2ObjectMap<?, String> textureMap, Set<String> overrides, Operation<Map<?, String>> original) {
 		if (vertex != null && fragment != null && tessControl == null && tessEval == null && geometry == null
 				&& MAIN.matcher(vertex).find() && MAIN.matcher(fragment).find()) {
-			vertex = cubism$wrapMain(vertex, (cubism$version(vertex) < 130 ? "varying" : "out") + " vec2 cubism_dhXZ;\n"
-				+ "void main() {\n\tcubism_dhMain();\n\tcubism_dhXZ = gl_Vertex.xz;\n}\n");
-			fragment = cubism$wrapMain(fragment, (cubism$version(fragment) < 130 ? "varying" : "in") + " vec2 cubism_dhXZ;\n"
+			String out = cubism$version(vertex) < 130 ? "varying" : "out", in = cubism$version(fragment) < 130 ? "varying" : "in";
+			vertex = cubism$wrapMain(vertex, out + " vec2 cubism_dhXZ;\n" + out + " vec3 cubism_dhVoxel;\n" + (out.equals("out") ? "flat " : "") + out + " float cubism_dhTies;\n"
+				+ "uniform vec4 cubism_dhCamera;\n"
+				+ "void main() {\n\tcubism_dhMain();\n\tcubism_dhXZ = gl_Vertex.xz;\n"
+				+ "\tcubism_dhVoxel = gl_Vertex.xyz - 0.5 * gl_Normal + cubism_dhCamera.xyz;\n\tcubism_dhTies = cubism_dhCamera.w;\n}\n");
+			fragment = cubism$wrapMain(fragment, in + " vec2 cubism_dhXZ;\n" + in + " vec3 cubism_dhVoxel;\n" + (in.equals("in") ? "flat " : "") + in + " float cubism_dhTies;\n"
 				+ "uniform vec4 cubism_dhRegion;\n"
 				+ "void main() {\n"
 				+ "\tif (cubism_dhXZ.x < cubism_dhRegion.x || cubism_dhXZ.x > cubism_dhRegion.y || cubism_dhXZ.y < cubism_dhRegion.z || cubism_dhXZ.y > cubism_dhRegion.w) {\n"
+				+ "\t\tdiscard;\n\t}\n"
+				+ "\tvec3 cubism_voxel = floor(cubism_dhVoxel);\n"
+				+ "\tfloat cubism_loseZ = floor(cubism_dhTies * 0.5);\n"
+				+ "\tif (cubism_dhRegion.x > -1.0e29 && cubism_dhTies >= 0.0 && (cubism_voxel.y - abs(cubism_voxel.x) < cubism_dhTies - 2.0 * cubism_loseZ\n"
+				+ "\t\t\t|| cubism_voxel.y - abs(cubism_voxel.z) < cubism_loseZ)) {\n"
 				+ "\t\tdiscard;\n\t}\n\tcubism_dhMain();\n}\n");
 		}
 		return original.call(name, vertex, tessControl, tessEval, geometry, fragment, textureMap, overrides);

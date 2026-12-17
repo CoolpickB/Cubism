@@ -20,8 +20,11 @@ public final class IrisFaceUniforms {
 	static final String[] INVERSES = {"gbufferModelViewInverse", "shadowModelViewInverse"};
 	static final String[] POSITIONS = {"cameraPosition", "previousCameraPosition"};
 
-	/** A region of Distant Horizons that drops nothing: min X, max X, min Z, max Z. */
-	public static final float[] NO_REGION = {-1.0E30F, 1.0E30F, -1.0E30F, 1.0E30F};
+	/**
+	 * A region of Distant Horizons that drops nothing: min X, max X, min Z, max Z, then the camera relative to the center
+	 * of the face, see DhFaces.
+	 */
+	public static final float[] NO_REGION = {-1.0E30F, 1.0E30F, -1.0E30F, 1.0E30F, 0, 0, 0, 0};
 
 	/** The motion {@code s_camera = R s_face + t} of the face that draws, or null outside a folded face. */
 	private static int @Nullable [] motion;
@@ -90,6 +93,7 @@ public final class IrisFaceUniforms {
 		private final @Nullable Matrix3f normalMatrix;
 		private final int faceTurnAt;
 		private final int regionAt;
+		private final int dhCameraAt;
 		private final int[] positionAt = new int[POSITIONS.length];
 		private final float[][] positions = new float[POSITIONS.length][3];
 		private final FloatBuffer floats = BufferUtils.createFloatBuffer(16);
@@ -115,6 +119,7 @@ public final class IrisFaceUniforms {
 			// The patched pack lays out its voxel volumes in the frame of the camera face with it. Iris keeps it at the identity.
 			this.faceTurnAt = GL46C.glGetUniformLocation(program, "cubism_faceTurn");
 			this.regionAt = GL46C.glGetUniformLocation(program, "cubism_dhRegion");
+			this.dhCameraAt = GL46C.glGetUniformLocation(program, "cubism_dhCamera");
 			for (int i = 0; i < POSITIONS.length; i++) {
 				this.positionAt[i] = GL46C.glGetUniformLocation(program, POSITIONS[i]);
 				if (this.positionAt[i] >= 0) {
@@ -157,6 +162,9 @@ public final class IrisFaceUniforms {
 			if (this.regionAt >= 0) {
 				GL46C.glProgramUniform4f(this.program, this.regionAt, region[0], region[1], region[2], region[3]);
 			}
+			if (this.dhCameraAt >= 0) {
+				GL46C.glProgramUniform4f(this.program, this.dhCameraAt, region[4], region[5], region[6], region[7]);
+			}
 			for (int i = 0; i < POSITIONS.length; i++) {
 				if (this.positionAt[i] >= 0) {
 					float[] p = this.positions[i];
@@ -176,6 +184,9 @@ public final class IrisFaceUniforms {
 			}
 			if (this.regionAt >= 0) {
 				GL46C.glProgramUniform4f(this.program, this.regionAt, NO_REGION[0], NO_REGION[1], NO_REGION[2], NO_REGION[3]);
+			}
+			if (this.dhCameraAt >= 0) {
+				GL46C.glProgramUniform4f(this.program, this.dhCameraAt, 0, 0, 0, 0);
 			}
 			for (int i = 0; i < MATRICES.length; i++) {
 				if (this.matrices[i] != null) {

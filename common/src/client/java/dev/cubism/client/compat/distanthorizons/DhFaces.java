@@ -6,6 +6,7 @@ import com.seibel.distanthorizons.api.objects.util.IDhApiReadOnlyList;
 import com.seibel.distanthorizons.core.pos.blockPos.DhBlockPos2D;
 import com.seibel.distanthorizons.core.render.RenderParam;
 import com.seibel.distanthorizons.core.util.math.DhVec3d;
+import dev.cubism.client.ClientConfig;
 import dev.cubism.client.SeamClient;
 import dev.cubism.client.compat.iris.IrisFaceUniforms;
 import dev.cubism.client.compat.sodium.FaceLightBlend;
@@ -33,8 +34,17 @@ public final class DhFaces {
 	private static final Logger LOGGER = LoggerFactory.getLogger("cubism");
 	private static final int FACES = SeamLayout.FACES.length;
 	private static final float FAR = 1.0E30F;
-	/** The region of the face that draws, in storage X and Z relative to the camera in that face: min X, max X, min Z, max Z. */
-	private static final float[] REGION = {-FAR, FAR, -FAR, FAR};
+	/**
+	 * The region of the face that draws, in storage X and Z relative to the camera in that face: min X, max X, min Z, max Z.
+	 * Then, for the programs of a shader pack, that camera relative to the center of the face, see IrisDhRegionMixin.
+	 */
+	private static final float[] REGION = {-FAR, FAR, -FAR, FAR, 0, 0, 0, 0};
+	/**
+	 * How the face that draws drops the blocks past its wedge: 1 where it loses the blocks on the diagonal along its X,
+	 * then along its Z, to the face across (the faces share them in the order Y, X, Z, see SeamLayout.ownerFace), then
+	 * the mode of {@code /cubedh clip}.
+	 */
+	private static final float[] WEDGE = {0, 0, 1, 0};
 	/**
 	 * The folded camera relative to the center of the face that draws, and the width of the light blend at its edges, as
 	 * in TerrainShaderPatch. The width is 0 outside the faces, which turns the blend off.
@@ -80,7 +90,7 @@ public final class DhFaces {
 		try {
 			for (int f = 0; f < FACES; f++) {
 				List<IDhApiTerrainBufferContainer> list = byFace.get(f);
-				if (list.isEmpty()) {
+				if (list.isEmpty() || ClientConfig.dhOnly >= 0 && ClientConfig.dhOnly != f) {
 					continue;
 				}
 				int[] m = layout.motion(f, primary);
@@ -100,6 +110,13 @@ public final class DhFaces {
 				BLEND[1] = (float) (folded.y - layout.centerY);
 				BLEND[2] = (float) folded.z;
 				BLEND[3] = FaceLightmaps.ready() ? FaceLightBlend.WIDTH : 0.0F;
+				System.arraycopy(BLEND, 0, REGION, 4, 3);
+				WEDGE[0] = losesTie(layout, f, 1, 0);
+				WEDGE[1] = losesTie(layout, f, 0, 1);
+				WEDGE[2] = ClientConfig.dhClip;
+				WEDGE[3] = f;
+				// The DH programs of a pack read the same in the last value of their camera; -1 keeps every block.
+				REGION[7] = ClientConfig.dhClip == 0 ? -1.0F : WEDGE[0] + 2.0F * WEDGE[1];
 				Matrix4f turn = new Matrix4f(m[0], m[3], m[6], 0, m[1], m[4], m[7], 0, m[2], m[5], m[8], 0, 0, 0, 0, 1);
 				fromJoml(new Matrix4f(base).mul(turn), matrix);
 				face = f;
@@ -173,6 +190,24 @@ public final class DhFaces {
 		return REGION;
 	}
 
+	public static float[] wedge() {
+		return WEDGE;
+	}
+
+	/** 1 when face {@code f} loses the blocks on its diagonal along local axis {@code (dx, 0, dz)}, else 0. */
+	private static float losesTie(SeamLayout layout, int f, int dx, int dz) {
+		int[] origin = new int[3], step = new int[3], up = new int[3];
+		layout.toCube(f, layout.offsetX(f), layout.centerY, 0, origin);
+		layout.toCube(f, layout.offsetX(f) + dx, layout.centerY, dz, step);
+		layout.toCube(f, layout.offsetX(f), layout.centerY + 1, 0, up);
+		return tieOrder(step, origin) < tieOrder(up, origin) ? 1.0F : 0.0F;
+	}
+
+	/** The place of the cube axis from {@code origin} to {@code to} in the order Y, X, Z. */
+	private static int tieOrder(int[] to, int[] origin) {
+		return to[1] != origin[1] ? 0 : to[0] != origin[0] ? 1 : 2;
+	}
+
 	public static float[] blend() {
 		return BLEND;
 	}
@@ -188,9 +223,11 @@ public final class DhFaces {
 		}
 		String path = location.getPath();
 		if (path.equals("shaders/terrain/blaze/vert.vsh")) {
-			source = replaceOnce(path, source, "    mat4 uCombinedMatrix;\n};", "    mat4 uCombinedMatrix;\n    vec4 cubismRegion;\n    vec4 cubismBlend;\n};");
+			source = replaceOnce(path, source, "    mat4 uCombinedMatrix;\n};", "    mat4 uCombinedMatrix;\n    vec4 cubismRegion;\n    vec4 cubismBlend;\n    vec4 cubismWedge;\n};");
 			source = replaceOnce(path, source, "uniform sampler2D uLightMap;",
-				"uniform sampler2D uLightMap;\nuniform sampler2D cubismLightTex1;\nuniform sampler2D cubismLightTex2;\nuniform sampler2D cubismLightTex3;\nuniform sampler2D cubismLightTex4;");
+				"uniform sampler2D uLightMap;\nuniform sampler2D cubismLightTex1;\nuniform sampler2D cubismLightTex2;\nuniform sampler2D cubismLightTex3;\nuniform sampler2D cubismLightTex4;\n"
+				// DH's normal index, in the order of EDhDirection.
+				+ "const vec3 CUBISM_NORMALS[6] = vec3[6](vec3(0.0, -1.0, 0.0), vec3(0.0, 1.0, 0.0), vec3(0.0, 0.0, -1.0), vec3(0.0, 0.0, 1.0), vec3(-1.0, 0.0, 0.0), vec3(1.0, 0.0, 0.0));");
 			// The light of the face blends into the lightmaps of the four faces across its edges, as the terrain of Sodium does, see TerrainShaderPatch.
 			source = replaceOnce(path, source, "    vertexColor = vec4(texture(uLightMap, vec2(skyLight, blockLight)).xyz, 1.0);", """
 				    vec2 cubismLightCoord = vec2(skyLight, blockLight);
@@ -213,19 +250,38 @@ public final class DhFaces {
 				    }
 				    vertexColor = vec4(cubismLight.xyz, 1.0);""");
 			source = replaceOnce(path, source, "layout(location = 8) flat out uint vUsesModelUv;",
-				"layout(location = 8) flat out uint vUsesModelUv;\nlayout(location = 9) flat out vec4 vCubismRegion;\nlayout(location = 10) out vec2 vCubismXZ;");
+				"layout(location = 8) flat out uint vUsesModelUv;\nlayout(location = 9) flat out vec4 vCubismRegion;\nlayout(location = 10) out vec2 vCubismXZ;\nlayout(location = 11) out vec3 vCubismVoxel;\nlayout(location = 12) flat out vec4 vCubismWedge;");
 			return replaceOnce(path, source, "    // apply the earth curvature if needed",
-				"    vCubismRegion = cubismRegion;\n    vCubismXZ = vertexWorldPos.xz;\n    vec3 cubismLocal = cubismBlend.xyz + vertexWorldPos;\n\n    // apply the earth curvature if needed");
+				"    vCubismRegion = cubismRegion;\n    vCubismWedge = cubismWedge;\n    vCubismXZ = vertexWorldPos.xz;\n    vec3 cubismLocal = cubismBlend.xyz + vertexWorldPos;\n"
+					+ "    vCubismVoxel = cubismLocal - 0.5 * CUBISM_NORMALS[min(materialNormalTile.y, 5u)];\n\n    // apply the earth curvature if needed");
 		}
 		if (path.equals("shaders/terrain/blaze/frag.fsh")) {
 			source = replaceOnce(path, source, "layout(location = 8) flat in uint vUsesModelUv;",
-				"layout(location = 8) flat in uint vUsesModelUv;\nlayout(location = 9) flat in vec4 vCubismRegion;\nlayout(location = 10) in vec2 vCubismXZ;");
-			return replaceOnce(path, source, "void main()\n{", """
+				"layout(location = 8) flat in uint vUsesModelUv;\nlayout(location = 9) flat in vec4 vCubismRegion;\nlayout(location = 10) in vec2 vCubismXZ;\nlayout(location = 11) in vec3 vCubismVoxel;\nlayout(location = 12) flat in vec4 vCubismWedge;");
+			source = replaceOnce(path, source, "void main()\n{", """
 				void main()
 				{
 				    if (vCubismXZ.x < vCubismRegion.x || vCubismXZ.x >= vCubismRegion.y || vCubismXZ.y < vCubismRegion.z || vCubismXZ.y >= vCubismRegion.w)
 				    {
 				        discard;
+				    }
+				    // The LODs hold blocks past the wedge of the face, see LodDataBuilderMixin. The block behind each face of the
+				    // mesh tells whether it is one of them: the face of a block past the diagonal drops.
+				    ivec3 cubismVoxel = ivec3(floor(vCubismVoxel));
+				    bool cubismPast = vCubismRegion.x > -1.0e29 && vCubismWedge.z > 0.5
+				        && (cubismVoxel.y - abs(cubismVoxel.x) < int(vCubismWedge.x) || cubismVoxel.y - abs(cubismVoxel.z) < int(vCubismWedge.y));
+				    if (cubismPast && (vCubismWedge.z < 1.5 || vCubismWedge.z > 2.5))
+				    {
+				        discard;
+				    }""");
+			// Debug, /cubedh clip 2: the blocks past the wedge show in magenta instead of dropping. Clip 3 tints each face:
+			// UP red, EAST green, DOWN blue, WEST yellow, SOUTH cyan, NORTH white.
+			return replaceOnce(path, source, "    fragColor = vertexColor;", """
+				    fragColor = cubismPast ? vec4(1.0, 0.0, 1.0, 1.0) : vertexColor;
+				    if (vCubismWedge.z > 2.5)
+				    {
+				        const vec3 CUBISM_TINTS[6] = vec3[6](vec3(1.0, 0.0, 0.0), vec3(0.0, 1.0, 0.0), vec3(0.0, 0.2, 1.0), vec3(1.0, 1.0, 0.0), vec3(0.0, 1.0, 1.0), vec3(1.0));
+				        fragColor.rgb = mix(fragColor.rgb, CUBISM_TINTS[int(vCubismWedge.w + 0.5)], 0.5);
 				    }""");
 		}
 		if (path.equals("shaders/fade/blaze/vanilla_fade.fsh")) {

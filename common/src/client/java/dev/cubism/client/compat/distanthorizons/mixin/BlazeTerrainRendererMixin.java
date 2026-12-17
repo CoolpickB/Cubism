@@ -37,6 +37,8 @@ abstract class BlazeTerrainRendererMixin {
 			wrapper.putVec4f(r[0], r[1], r[2], r[3]);
 			float[] b = DhFaces.blend();
 			wrapper.putVec4f(b[0], b[1], b[2], b[3]);
+			float[] w = DhFaces.wedge();
+			wrapper.putVec4f(w[0], w[1], w[2], w[3]);
 		}
 		original.call(wrapper);
 	}
