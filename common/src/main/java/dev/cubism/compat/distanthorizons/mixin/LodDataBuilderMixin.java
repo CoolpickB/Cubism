@@ -89,8 +89,20 @@ abstract class LodDataBuilderMixin {
 		return original.call(chunk, x, cubism$sourceY(x, y, z), z);
 	}
 
+	/**
+	 * The air right under a column of land stands for the next face, which is often lit there, as the sea is. DH lights
+	 * the faces beside a block with its light, and the dark of the land over it left the next face black along the seam.
+	 * DH gives each block the light of the block over it, so the light read at {@code y} is the one of the block at
+	 * {@code y - 1}.
+	 */
 	@WrapOperation(method = "createFromChunk", at = @At(value = "INVOKE", target = "Lcom/seibel/distanthorizons/core/wrapperInterfaces/chunk/IChunkWrapper;getDhSkyLight(III)I"))
 	private static int cubism$fillSkyLight(IChunkWrapper chunk, int x, int y, int z, Operation<Integer> original) {
+		if (cubism$sourceY(x, y - 1, z) == y) {
+			IBlockStateWrapper fill = chunk.getBlockState(x, y, z);
+			if (!fill.isAir() && fill.isFullBlock() && fill.getMaterialId() != EDhApiBlockMaterial.WATER.index && !fill.isWaterlogged()) {
+				return 15;
+			}
+		}
 		return original.call(chunk, x, cubism$sourceY(x, y, z), z);
 	}
 
