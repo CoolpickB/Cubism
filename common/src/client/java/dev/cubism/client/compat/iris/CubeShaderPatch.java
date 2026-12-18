@@ -720,6 +720,16 @@ public final class CubeShaderPatch {
 				                        if (cubism_active != 0 && dot(lightVec, cubism_shadowLight) < 0.0) shadowLength = 0.0;
 				                    #endif""");
 		}
+		if (name.endsWith("/program/gbuffers_skybasic.glsl")) {
+			// Iris draws the sky after the DH terrain, and the sky only tests the depth of the vanilla terrain. On the cube the
+			// next faces rise above the horizon, and the sky would cover their LODs.
+			source = source.replace("    vec4 color = vec4(glColor.rgb, 1.0);\n", """
+				    vec4 color = vec4(glColor.rgb, 1.0);
+				    #ifdef DISTANT_HORIZONS
+				        if (cubism_active != 0 && texelFetch(dhDepthTex, ivec2(gl_FragCoord.xy), 0).r < 1.0) discard;
+				    #endif
+				""");
+		}
 		if (name.endsWith("/program/gbuffers_skybasic.glsl") || name.endsWith("/program/gbuffers_skytextured.glsl")) {
 			source = source.replace("GetHorizonFactor(SdotU)", "cubismSunHorizon(GetHorizonFactor(SdotU), nViewPos)")
 				.replace("GetHorizonFactor(-SdotU)", "cubismSunHorizon(GetHorizonFactor(-SdotU), nViewPos)")
