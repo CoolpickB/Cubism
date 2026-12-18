@@ -3,6 +3,7 @@ package dev.cubism.client.compat.distanthorizons;
 import com.seibel.distanthorizons.api.interfaces.render.renderDef.objects.IDhApiTerrainBufferContainer;
 import com.seibel.distanthorizons.api.objects.math.DhApiMat4f;
 import com.seibel.distanthorizons.api.objects.util.IDhApiReadOnlyList;
+import com.seibel.distanthorizons.core.pos.DhSectionPos;
 import com.seibel.distanthorizons.core.pos.blockPos.DhBlockPos2D;
 import com.seibel.distanthorizons.core.render.RenderParam;
 import com.seibel.distanthorizons.core.util.math.DhVec3d;
@@ -70,7 +71,8 @@ public final class DhFaces {
 		for (int i = 0; i < buffers.size(); i++) {
 			IDhApiTerrainBufferContainer buffer = buffers.get(i);
 			int minX = buffer.getMinCornerBlockPos().x;
-			int maxX = minX + (1 << buffer.getDetailLevel());
+			// The detail of a buffer is its block detail: a column is 2^detail blocks wide, and the buffer 64 columns.
+			int maxX = minX + (1 << buffer.getDetailLevel() + DhSectionPos.SECTION_BLOCK_DETAIL_LEVEL);
 			for (int f = 0; f < FACES; f++) {
 				int regionMin = layout.offsetX(f) - layout.spacing / 2;
 				if (minX < regionMin + layout.spacing && maxX > regionMin) {

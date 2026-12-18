@@ -3,7 +3,10 @@ package dev.cubism.compat.distanthorizons.mixin;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
+import com.seibel.distanthorizons.api.enums.worldGeneration.EDhApiWorldGenerationStep;
+import com.seibel.distanthorizons.api.objects.data.DhApiTerrainDataPoint;
 import com.seibel.distanthorizons.api.objects.data.IDhApiFullDataSource;
+import com.seibel.distanthorizons.common.wrappers.block.BlockStateWrapper;
 import com.seibel.distanthorizons.common.wrappers.worldGeneration.DhRoughSurfaceGenerator;
 import com.seibel.distanthorizons.core.wrapperInterfaces.block.IBlockStateWrapper;
 import com.seibel.distanthorizons.core.wrapperInterfaces.world.IBiomeWrapper;
@@ -11,6 +14,7 @@ import com.seibel.distanthorizons.core.wrapperInterfaces.world.IServerLevelWrapp
 import dev.cubism.compat.voxyworldgenv3.CubeScan;
 import dev.cubism.cube.SeamLayout;
 import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.server.level.ServerLevel;
 import org.jspecify.annotations.Nullable;
 import org.spongepowered.asm.mixin.Final;
@@ -93,15 +97,18 @@ abstract class RoughSurfaceGeneratorMixin {
 			return;
 		}
 		int fromCenter = Math.max(Math.abs(blockX - layout.offsetX(layout.faceIndexAt(blockX))), Math.abs(blockZ));
-		// A face region reaches past the edge of its face. That strip stands for the next face, which draws it from its
-		// own region, so the quick pass leaves it empty. It drew tall slabs there, folded along the edge.
-		if (fromCenter > layout.radius) {
+		int minHeight = this.serverLevelWrapper.getMinHeight();
+		// A face region reaches past the edge of its face, and the strip holds the terrain of the face down to the
+		// diagonal. The quick pass left it empty, and DH took an empty column as not yet generated: it never drew the strip
+		// in the far LODs, which only the quick pass makes. Where the surface lies past the diagonal the column is air.
+		if (fromCenter > layout.radius && !layout.insideWedge(blockX, surfaceHeight + minHeight - 1, blockZ)) {
+			source.setApiDataPointColumn(x, z, EDhApiWorldGenerationStep.SURFACE, new ArrayList<>(List.of(
+				DhApiTerrainDataPoint.create((byte) 0, 0, 15, 0, maxHeight, BlockStateWrapper.AIR, biome))));
 			return;
 		}
 		// The quick pass fills water flat to sea level, but near an edge the sea curves down with the rounded edge. Each
 		// column takes the sea of the chunk pass, and the draw drops the water past the diagonal. Leaving the water out
 		// near the edges instead left the sides of the sea standing as walls in the LODs that the chunk pass did not reach.
-		int minHeight = this.serverLevelWrapper.getMinHeight();
 		int water = waterHeight;
 		if (water != NO_WATER && !layout.nether) {
 			int sea = layout.seaLevelAt(blockX, blockZ, waterHeight + minHeight) - minHeight;
