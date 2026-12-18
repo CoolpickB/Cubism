@@ -35,6 +35,15 @@ public final class ClientConfig {
 	/** Debug, set with {@code /cubevoxy only}: the one face that Voxy draws, or -1 for all faces. */
 	public static int voxyOnly = -1;
 
+	/** Debug, set with {@code /cubedh only}: the one face whose LODs Distant Horizons draws, or -1 for all faces. */
+	public static int dhOnly = -1;
+
+	/**
+	 * Debug, set with {@code /cubedh clip}: what the LODs of Distant Horizons do with the blocks past the wedge. 0 keep
+	 * them, 1 drop them, 2 show them in magenta, 3 drop them and tint each face (2 and 3 only without a shader pack).
+	 */
+	public static int dhClip = 1;
+
 	/** Whether F3 shows the line with the storage position, which is only of use when debugging the mod. */
 	public static final boolean showStorageLine = Boolean.parseBoolean(PROPERTIES.getProperty(SHOW_STORAGE_LINE, "false"));
 

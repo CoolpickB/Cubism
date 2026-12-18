@@ -20,8 +20,16 @@ public final class IrisFaceUniforms {
 	private static final String[] INVERSES = {"gbufferModelViewInverse", "shadowModelViewInverse"};
 	private static final String[] POSITIONS = {"cameraPosition", "previousCameraPosition"};
 
+	/**
+	 * A region of Distant Horizons that drops nothing: min X, max X, min Z, max Z, then the camera relative to the center
+	 * of the face, see DhFaces.
+	 */
+	public static final float[] NO_REGION = {-1.0E30F, 1.0E30F, -1.0E30F, 1.0E30F, 0, 0, 0, 0};
+
 	/** The motion {@code s_camera = R s_face + t} of the face that draws, or null outside a folded face. */
 	private static int @Nullable [] motion;
+	/** The region of the face whose LODs draw, see IrisDhRegionMixin. */
+	private static float[] region = NO_REGION;
 	/** The values of the camera face in each program that a folded face changed this draw, to put back afterwards. */
 	private static final Int2ObjectOpenHashMap<Saved> SAVED = new Int2ObjectOpenHashMap<>();
 	/** The program that Iris set up last, which stays bound until the pipeline changes. */
@@ -30,7 +38,13 @@ public final class IrisFaceUniforms {
 	private IrisFaceUniforms() {}
 
 	public static void beginFace(int[] faceMotion) {
+		beginFace(faceMotion, NO_REGION);
+	}
+
+	/** For the LODs of Distant Horizons, whose sections reach past the region of the face. */
+	public static void beginFace(int[] faceMotion, float[] faceRegion) {
 		motion = faceMotion;
+		region = faceRegion;
 		// The backend binds a pipeline, and Iris sets up its program, only when the pipeline changes. Sodium draws the
 		// camera face first, and the translucent pass of every face uses the same pipeline, so no setup runs for the
 		// folded faces after it. The values go straight into the program that is bound and every one set up so far.
@@ -44,6 +58,7 @@ public final class IrisFaceUniforms {
 
 	public static void endFaces() {
 		motion = null;
+		region = NO_REGION;
 		for (Saved saved : SAVED.values()) {
 			saved.restore();
 		}
@@ -69,6 +84,8 @@ public final class IrisFaceUniforms {
 		private final int normalAt;
 		private final @Nullable Matrix3f normalMatrix;
 		private final int faceTurnAt;
+		private final int regionAt;
+		private final int dhCameraAt;
 		private final int[] positionAt = new int[POSITIONS.length];
 		private final float[][] positions = new float[POSITIONS.length][3];
 		private final FloatBuffer floats = BufferUtils.createFloatBuffer(16);
@@ -93,6 +110,8 @@ public final class IrisFaceUniforms {
 			}
 			// The patched pack lays out its voxel volumes in the frame of the camera face with it. Iris keeps it at the identity.
 			this.faceTurnAt = GL46C.glGetUniformLocation(program, "cubism_faceTurn");
+			this.regionAt = GL46C.glGetUniformLocation(program, "cubism_dhRegion");
+			this.dhCameraAt = GL46C.glGetUniformLocation(program, "cubism_dhCamera");
 			for (int i = 0; i < POSITIONS.length; i++) {
 				this.positionAt[i] = GL46C.glGetUniformLocation(program, POSITIONS[i]);
 				if (this.positionAt[i] >= 0) {
@@ -132,6 +151,12 @@ public final class IrisFaceUniforms {
 			if (this.faceTurnAt >= 0) {
 				this.writeMatrix3(this.faceTurnAt, new Matrix3f(turn));
 			}
+			if (this.regionAt >= 0) {
+				GL46C.glProgramUniform4f(this.program, this.regionAt, region[0], region[1], region[2], region[3]);
+			}
+			if (this.dhCameraAt >= 0) {
+				GL46C.glProgramUniform4f(this.program, this.dhCameraAt, region[4], region[5], region[6], region[7]);
+			}
 			for (int i = 0; i < POSITIONS.length; i++) {
 				if (this.positionAt[i] >= 0) {
 					float[] p = this.positions[i];
@@ -148,6 +173,12 @@ public final class IrisFaceUniforms {
 			}
 			if (this.faceTurnAt >= 0) {
 				this.writeMatrix3(this.faceTurnAt, new Matrix3f());
+			}
+			if (this.regionAt >= 0) {
+				GL46C.glProgramUniform4f(this.program, this.regionAt, NO_REGION[0], NO_REGION[1], NO_REGION[2], NO_REGION[3]);
+			}
+			if (this.dhCameraAt >= 0) {
+				GL46C.glProgramUniform4f(this.program, this.dhCameraAt, 0, 0, 0, 0);
 			}
 			for (int i = 0; i < MATRICES.length; i++) {
 				if (this.matrices[i] != null) {

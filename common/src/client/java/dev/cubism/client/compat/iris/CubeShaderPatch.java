@@ -15,6 +15,7 @@ import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 import org.joml.Vector2f;
 import org.joml.Vector3f;
+import org.joml.Vector4f;
 
 /**
  * Edits the source of Complementary Unbound r5.10.1 as Iris reads it, so that it lights with the one real sun of the cube,
@@ -1170,6 +1171,9 @@ public final class CubeShaderPatch {
 		});
 		// IrisFaceUniforms writes the turn of a folded face while it draws, and puts the identity back.
 		uniforms.uniformMatrix3(UniformUpdateFrequency.PER_FRAME, "cubism_faceTurn", Matrix3f::new);
+		// IrisFaceUniforms writes the region of the face whose LODs draw, for IrisDhRegionMixin. Else nothing is dropped.
+		uniforms.uniform4f(UniformUpdateFrequency.PER_FRAME, "cubism_dhRegion", () -> new Vector4f(IrisFaceUniforms.NO_REGION));
+		uniforms.uniform4f(UniformUpdateFrequency.PER_FRAME, "cubism_dhCamera", Vector4f::new);
 		uniforms.uniformMatrix3(UniformUpdateFrequency.PER_FRAME, "cubism_crossTurn", FrameCrossing::backTurn);
 		uniforms.uniform3f(UniformUpdateFrequency.PER_FRAME, "cubism_daySkyColor", () -> new Vector3f(CubeSky.daySky()));
 		// The turn of each face into the frame of the camera face, for the program of Voxy, which takes no arrays and no 3 by 3 matrices.

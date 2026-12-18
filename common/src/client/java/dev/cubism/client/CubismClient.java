@@ -45,6 +45,15 @@ public final class CubismClient {
 		})));
 		if (ClientConfig.debugCommands) {
 			dispatcher.register(LiteralArgumentBuilder.<S>literal("cubelight").executes(context -> DebugLight.print()));
+			dispatcher.register(LiteralArgumentBuilder.<S>literal("cubedh").then(LiteralArgumentBuilder.<S>literal("only").then(
+				RequiredArgumentBuilder.<S, Integer>argument("face", IntegerArgumentType.integer(-1, 5)).executes(context -> {
+					ClientConfig.dhOnly = IntegerArgumentType.getInteger(context, "face");
+					return 1;
+				}))).then(LiteralArgumentBuilder.<S>literal("clip").then(
+				RequiredArgumentBuilder.<S, Integer>argument("mode", IntegerArgumentType.integer(0, 3)).executes(context -> {
+					ClientConfig.dhClip = IntegerArgumentType.getInteger(context, "mode");
+					return 1;
+				}))));
 			dispatcher.register(LiteralArgumentBuilder.<S>literal("cubevoxy").then(LiteralArgumentBuilder.<S>literal("hide").then(
 				RequiredArgumentBuilder.<S, Integer>argument("mode", IntegerArgumentType.integer(0, 2)).executes(context -> {
 					ClientConfig.voxyHide = IntegerArgumentType.getInteger(context, "mode");
