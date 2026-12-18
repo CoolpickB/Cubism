@@ -11,6 +11,7 @@ import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.Map;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -28,7 +29,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Mixin(value = WorldGenerationQueue.class, remap = false)
 abstract class WorldGenerationQueueMixin {
 	@Unique
-	private static final Map<DhBlockPos2D, SeamLayout> CUBE_TARGETS = Collections.synchronizedMap(new IdentityHashMap<>());
+	private static final Map<DhBlockPos2D, CubeTarget> CUBE_TARGETS = Collections.synchronizedMap(new IdentityHashMap<>());
+
+	@Unique
+	private record CubeTarget(SeamLayout layout, double y) {}
 
 	@Shadow
 	@Final
@@ -39,9 +43,29 @@ abstract class WorldGenerationQueueMixin {
 		if (this.level.getServerLevelWrapper().getWrappedMcObject() instanceof ServerLevel serverLevel) {
 			SeamLayout layout = SeamLayout.of(serverLevel);
 			if (layout != null) {
-				CUBE_TARGETS.put(target, layout);
+				CUBE_TARGETS.put(target, new CubeTarget(layout, height(serverLevel, layout, target)));
 			}
 		}
+	}
+
+	/**
+	 * The height of the target. On a face the target is a player near the surface. A player in space can be far from
+	 * it, and measured from the surface height the faces came in no useful order.
+	 */
+	@Unique
+	private static double height(ServerLevel level, SeamLayout layout, DhBlockPos2D target) {
+		double y = layout.surfaceY;
+		if (layout.regionOfX(target.x) == SeamLayout.SPACE) {
+			double nearest = Double.MAX_VALUE;
+			for (ServerPlayer player : level.players()) {
+				double dx = player.getX() - target.x, dz = player.getZ() - target.z;
+				if (dx * dx + dz * dz < nearest) {
+					nearest = dx * dx + dz * dz;
+					y = player.getY();
+				}
+			}
+		}
+		return y;
 	}
 
 	@Inject(method = "tryStartNextWorldGenTask", at = @At("RETURN"))
@@ -51,8 +75,8 @@ abstract class WorldGenerationQueueMixin {
 
 	@WrapOperation(method = "lambda$tryStartNextWorldGenTask$0", at = @At(value = "INVOKE", target = "Lcom/seibel/distanthorizons/core/pos/blockPos/DhBlockPos2D;chebyshevDist(Lcom/seibel/distanthorizons/core/pos/blockPos/DhBlockPos2D;)I"))
 	private static int cubism$cubeDistance(DhBlockPos2D center, DhBlockPos2D target, Operation<Integer> original) {
-		SeamLayout layout = CUBE_TARGETS.get(target);
-		double distance = layout == null ? Double.NaN : DhCube.distance(layout, target.x, layout.surfaceY, target.z, center.x, center.z);
+		CubeTarget cube = CUBE_TARGETS.get(target);
+		double distance = cube == null ? Double.NaN : DhCube.distance(cube.layout(), target.x, cube.y(), target.z, center.x, center.z);
 		return Double.isNaN(distance) ? original.call(center, target) : (int) distance;
 	}
 }
