@@ -44,7 +44,7 @@ public abstract class PlayerListMixin {
 
 	@Unique
 	private static Vec3 cubism$listener(ServerPlayer player, double x, double z) {
-		SeamLayout layout = SeamLayout.of(player.level());
+		SeamLayout layout = SeamLayout.at(player);
 		return layout == null ? player.position() : SeamInteraction.intoRegionOf(layout, player.position(), x, z);
 	}
 }

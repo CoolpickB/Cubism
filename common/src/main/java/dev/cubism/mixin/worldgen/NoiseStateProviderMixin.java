@@ -21,7 +21,7 @@ import org.spongepowered.asm.mixin.injection.ModifyVariable;
 public abstract class NoiseStateProviderMixin {
 	@ModifyVariable(method = "getState", at = @At("HEAD"), argsOnly = true)
 	private BlockPos cubism$cubePosition(BlockPos pos, @Local(argsOnly = true) LevelAccessor level) {
-		SeamLayout layout = level instanceof WorldGenLevel region ? SeamLayout.of(region.getLevel()) : null;
+		SeamLayout layout = level instanceof WorldGenLevel region ? SeamLayout.at(region.getLevel(), pos) : null;
 		if (layout == null || !layout.inRegion(pos.getX(), pos.getZ())) {
 			return pos;
 		}

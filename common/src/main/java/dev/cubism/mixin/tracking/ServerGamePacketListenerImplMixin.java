@@ -62,7 +62,7 @@ public abstract class ServerGamePacketListenerImplMixin {
 		double requestedX, double requestedY, double requestedZ, float requestedYRot, float requestedXRot, boolean isOnGround,
 		boolean horizontalCollision, CallbackInfo ci
 	) {
-		SeamLayout layout = SeamLayout.of(this.player.level());
+		SeamLayout layout = SeamLayout.at(this.player);
 		if (layout == null || this.player.isPassenger()) {
 			return;
 		}
@@ -96,7 +96,7 @@ public abstract class ServerGamePacketListenerImplMixin {
 	/** The vehicle that a player steers crosses on that client too, and the server follows the same way. */
 	@Inject(method = "handleMoveVehicle", at = @At("HEAD"))
 	private void cubism$followClientVehicleCrossing(ServerboundMoveVehiclePacket packet, CallbackInfo ci) {
-		SeamLayout layout = SeamLayout.of(this.player.level());
+		SeamLayout layout = SeamLayout.at(this.player);
 		Entity vehicle = this.player.getRootVehicle();
 		if (layout == null || vehicle == this.player || SeamCrossing.ridden(vehicle) != this.player) {
 			return;
@@ -129,7 +129,7 @@ public abstract class ServerGamePacketListenerImplMixin {
 	 */
 	@Inject(method = "noBlocksAround", at = @At("RETURN"), cancellable = true)
 	private void cubism$blocksAcrossSeam(Entity entity, CallbackInfoReturnable<Boolean> cir) {
-		if (cir.getReturnValueZ() && SeamLayout.of(entity.level()) != null) {
+		if (cir.getReturnValueZ() && SeamLayout.at(entity) != null) {
 			AABB box = entity.getBoundingBox().inflate(0.0625).expandTowards(0.0, -0.55, 0.0);
 			cir.setReturnValue(entity.level().noBlockCollision(entity, box));
 		}

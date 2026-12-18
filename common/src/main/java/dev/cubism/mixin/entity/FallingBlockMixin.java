@@ -28,7 +28,7 @@ public abstract class FallingBlockMixin {
 	 */
 	@Inject(method = "tick", at = @At("HEAD"), cancellable = true)
 	private void cubism$waitForEntityTicking(BlockState state, ServerLevel level, BlockPos pos, RandomSource random, CallbackInfo ci) {
-		if (SeamLayout.of(level) != null && !level.isPositionEntityTicking(pos)) {
+		if (SeamLayout.at(level, pos) != null && !level.isPositionEntityTicking(pos)) {
 			level.scheduleTick(pos, (Block) (Object) this, 20);
 			ci.cancel();
 		}
@@ -36,7 +36,7 @@ public abstract class FallingBlockMixin {
 
 	@WrapOperation(method = "tick", at = @At(value = "INVOKE", target = "Lnet/minecraft/server/level/ServerLevel;getBlockState(Lnet/minecraft/core/BlockPos;)Lnet/minecraft/world/level/block/state/BlockState;"))
 	private BlockState cubism$supportAcrossSeam(ServerLevel level, BlockPos pos, Operation<BlockState> original) {
-		SeamLayout layout = SeamLayout.of(level);
+		SeamLayout layout = SeamLayout.at(level, pos);
 		return layout == null ? original.call(level, pos) : SeamInteraction.stateAcrossSeam(level, layout, pos);
 	}
 }

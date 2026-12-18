@@ -174,7 +174,7 @@ public abstract class ClientPacketListenerMixin {
 	 */
 	@Inject(method = "handleMinecartAlongTrack", at = @At(value = "INVOKE", target = "Ljava/util/List;addAll(Ljava/util/Collection;)Z", shift = At.Shift.AFTER))
 	private void cubism$holdMinecartSteps(ClientboundMoveMinecartPacket packet, CallbackInfo ci, @Local AbstractMinecart cart, @Local NewMinecartBehavior behavior) {
-		SeamLayout layout = SeamLayout.of(cart.level());
+		SeamLayout layout = SeamLayout.at(cart);
 		int count = packet.lerpSteps().size();
 		if (layout == null || count == 0) {
 			return;
@@ -203,7 +203,7 @@ public abstract class ClientPacketListenerMixin {
 	 */
 	@Unique
 	private static CrossingCarts.@Nullable Carried cubism$carried(Entity entity, Vec3 before, Vec3 oldBefore) {
-		SeamLayout layout = SeamLayout.of(entity.level());
+		SeamLayout layout = SeamLayout.at(entity);
 		int[] m = layout == null ? null : SeamInteraction.regionMotion(layout, before.x, before.z, entity.getX(), entity.getZ());
 		// A minecart eases to the positions the server sent over the next ticks, and the teleport does not stop that.
 		// The cart then went on to a target in the old region: back to it, or on a line through the void between them.

@@ -30,7 +30,7 @@ public abstract class MultiPlayerGameModeMixin {
 	// The server reads the hit as an offset from the entity. A hit across a seam shows outside the region of the entity.
 	@ModifyExpressionValue(method = "interact", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/phys/EntityHitResult;getLocation()Lnet/minecraft/world/phys/Vec3;"))
 	private Vec3 cubism$hitInEntityRegion(Vec3 location, @Local(argsOnly = true) Entity entity) {
-		SeamLayout layout = SeamLayout.of(entity.level());
+		SeamLayout layout = SeamLayout.at(entity);
 		return layout == null ? location : SeamInteraction.intoRegionOf(layout, location, entity.getX(), entity.getZ());
 	}
 

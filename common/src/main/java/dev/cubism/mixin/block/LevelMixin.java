@@ -119,7 +119,7 @@ public abstract class LevelMixin implements CubeTimeLevel, BlockAndLightGetter, 
 
 	@Unique
 	private BlockPos cubism$lightOwner(BlockPos pos) {
-		SeamLayout layout = SeamLayout.of((Level) (Object) this);
+		SeamLayout layout = SeamLayout.at((Level) (Object) this, pos);
 		if (layout == null || !layout.inRegion(pos.getX(), pos.getZ())) {
 			return pos;
 		}
@@ -173,7 +173,7 @@ public abstract class LevelMixin implements CubeTimeLevel, BlockAndLightGetter, 
 	@Unique
 	private @Nullable BlockPos cubism$clientOwner(BlockPos pos) {
 		Level level = (Level) (Object) this;
-		return level.isClientSide() ? this.cubism$loadedOwner(SeamLayout.of(level), pos) : null;
+		return level.isClientSide() ? this.cubism$loadedOwner(SeamLayout.at(level, pos), pos) : null;
 	}
 
 	/**
@@ -292,7 +292,7 @@ public abstract class LevelMixin implements CubeTimeLevel, BlockAndLightGetter, 
 		if (!level.isClientSide() || SeamInteraction.predicting()) {
 			return false;
 		}
-		SeamLayout layout = SeamLayout.of(level);
+		SeamLayout layout = SeamLayout.at(level, pos);
 		return layout != null && layout.inRegion(pos.getX(), pos.getZ()) && !layout.insideWedge(pos.getX(), pos.getY(), pos.getZ());
 	}
 

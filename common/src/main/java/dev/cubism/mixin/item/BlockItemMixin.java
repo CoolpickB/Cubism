@@ -30,7 +30,7 @@ public abstract class BlockItemMixin {
 		if (!original.call(level, state, pos, context)) {
 			return false;
 		}
-		SeamLayout layout = SeamLayout.of(level);
+		SeamLayout layout = SeamLayout.at(level, pos);
 		if (layout == null || !layout.inRegion(pos.getX(), pos.getZ())) {
 			return true;
 		}

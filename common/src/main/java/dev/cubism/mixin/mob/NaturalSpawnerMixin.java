@@ -31,7 +31,7 @@ public abstract class NaturalSpawnerMixin {
 		ServerLevel level, MobCategory category, StructureManager structures, ChunkGenerator generator, MobSpawnSettings.SpawnerData data,
 		BlockPos.MutableBlockPos pos, double nearestPlayerDistanceSqr, CallbackInfoReturnable<Boolean> cir
 	) {
-		SeamLayout layout = SeamLayout.of(level);
+		SeamLayout layout = SeamLayout.at(level, pos);
 		if (layout != null && layout.inRegion(pos.getX(), pos.getZ()) && !layout.insideWedge(pos.getX(), pos.getY(), pos.getZ())) {
 			cir.setReturnValue(false);
 		}
@@ -40,7 +40,7 @@ public abstract class NaturalSpawnerMixin {
 	/** Mobs placed while a chunk generates take the same rule. */
 	@WrapOperation(method = "spawnMobsForChunkGeneration", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/SpawnPlacements;isSpawnPositionOk(Lnet/minecraft/world/entity/EntityType;Lnet/minecraft/world/level/LevelReader;Lnet/minecraft/core/BlockPos;)Z"))
 	private static boolean cubism$generatedOnlyInsideWedge(EntityType<?> type, LevelReader reader, BlockPos pos, Operation<Boolean> original, @Local(argsOnly = true) ServerLevelAccessor level) {
-		SeamLayout layout = SeamLayout.of(level.getLevel());
+		SeamLayout layout = SeamLayout.at(level.getLevel(), pos);
 		if (layout != null && layout.inRegion(pos.getX(), pos.getZ()) && !layout.insideWedge(pos.getX(), pos.getY(), pos.getZ())) {
 			return false;
 		}

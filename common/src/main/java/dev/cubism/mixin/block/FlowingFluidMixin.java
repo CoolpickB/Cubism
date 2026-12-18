@@ -53,7 +53,7 @@ public abstract class FlowingFluidMixin {
 		at = @At(value = "INVOKE", target = "Lnet/minecraft/server/level/ServerLevel;getBlockState(Lnet/minecraft/core/BlockPos;)Lnet/minecraft/world/level/block/state/BlockState;")
 	)
 	private BlockState cubism$readAcrossSeam(ServerLevel level, BlockPos pos, Operation<BlockState> original) {
-		SeamLayout layout = SeamLayout.of(level);
+		SeamLayout layout = SeamLayout.at(level, pos);
 		return layout == null ? original.call(level, pos) : SeamInteraction.stateAcrossSeam(level, layout, pos);
 	}
 
@@ -66,7 +66,7 @@ public abstract class FlowingFluidMixin {
 		if (!(level instanceof ServerLevel serverLevel)) {
 			return;
 		}
-		SeamLayout layout = SeamLayout.of(serverLevel);
+		SeamLayout layout = SeamLayout.at(serverLevel, pos);
 		if (layout == null) {
 			return;
 		}
@@ -97,7 +97,7 @@ public abstract class FlowingFluidMixin {
 		if (fluid.isSource() || fluid.getAmount() == 8) {
 			return fluid;
 		}
-		SeamLayout layout = SeamLayout.of(level);
+		SeamLayout layout = SeamLayout.at(level, pos);
 		if (layout == null || SeamInteraction.owner(layout, pos) != pos) {
 			return fluid;
 		}
@@ -133,7 +133,7 @@ public abstract class FlowingFluidMixin {
 	) {
 		// Each seam region is a whole world in the frame of its face, so fluids flow there as in vanilla. Only the
 		// cleared storage outside the wedge stays dry.
-		SeamLayout layout = SeamLayout.of(level);
+		SeamLayout layout = SeamLayout.at(level, pos);
 		if (layout != null) {
 			if (!layout.insideWedge(pos.getX(), pos.getY(), pos.getZ())) {
 				ci.cancel();
@@ -183,7 +183,7 @@ public abstract class FlowingFluidMixin {
 	/** A block is a hole only when the block below it is lower in altitude. Below a diagonal block, it is not. */
 	@Inject(method = "isWaterHole", at = @At("HEAD"), cancellable = true)
 	private void cubism$holeByAltitude(BlockGetter level, BlockPos topPos, BlockState topState, BlockPos bottomPos, BlockState bottomState, CallbackInfoReturnable<Boolean> cir) {
-		SeamLayout layout = level instanceof ServerLevel serverLevel ? SeamLayout.of(serverLevel) : null;
+		SeamLayout layout = level instanceof ServerLevel serverLevel ? SeamLayout.at(serverLevel, topPos) : null;
 		if (layout != null && SeamInteraction.owner(layout, bottomPos).getY() >= SeamInteraction.owner(layout, topPos).getY()) {
 			cir.setReturnValue(false);
 		}
@@ -212,7 +212,7 @@ public abstract class FlowingFluidMixin {
 
 	@Unique
 	private boolean cubism$climbs(BlockGetter level, BlockPos from, BlockPos to) {
-		SeamLayout layout = level instanceof ServerLevel serverLevel ? SeamLayout.of(serverLevel) : null;
+		SeamLayout layout = level instanceof ServerLevel serverLevel ? SeamLayout.at(serverLevel, from) : null;
 		return layout != null && SeamInteraction.owner(layout, to).getY() != SeamInteraction.owner(layout, from).getY();
 	}
 }

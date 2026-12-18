@@ -25,7 +25,7 @@ public abstract class ThrownTridentMixin extends AbstractArrow {
 	 */
 	@ModifyVariable(method = "tick", at = @At(value = "STORE", ordinal = 0))
 	private Vec3 cubism$returnAcrossSeam(Vec3 toOwner) {
-		SeamLayout layout = SeamLayout.of(this.level());
+		SeamLayout layout = SeamLayout.at(this);
 		if (layout == null) {
 			return toOwner;
 		}

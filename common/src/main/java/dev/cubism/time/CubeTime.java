@@ -209,7 +209,7 @@ public final class CubeTime {
 	public static <T> T at(Level level, double x, double y, double z, Supplier<T> action) {
 		CubeTimeLevel access = (CubeTimeLevel) level;
 		State state = access.cubism$cubeTime();
-		SeamLayout layout = state == null ? null : SeamLayout.of(level);
+		SeamLayout layout = state == null ? null : SeamLayout.at(level, x, z);
 		if (layout == null) {
 			return action.get();
 		}
@@ -225,7 +225,7 @@ public final class CubeTime {
 	/** The sky darkening at the local time of a position, as {@link Level#getSkyDarken} gives it in vanilla. */
 	public static int darkenAt(Level level, double x, double y, double z) {
 		State state = ((CubeTimeLevel) level).cubism$cubeTime();
-		SeamLayout layout = state == null ? null : SeamLayout.of(level);
+		SeamLayout layout = state == null ? null : SeamLayout.at(level, x, z);
 		return layout == null ? level.getSkyDarken() : state.darken(offsetTicks(layout, clockTicks(level), x, y, z));
 	}
 

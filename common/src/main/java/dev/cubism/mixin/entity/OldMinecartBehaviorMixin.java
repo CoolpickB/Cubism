@@ -43,7 +43,7 @@ public abstract class OldMinecartBehaviorMixin extends MinecartBehavior {
 
 	@Unique
 	private boolean cubism$turned() {
-		SeamLayout layout = SeamLayout.of(this.minecart.level());
+		SeamLayout layout = SeamLayout.at(this.minecart);
 		if (layout == null) {
 			return false;
 		}

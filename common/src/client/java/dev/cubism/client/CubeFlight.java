@@ -100,7 +100,7 @@ public final class CubeFlight {
 	private static final double VIEW_MAX_LAG = 1.0;
 
 	private static void tickViewY(LocalPlayer player, boolean flies) {
-		SeamLayout layout = SeamLayout.of(player.level());
+		SeamLayout layout = SeamLayout.at(player);
 		int face = layout == null ? -1 : SeamInteraction.regionFace(layout, player.getX(), player.getZ());
 		double y = player.getY();
 		viewOffsetO = viewOffset;
@@ -146,7 +146,7 @@ public final class CubeFlight {
 		weightO = weight;
 		wideWeightO = wideWeight;
 		lockWeightO = lockWeight;
-		SeamLayout tickLayout = SeamLayout.of(player.level());
+		SeamLayout tickLayout = SeamLayout.at(player);
 		boolean wide = tickLayout != null && player.getAbilities().flying && !player.isFallFlying() && !player.isPassenger();
 		// The free frame hides the flight radius, so behind it the weight goes to its target at once. Eased after the
 		// free frame ended, it tilted the view for some ticks, and the look turned with that tilt.
@@ -157,7 +157,7 @@ public final class CubeFlight {
 			lastLocked.set(lockedFrame(tickLayout, player));
 			hasLastLocked = true;
 		}
-		boolean flies = SeamLayout.of(player.level()) != null && SeamCrossing.flies(player);
+		boolean flies = SeamLayout.at(player) != null && SeamCrossing.flies(player);
 		weight = Mth.clamp(weight + (flies ? 1.0F : -1.0F) / EASE_TICKS, 0.0F, 1.0F);
 		float startYRot = player.getYRot();
 		float startXRot = player.getXRot();
@@ -214,7 +214,7 @@ public final class CubeFlight {
 	private static void carryLook(LocalPlayer player) {
 		glideRollO = glideRoll;
 		glideRoll *= GLIDE_ROLL_KEEP;
-		SeamLayout layout = SeamLayout.of(player.level());
+		SeamLayout layout = SeamLayout.at(player);
 		int face = layout == null ? -1 : SeamInteraction.regionFace(layout, player.getX(), player.getZ());
 		Quaternionf view = viewFrame(player, 1.0F);
 		Vector3f up = view.transform(new Vector3f(0.0F, 1.0F, 0.0F));
@@ -453,7 +453,7 @@ public final class CubeFlight {
 				java.nio.file.Path file = dev.cubism.platform.Platform.INSTANCE.gameDir().resolve("logs").resolve("cubism-look.log");
 				lookLog = new java.io.PrintWriter(java.nio.file.Files.newBufferedWriter(file), false);
 			}
-			SeamLayout layout = SeamLayout.of(player.level());
+			SeamLayout layout = SeamLayout.at(player);
 			int face = layout == null ? -1 : SeamInteraction.regionFace(layout, player.getX(), player.getZ());
 			float[] angles = anglesIn(view, player.getYRot(), player.getXRot());
 			Vec3 delta = player.getDeltaMovement();
@@ -497,7 +497,7 @@ public final class CubeFlight {
 
 	/** The rotation from the air frame into the face frame of the region the entity is in. Identity for other entities. */
 	public static Quaternionf frame(Entity entity, float partialTicks) {
-		SeamLayout layout = SeamLayout.of(entity.level());
+		SeamLayout layout = SeamLayout.at(entity);
 		float t = Mth.lerp(partialTicks, weightO, weight);
 		if (layout == null || !(entity instanceof LocalPlayer) || t <= 0.0F) {
 			return new Quaternionf();
@@ -563,7 +563,7 @@ public final class CubeFlight {
 	 * when the up points down there, so the first turn is never more than a quarter turn.
 	 */
 	private static void tickSpaceFrame(LocalPlayer player) {
-		SeamLayout layout = SeamLayout.of(player.level());
+		SeamLayout layout = SeamLayout.at(player);
 		Vec3 center = player.position().add(0.0, player.getBbHeight() / 2.0, 0.0);
 		Vec3 gravity = layout == null || SeamInteraction.regionFace(layout, center.x, center.z) != SeamLayout.SPACE ? null
 			: layout.gravity.pullAt(center.x, center.y, center.z, layout.gravity.turnRadius());
@@ -589,7 +589,7 @@ public final class CubeFlight {
 	 * the view frame of the pull holds at once and the camera eases to it, as at a crossing (see {@link #freeEnded}).
 	 */
 	private static void tickFreeFrame(LocalPlayer player, boolean flying, boolean held) {
-		SeamLayout layout = SeamLayout.of(player.level());
+		SeamLayout layout = SeamLayout.at(player);
 		int region = layout == null || !layout.hasSpace() ? -1 : SeamInteraction.regionFace(layout, player.getX(), player.getZ());
 		if (freeRegion >= 0 && region >= 0 && region != freeRegion) {
 			Quaternionf motion = SeamRenderer.motionRotation(layout.motion(freeRegion, region));
@@ -688,7 +688,7 @@ public final class CubeFlight {
 	 * the face, and at a crossing it swung about 1 block to the up of the next face.
 	 */
 	public static Quaternionf viewFrame(Entity entity, float partialTicks) {
-		SeamLayout layout = SeamLayout.of(entity.level());
+		SeamLayout layout = SeamLayout.at(entity);
 		// Under Steadfast the pull stays straight down in the face frame, so the view does too.
 		if (layout == null || entity instanceof LocalPlayer && BarrelRoll.rolling(entity)) {
 			return new Quaternionf();
@@ -807,7 +807,7 @@ public final class CubeFlight {
 	 * or upside down on the other sides of the cube. Flight already moves in the air frame.
 	 */
 	public static @Nullable Quaternionf spaceMoveFrame(LocalPlayer player) {
-		SeamLayout layout = SeamLayout.of(player.level());
+		SeamLayout layout = SeamLayout.at(player);
 		if (inFrame || layout == null || SeamInteraction.regionFace(layout, player.getX(), player.getZ()) != SeamLayout.SPACE) {
 			return null;
 		}
@@ -917,7 +917,7 @@ public final class CubeFlight {
 	 * tick for the server to move it. The last tick moves along, so the frame between the two ticks stays in place.
 	 */
 	private static void cross(LocalPlayer player, boolean flies) {
-		SeamLayout layout = SeamLayout.of(player.level());
+		SeamLayout layout = SeamLayout.at(player);
 		if (layout == null) {
 			return;
 		}
@@ -967,7 +967,7 @@ public final class CubeFlight {
 	 * there. The vehicle then places it as its rider, after this.
 	 */
 	public static void carriedAcross(LocalPlayer player, int from, int to, double vehiclePivotY) {
-		SeamLayout layout = SeamLayout.of(player.level());
+		SeamLayout layout = SeamLayout.at(player);
 		if (layout != null) {
 			int[] m = layout.motion(from, to);
 			SeamCrossing.Turned turned = SeamCrossing.turned(layout, player, to);

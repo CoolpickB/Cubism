@@ -67,12 +67,12 @@ public final class SeamContact {
 
 	/** A direction at a position past the wedge, turned into the frame of its owner position. */
 	public static Direction turned(Level level, BlockPos pos, BlockPos owner, Direction direction) {
-		return SeamInteraction.rotate(SeamLayout.of(level).motionBetween(pos.getX(), owner.getX()), direction);
+		return SeamInteraction.rotate(SeamLayout.at(level, pos).motionBetween(pos.getX(), owner.getX()), direction);
 	}
 
 	/** The owner of a position past the wedge, or null in the wedge and while the chunk of the owner is not loaded. */
 	public static @Nullable BlockPos loadedOwner(Level level, BlockPos pos) {
-		SeamLayout layout = SeamLayout.of(level);
+		SeamLayout layout = SeamLayout.at(level, pos);
 		BlockPos owner = layout == null ? null : SeamInteraction.loadedOwner(level, layout, pos);
 		return owner == pos ? null : owner;
 	}

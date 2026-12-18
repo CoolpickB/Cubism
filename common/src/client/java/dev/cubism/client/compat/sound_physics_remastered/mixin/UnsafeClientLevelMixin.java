@@ -39,7 +39,7 @@ public abstract class UnsafeClientLevelMixin {
 
 	@Unique
 	private @Nullable BlockPos cubism$owner(BlockPos pos) {
-		SeamLayout layout = SeamLayout.of(this.clientLevel);
+		SeamLayout layout = SeamLayout.at(this.clientLevel, pos);
 		BlockPos owner = layout == null ? null : SoundSeams.owner(layout, pos);
 		return owner == null || layout.inSpace(pos.getX(), pos.getZ()) && !this.clientLevel.getBlockState(pos).isAir() ? null : owner;
 	}

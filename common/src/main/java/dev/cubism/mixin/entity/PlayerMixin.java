@@ -39,7 +39,7 @@ public abstract class PlayerMixin extends LivingEntity {
 	/** A block across a seam is stored in another face region, but the player reaches it where it shows. */
 	@Inject(method = "isWithinBlockInteractionRange", at = @At("RETURN"), cancellable = true)
 	private void cubism$reachAcrossSeams(BlockPos pos, double buffer, CallbackInfoReturnable<Boolean> cir) {
-		SeamLayout layout = cir.getReturnValueZ() ? null : SeamLayout.of(this.level());
+		SeamLayout layout = cir.getReturnValueZ() ? null : SeamLayout.at(this);
 		BlockPos shown = layout == null ? null : SeamInteraction.inRegionOf(layout, pos, this.getBlockX());
 		if (shown != null) {
 			double maxRange = ((Player) (Object) this).blockInteractionRange() + buffer;
@@ -70,7 +70,7 @@ public abstract class PlayerMixin extends LivingEntity {
 	/** The box moved into the region of the player, or null when it is there already. */
 	@Unique
 	private @Nullable AABB cubism$shownBox(AABB box) {
-		SeamLayout layout = SeamLayout.of(this.level());
+		SeamLayout layout = SeamLayout.at(this);
 		AABB shown = layout == null ? box : SeamInteraction.intoRegionOf(layout, box, this.getX(), this.getZ());
 		return shown == box ? null : shown;
 	}
@@ -79,7 +79,7 @@ public abstract class PlayerMixin extends LivingEntity {
 	private void cubism$extraKnockbackAcrossSeam(
 		LivingEntity target, double power, double xd, double zd, DamageSource source, float damage, boolean comesFromEffect, Operation<Void> original
 	) {
-		SeamLayout layout = SeamLayout.of(this.level());
+		SeamLayout layout = SeamLayout.at(this);
 		Vec3 direction = layout == null ? new Vec3(xd, 0.0, zd)
 			: SeamInteraction.turnIntoRegionOf(layout, new Vec3(xd, 0.0, zd), this.getX(), this.getZ(), target.getX(), target.getZ());
 		original.call(target, power, direction.x, direction.z, source, damage, comesFromEffect);
@@ -104,7 +104,7 @@ public abstract class PlayerMixin extends LivingEntity {
 	// The sweep pushes along the look of the player, a direction of the player region.
 	@WrapOperation(method = "doSweepAttack*", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/LivingEntity;knockback(DDDLnet/minecraft/world/damagesource/DamageSource;F)V"))
 	private void cubism$sweepKnockbackAcrossSeam(LivingEntity target, double power, double xd, double zd, DamageSource source, float damage, Operation<Void> original) {
-		SeamLayout layout = SeamLayout.of(this.level());
+		SeamLayout layout = SeamLayout.at(this);
 		Vec3 direction = layout == null ? new Vec3(xd, 0.0, zd)
 			: SeamInteraction.turnIntoRegionOf(layout, new Vec3(xd, 0.0, zd), this.getX(), this.getZ(), target.getX(), target.getZ());
 		original.call(target, power, direction.x, direction.z, source, damage);

@@ -24,7 +24,7 @@ public abstract class ExperienceOrbMixin extends Entity {
 	 */
 	@ModifyVariable(method = "followNearbyPlayer", at = @At(value = "STORE", ordinal = 0))
 	private Vec3 cubism$pullAcrossSeam(Vec3 delta) {
-		SeamLayout layout = SeamLayout.of(this.level());
+		SeamLayout layout = SeamLayout.at(this);
 		if (layout == null) {
 			return delta;
 		}

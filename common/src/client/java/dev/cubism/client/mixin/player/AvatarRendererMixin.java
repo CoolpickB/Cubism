@@ -50,7 +50,7 @@ public abstract class AvatarRendererMixin {
 		}
 		// In space the body floats, and its box stays upright in the cube frame while the view frame turns with the
 		// planet, so it turns about its center, as in flight, or the feet would swing off the box.
-		SeamLayout layout = SeamLayout.of(player.level());
+		SeamLayout layout = SeamLayout.at(player);
 		boolean floating = layout != null && SeamInteraction.regionFace(layout, player.getX(), player.getZ()) == SeamLayout.SPACE;
 		AIR.put(state, new Pose(air, floating ? 1.0F : CubeFlight.flightWeight(partialTicks)));
 		Vec3 seat = CubeFlight.seatShift(player, partialTicks);

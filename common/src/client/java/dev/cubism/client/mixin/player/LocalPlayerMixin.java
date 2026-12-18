@@ -97,7 +97,7 @@ public abstract class LocalPlayerMixin extends LivingEntity implements ItemAim.S
 		Entity camera, Vec3 from, Vec3 to, AABB box, Predicate<Entity> matching, double maxDistanceSq, Operation<EntityHitResult> original
 	) {
 		EntityHitResult nearest = original.call(camera, from, to, box, matching, maxDistanceSq);
-		SeamLayout layout = SeamLayout.of(camera.level());
+		SeamLayout layout = SeamLayout.at(camera);
 		int face = layout == null ? -1 : SeamInteraction.regionFace(layout, from.x, from.z);
 		if (face < 0) {
 			return nearest;

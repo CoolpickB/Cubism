@@ -28,7 +28,7 @@ public abstract class BlockPlaceContextMixin {
 		at = @At(value = "INVOKE", target = "Lnet/minecraft/core/BlockPos;relative(Lnet/minecraft/core/Direction;)Lnet/minecraft/core/BlockPos;")
 	)
 	private BlockPos cubism$placeAcrossSeam(BlockPos pos, @Local(argsOnly = true) Level level) {
-		SeamLayout layout = SeamLayout.of(level);
+		SeamLayout layout = SeamLayout.at(level, pos);
 		if (layout == null) {
 			return pos;
 		}

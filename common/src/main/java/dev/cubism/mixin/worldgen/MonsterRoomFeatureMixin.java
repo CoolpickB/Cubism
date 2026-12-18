@@ -19,7 +19,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public abstract class MonsterRoomFeatureMixin {
 	@Inject(method = "place(Lnet/minecraft/world/level/WorldGenLevel;Lnet/minecraft/world/level/chunk/ChunkGenerator;Lnet/minecraft/util/RandomSource;Lnet/minecraft/core/BlockPos;)Z", at = @At("HEAD"), cancellable = true)
 	private void cubism$spawnerInWedge(WorldGenLevel level, ChunkGenerator generator, RandomSource random, BlockPos origin, CallbackInfoReturnable<Boolean> cir) {
-		SeamLayout layout = SeamLayout.of(level.getLevel());
+		SeamLayout layout = SeamLayout.at(level.getLevel(), origin);
 		if (layout != null && !layout.insideWedge(origin.getX(), origin.getY(), origin.getZ())) {
 			cir.setReturnValue(false);
 		}

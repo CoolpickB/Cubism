@@ -43,7 +43,7 @@ public abstract class AbstractBoatMixin {
 	@Inject(method = "isUnderwater", at = @At("HEAD"), cancellable = true)
 	private void cubism$underwaterOnCurve(CallbackInfoReturnable<AbstractBoat.Status> cir) {
 		AbstractBoat self = (AbstractBoat) (Object) this;
-		SeamLayout layout = SeamLayout.of(self.level());
+		SeamLayout layout = SeamLayout.at(self);
 		if (layout == null || !layout.inRoundedEdgeBand(Mth.floor(self.getX()), Mth.floor(self.getZ()))) {
 			return;
 		}

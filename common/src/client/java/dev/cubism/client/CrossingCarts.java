@@ -101,7 +101,7 @@ public final class CrossingCarts {
 	 */
 	public static @Nullable Vec3 curveOffset(Entity entity, float partialTicks) {
 		AbstractMinecart cart = entity instanceof AbstractMinecart self ? self : entity.getVehicle() instanceof AbstractMinecart vehicle ? vehicle : null;
-		SeamLayout layout = cart == null ? null : SeamLayout.of(cart.level());
+		SeamLayout layout = cart == null ? null : SeamLayout.at(cart);
 		if (layout == null || !(cart.getBehavior() instanceof NewMinecartBehavior behavior)) {
 			return null;
 		}
@@ -125,7 +125,7 @@ public final class CrossingCarts {
 	 */
 	public static void crossWhenThere(AbstractMinecart cart) {
 		Held held = HELD.get(cart);
-		SeamLayout layout = SeamLayout.of(cart.level());
+		SeamLayout layout = SeamLayout.at(cart);
 		if (held == null || layout == null || !(cart.getBehavior() instanceof NewMinecartBehavior behavior)) {
 			HELD.remove(cart);
 			return;
@@ -255,7 +255,7 @@ public final class CrossingCarts {
 	 * server also moves the cart steeper than the curve there, and a pose along that move stood the cart on its end.
 	 */
 	private static Vec3 acrossEdge(AbstractMinecart cart, Vec3 way) {
-		SeamLayout layout = SeamLayout.of(cart.level());
+		SeamLayout layout = SeamLayout.at(cart);
 		Vec3 middle = cart.getBoundingBox().getCenter();
 		int region = layout == null ? -1 : SeamInteraction.regionFace(layout, middle.x, middle.z);
 		Vec3 gravity = region < 0 || region == SeamLayout.SPACE ? null : layout.gravity.airGravity(middle.x, middle.y, middle.z, layout.edgeRounding());
@@ -293,7 +293,7 @@ public final class CrossingCarts {
 	 * that rail, and for a frame it was drawn with no rail: flat and turned around.
 	 */
 	private static void railBelowTop(AbstractMinecart cart, MinecartRenderState state) {
-		if (state.posOnRail != null || !(cart.getBehavior() instanceof OldMinecartBehavior behavior) || SeamLayout.of(cart.level()) == null) {
+		if (state.posOnRail != null || !(cart.getBehavior() instanceof OldMinecartBehavior behavior) || SeamLayout.at(cart) == null) {
 			return;
 		}
 		double y = state.y + 0.125;
