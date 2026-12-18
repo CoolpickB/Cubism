@@ -6,6 +6,7 @@
 	"client": [
 		"BlazeTerrainRendererMixin",
 		"BlazeVanillaFadeRendererMixin",
+		"CaveCullingMixin",
 		"CloudRenderHandlerMixin",
 		"DhShaderManagerMixin",
 		"FrustumBoundsMixin",
