@@ -10,6 +10,9 @@ import net.minecraft.world.level.levelgen.RandomState;
 public interface SeamRandomState {
 	void cubism$enableSeams(SeamLayout layout);
 
+	/** {@code function} read on the cube, as the samplers of this state read it. Unchanged outside a seam level. */
+	net.minecraft.world.level.levelgen.densityfunction.DensityFunction cubism$onCube(net.minecraft.world.level.levelgen.densityfunction.DensityFunction function);
+
 	/**
 	 * On a flat cube, gives {@code finalDensity}, the terrain density of the generator settings, the flat ground of the
 	 * cube, so that heights, spawn and structures find the ground that the flat blocks fill.

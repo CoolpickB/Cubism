@@ -44,6 +44,12 @@ public abstract class RandomStateMixin implements SeamRandomState {
 	}
 
 	@Override
+	public DensityFunction cubism$onCube(DensityFunction function) {
+		SeamDensity seams = this.seamDensity;
+		return seams == null ? function : seams.rewrite(function);
+	}
+
+	@Override
 	public void cubism$enableFlat(DensityFunction finalDensity) {
 		this.flatTarget = finalDensity;
 		this.flatSampler = new FlatDensitySampler(this.seamLayout);
