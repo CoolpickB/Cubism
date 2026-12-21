@@ -13,6 +13,7 @@
 		"gui.WorldTabMixin",
 		"navigation.ClientSuggestionProviderMixin",
 		"navigation.CompassAngleStateMixin",
+		"navigation.DebugEntryLookingAtMixin",
 		"navigation.DebugEntryPositionMixin",
 		"navigation.KeyboardHandlerMixin",
 		"player.AvatarRendererMixin",
