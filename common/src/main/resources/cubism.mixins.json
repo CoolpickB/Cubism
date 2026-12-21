@@ -3,6 +3,10 @@
 	"package": "dev.cubism.mixin",
 	"compatibilityLevel": "JAVA_25",
 	"mixins": [
+		"border.CollisionGetterMixin",
+		"border.EntityMixin",
+		"border.ServerLevelMixin",
+		"border.WorldBorderMixin",
 		"block.CollectingNeighborUpdaterMixin",
 		"block.CollectingShapeUpdateMixin",
 		"block.BlockUpdateHoldMixin",
