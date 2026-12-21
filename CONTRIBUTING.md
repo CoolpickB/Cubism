@@ -42,6 +42,7 @@ Each package holds one feature. The mixins of a feature are in a subpackage of `
 | `dev.cubism.worldgen.structure` | Structures and features that meet an edge |
 | `dev.cubism.gravity` | Steadfast and the gravity of entities |
 | `dev.cubism.core` | The bedrock cube at the center and its heavy cores |
+| `dev.cubism.border` | The world border over the surface of the cube |
 | `dev.cubism.time` | The local time of each face |
 | `dev.cubism.loot` | Other sources for the loot of structures that can be missing |
 | `dev.cubism.client` | The camera and the movement of the player over an edge |

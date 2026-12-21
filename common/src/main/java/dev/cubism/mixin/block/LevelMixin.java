@@ -118,8 +118,19 @@ public abstract class LevelMixin implements CubeTimeLevel, BlockAndLightGetter, 
 	}
 
 	@Unique
+	private @Nullable SeamLayout cubism$lightLayout;
+	@Unique
+	private int cubism$lightGeneration = -1;
+
+	@Unique
 	private BlockPos cubism$lightOwner(BlockPos pos) {
-		SeamLayout layout = SeamLayout.of((Level) (Object) this);
+		// A map mod reads the light of every block it draws, and the lookup of the layout was half the time of a read.
+		int generation = SeamLayout.clientGeneration();
+		if (generation != this.cubism$lightGeneration || !((Level) (Object) this).isClientSide()) {
+			this.cubism$lightLayout = SeamLayout.of((Level) (Object) this);
+			this.cubism$lightGeneration = generation;
+		}
+		SeamLayout layout = this.cubism$lightLayout;
 		if (layout == null || !layout.inRegion(pos.getX(), pos.getZ())) {
 			return pos;
 		}

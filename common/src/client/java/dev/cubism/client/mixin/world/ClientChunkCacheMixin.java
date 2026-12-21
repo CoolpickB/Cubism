@@ -7,6 +7,7 @@ import dev.cubism.client.SeamClient;
 import dev.cubism.client.render.SeamRenderer;
 import net.minecraft.client.multiplayer.ClientChunkCache;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.protocol.game.ClientboundLevelChunkPacketData;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.chunk.LevelChunk;
@@ -167,6 +168,22 @@ public abstract class ClientChunkCacheMixin implements SeamChunkCacheAccess {
 		SeamRenderer.onChunkLoaded(pos);
 		SeamRenderer.markAcrossSeamsDirty(pos);
 		cir.setReturnValue(chunk);
+	}
+
+	/**
+	 * A biome update, as from {@code /fillbiome}, for a chunk in the seam store. Vanilla seeks the chunk only in its
+	 * own square, so the biome changed on the server but not on this client.
+	 */
+	@Inject(method = "replaceBiomes", at = @At("HEAD"), cancellable = true)
+	private void cubism$replaceSeamBiomes(int chunkX, int chunkZ, FriendlyByteBuf buffer, CallbackInfo ci) {
+		if (!this.cubism$isSeamChunk(chunkX, chunkZ)) {
+			return;
+		}
+		LevelChunk chunk = this.seamChunks.get(cubism$key(ChunkPos.pack(chunkX, chunkZ)));
+		if (chunk != null) {
+			chunk.replaceBiomes(buffer);
+		}
+		ci.cancel();
 	}
 
 	@Inject(method = "replaceWithPacketData", at = @At("RETURN"))

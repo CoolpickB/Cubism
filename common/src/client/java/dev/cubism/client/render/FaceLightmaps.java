@@ -9,6 +9,7 @@ import dev.cubism.client.compat.iris.CubeShaderPatch;
 import dev.cubism.client.compat.sodium.FaceLightBlend;
 import dev.cubism.client.compat.sodium.SeamFaces;
 import dev.cubism.cube.SeamLayout;
+import java.util.Arrays;
 import java.util.function.BiConsumer;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.Lightmap;
@@ -33,6 +34,11 @@ public final class FaceLightmaps {
 	private static final LightmapRenderState[] STATES = new LightmapRenderState[FACES];
 	private static final EnvironmentAttributeProbe[] PROBES = new EnvironmentAttributeProbe[FACES];
 	private static final boolean[] PENDING = new boolean[FACES];
+	/**
+	 * The state that each lightmap of a face last drew with. All six drew and were copied into {@link #stacked} on every
+	 * frame, 31 copies, which took a twentieth of the frame on a Mac; on most frames their light is the same as before.
+	 */
+	private static final float[][] DRAWN = new float[FACES][];
 	private static boolean ready, rendering, features;
 	/** The weight of the face across an edge, from 0 to a half, in the 5 bits that sample_lightmap.glsl reads. */
 	private static final int WEIGHT_STEPS = 31;
@@ -89,10 +95,25 @@ public final class FaceLightmaps {
 			state.nightVisionEffectIntensity = camera.nightVisionEffectIntensity;
 			state.nightVisionColor = camera.nightVisionColor;
 			state.bossOverlayWorldDarkening = camera.bossOverlayWorldDarkening;
-			state.needsUpdate = true;
-			PENDING[f] = true;
+			float[] values = values(state);
+			boolean changed = MAPS[f] == null || !Arrays.equals(values, DRAWN[f]);
+			state.needsUpdate = changed;
+			PENDING[f] = changed;
+			if (changed) {
+				DRAWN[f] = values;
+			}
 		}
 		ready = true;
+	}
+
+	private static float[] values(LightmapRenderState s) {
+		return new float[] {
+			s.blockFactor, s.blockLightTint.x(), s.blockLightTint.y(), s.blockLightTint.z(),
+			s.skyFactor, s.skyLightColor.x(), s.skyLightColor.y(), s.skyLightColor.z(),
+			s.ambientColor.x(), s.ambientColor.y(), s.ambientColor.z(), s.brightness, s.darknessEffectScale,
+			s.nightVisionEffectIntensity, s.nightVisionColor.x(), s.nightVisionColor.y(), s.nightVisionColor.z(),
+			s.bossOverlayWorldDarkening
+		};
 	}
 
 	private static Vector3fc lerp(float t, Vector3fc from, Vector3fc to) {
@@ -112,6 +133,8 @@ public final class FaceLightmaps {
 			stacked = device.createTexture("Cubism face lightmaps", GpuTexture.USAGE_COPY_DST | GpuTexture.USAGE_TEXTURE_BINDING,
 				GpuFormat.RGBA8_UNORM, Lightmap.TEXTURE_SIZE, Lightmap.TEXTURE_SIZE * slot(FACES, 0), 1, 1);
 			stackedView = device.createTextureView(stacked);
+			// The new rows are empty until every face draws again.
+			Arrays.fill(DRAWN, null);
 		}
 		// The copy needs GlCommandEncoderMixin under OpenGL, which vanilla otherwise draws to a wrong place at an offset.
 		if (rendering) {
