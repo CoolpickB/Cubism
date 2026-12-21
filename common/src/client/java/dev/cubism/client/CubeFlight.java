@@ -873,7 +873,10 @@ public final class CubeFlight {
 		float xRot = player.getXRot();
 		leaveFrame(player);
 		try {
-			move.accept(turn(physicsFrame, delta));
+			// The float turn leaves noise on an axis the move does not go along. Vanilla collision takes a move under
+			// 1.0E-7 as none and then sees the difference as a hit: noise downward landed the player and ended flight.
+			Vec3 turned = turn(physicsFrame, delta);
+			move.accept(new Vec3(dropNoise(turned.x), dropNoise(turned.y), dropNoise(turned.z)));
 		} finally {
 			player.setDeltaMovement(turn(new Quaternionf(physicsFrame).conjugate(), player.getDeltaMovement()));
 			player.setYRot(yRot);
@@ -904,6 +907,10 @@ public final class CubeFlight {
 	/** A direction in the face frame, turned into the air frame. */
 	public static Vec3 inAirFrame(LocalPlayer player, Vec3 v) {
 		return turn(frame(player, 1.0F).conjugate(), v);
+	}
+
+	private static double dropNoise(double d) {
+		return Math.abs(d) < 1.0E-7 ? 0.0 : d;
 	}
 
 	private static Vec3 turn(Quaternionf q, Vec3 v) {
