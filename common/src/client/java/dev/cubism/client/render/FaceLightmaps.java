@@ -136,7 +136,6 @@ public final class FaceLightmaps {
 			// The new rows are empty until every face draws again.
 			Arrays.fill(DRAWN, null);
 		}
-		// The copy needs GlCommandEncoderMixin under OpenGL, which vanilla otherwise draws to a wrong place at an offset.
 		if (rendering) {
 			copyFace(texture, drawing);
 		} else {
