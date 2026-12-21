@@ -27,6 +27,8 @@ import java.util.Map;
  * on the far sides runs across and then turns down beside the near sides, so it never breaks.
  */
 public final class SurfaceBorder {
+	/** {@link #axis} of each face, made once: the unfolding and the slopes read them in loops. */
+	private static final double[][][] AXES = axes();
 	/**
 	 * For each face of a center and each other face, the ways that the other face lies in the plane of the first:
 	 * {@code {a, b, c, d, tx, tz}}, which put a point {@code (u, v)} of the face at {@code (a u + b v + tx r, c u + d v + tz r)}.
@@ -86,8 +88,23 @@ public final class SurfaceBorder {
 		if (layout == null || !wraps(layout, half)) {
 			return null;
 		}
-		Spot center = spot(layout, border.getCenterX(), border.getCenterZ());
+		Spot center = centerSpot(layout, border.getCenterX(), border.getCenterZ());
 		return center == null ? null : new Wrap(layout, center, half);
+	}
+
+	/** The last center that {@link #centerSpot} found. Blocks and chunks check the border many times a tick. */
+	private static volatile @Nullable CenterSpot lastCenter;
+
+	private record CenterSpot(SeamLayout layout, double x, double z, @Nullable Spot spot) {
+	}
+
+	private static @Nullable Spot centerSpot(SeamLayout layout, double x, double z) {
+		CenterSpot last = lastCenter;
+		if (last == null || last.layout != layout || last.x != x || last.z != z) {
+			last = new CenterSpot(layout, x, z, spot(layout, x, z));
+			lastCenter = last;
+		}
+		return last.spot;
 	}
 
 	/** A column of the surface: a face index and the position on it, from -r to r on both axes. */
@@ -110,7 +127,7 @@ public final class SurfaceBorder {
 		double py = cube.y - 0.5;
 		double pz = cube.z - 0.5;
 		int face = dominantFace(px, py, pz);
-		int[] m = SeamLayout.rotation(SeamLayout.FACES[face]);
+		int[] m = layout.rotation(face);
 		return new Spot(face, clamp(m[0] * px + m[3] * py + m[6] * pz, r), clamp(m[2] * px + m[5] * py + m[8] * pz, r));
 	}
 
@@ -124,7 +141,7 @@ public final class SurfaceBorder {
 	 * center lies in no region, as the border then has no cube to wrap around, and 0 for a position in no region.
 	 */
 	public static double distance(SeamLayout layout, double centerX, double centerZ, double x, double z) {
-		Spot center = spot(layout, centerX, centerZ);
+		Spot center = centerSpot(layout, centerX, centerZ);
 		if (center == null) {
 			return Double.NaN;
 		}
@@ -138,7 +155,7 @@ public final class SurfaceBorder {
 	 * when the center lies in no region.
 	 */
 	public static @Nullable Vec3 clamp(SeamLayout layout, double centerX, double centerZ, double half, double x, double y, double z) {
-		Spot center = spot(layout, centerX, centerZ);
+		Spot center = centerSpot(layout, centerX, centerZ);
 		if (center == null) {
 			return null;
 		}
@@ -735,8 +752,18 @@ public final class SurfaceBorder {
 
 	/** Column {@code column} of the rotation of a face: 0 its local X, 1 its up, 2 its local Z, in cube axes. */
 	private static double[] axis(int face, int column) {
-		int[] m = SeamLayout.rotation(SeamLayout.FACES[face]);
-		return new double[] {m[column], m[3 + column], m[6 + column]};
+		return AXES[face][column];
+	}
+
+	private static double[][][] axes() {
+		double[][][] axes = new double[SeamLayout.FACES.length][3][];
+		for (int face = 0; face < axes.length; face++) {
+			int[] m = SeamLayout.rotation(SeamLayout.FACES[face]);
+			for (int column = 0; column < 3; column++) {
+				axes[face][column] = new double[] {m[column], m[3 + column], m[6 + column]};
+			}
+		}
+		return axes;
 	}
 
 	private static double dot(double[] p, double[] q) {

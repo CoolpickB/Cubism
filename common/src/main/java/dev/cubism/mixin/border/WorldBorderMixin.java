@@ -50,13 +50,16 @@ public abstract class WorldBorderMixin implements SurfaceBorder.Holder {
 
 	@WrapMethod(method = "isWithinBounds(DDD)Z")
 	private boolean cubism$withinOnSurface(double x, double z, double margin, Operation<Boolean> original) {
-		SeamLayout cube = this.cubism$layout;
-		if (cube != null && !SurfaceBorder.wraps(cube, ((WorldBorder) (Object) this).getSize() / 2.0 + margin)) {
+		SeamLayout layout = this.cubism$layout;
+		if (layout == null) {
+			return original.call(x, z, margin);
+		}
+		double reach = ((WorldBorder) (Object) this).getSize() / 2.0 + margin;
+		if (!SurfaceBorder.wraps(layout, reach)) {
 			return true;
 		}
-		SeamLayout layout = this.cubism$wrapping(margin);
-		double distance = layout == null ? Double.NaN : this.cubism$distance(layout, x, z);
-		return Double.isNaN(distance) ? original.call(x, z, margin) : distance < ((WorldBorder) (Object) this).getSize() / 2.0 + margin;
+		double distance = this.cubism$distance(layout, x, z);
+		return Double.isNaN(distance) ? original.call(x, z, margin) : distance < reach;
 	}
 
 	@WrapMethod(method = "getDistanceToBorder(DD)D")

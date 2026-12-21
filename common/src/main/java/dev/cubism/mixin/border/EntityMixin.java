@@ -7,6 +7,7 @@ import dev.cubism.border.SurfaceBorder;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.border.WorldBorder;
 import net.minecraft.world.entity.MoverType;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.Shapes;
@@ -48,9 +49,19 @@ public abstract class EntityMixin {
 		}
 		Vec3 moved = movement;
 		Vec3 velocity = self.getDeltaMovement();
-		for (SurfaceBorder.SlopeContact contact : SurfaceBorder.slopeContacts(border, box, CUBISM$SLOPE_NEAR)) {
-			moved = cubism$atLeast(moved, contact.down(), contact.resting() ? CUBISM$SLIDE : 0.0);
-			velocity = cubism$atLeast(velocity, contact.down(), contact.resting() ? CUBISM$SLIDE : 0.0);
+		// A flying player was slid down the steps onto the next one, which landed it and ended the flight. Near an edge
+		// the flight frame is tilted, so flying forward into the wall went down it too. Only a sneak takes it down.
+		boolean flying = self instanceof Player player && player.getAbilities().flying;
+		boolean contact = false;
+		for (SurfaceBorder.SlopeContact slope : SurfaceBorder.slopeContacts(border, box, CUBISM$SLOPE_NEAR)) {
+			double slide = slope.resting() && !flying ? CUBISM$SLIDE : 0.0;
+			moved = cubism$atLeast(moved, slope.down(), slide);
+			velocity = cubism$atLeast(velocity, slope.down(), slide);
+			contact = true;
+		}
+		if (contact && flying && !self.isShiftKeyDown() && moved.y < 0.0) {
+			moved = new Vec3(moved.x, 0.0, moved.z);
+			velocity = new Vec3(velocity.x, Math.max(velocity.y, 0.0), velocity.z);
 		}
 		if (moved != movement) {
 			self.setDeltaMovement(velocity);
