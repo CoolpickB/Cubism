@@ -52,6 +52,7 @@ public final class SeamLayout {
 
 	/** The cube levels that the server sent to this client, by dimension, or null before the first seam payload. */
 	private static volatile @Nullable Map<ResourceKey<Level>, SeamLayout> clientLevels;
+	private static volatile int clientGeneration;
 	/** The cube levels of the running server. Filled as each level is made, emptied when the server stops. */
 	private static final Map<ResourceKey<Level>, SeamLayout> SERVER_LEVELS = new ConcurrentHashMap<>();
 	/**
@@ -318,6 +319,12 @@ public final class SeamLayout {
 	/** The cube levels that the server sent to this client, or null. The client sets them on join and clears them on leave. */
 	public static void setClient(@Nullable Map<ResourceKey<Level>, SeamLayout> levels) {
 		clientLevels = levels == null ? null : Map.copyOf(levels);
+		clientGeneration++;
+	}
+
+	/** Counts the changes of the client levels, for a level that keeps its layout between reads. */
+	public static int clientGeneration() {
+		return clientGeneration;
 	}
 
 	/** True once this client knows every cube level of the server, so a client level without a layout has no cube. */

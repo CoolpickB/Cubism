@@ -555,6 +555,9 @@ public final class SeamRenderer {
 		boolean resort = sorted && !cameraBlock.equals(lastSortBlock);
 		lastSortBlock = cameraBlock;
 		TranslucencyPointOfView pointOfView = new TranslucencyPointOfView();
+		// Each face went through every section of both stores, five times a frame.
+		groupByFace(layout, sections, byFace[0]);
+		groupByFace(layout, adopted, byFace[1]);
 		try {
 			// Sections of the camera face show here only for the few frames after a crossing, before the chunks of the
 			// new face reach the vanilla view area. Kept meshes of the old face show until their chunks arrive.
@@ -572,13 +575,10 @@ public final class SeamRenderer {
 				if (face == cameraFace) {
 					visible.addAll(bridging.keySet());
 				}
-				for (Long2ObjectMap<SeamSection> store : List.of(sections, adopted)) {
-					for (SeamSection section : store.values()) {
-						if (layout.regionOfX(section.storageOrigin.getX()) != face) {
-							continue;
-						}
+				for (int store = 0; store < 2; store++) {
+					for (SeamSection section : byFace[store][face]) {
 						AABB box = shownBox(shown, section.storageOrigin);
-						if (frustum.isVisible(box) && (store == adopted || face == cameraFace || !groundMissing(level, layout, cameraFace, box))) {
+						if (frustum.isVisible(box) && (store == 1 || face == cameraFace || !groundMissing(level, layout, cameraFace, box))) {
 							visible.add(section);
 							if (resort) {
 								resortIfTurned(section, pointOfView.set(transform.camera, section.getSectionNode()), transform.camera);
@@ -678,10 +678,32 @@ public final class SeamRenderer {
 		return false;
 	}
 
-	/** The box of a section where it shows in the camera face, for the motion {@code m} into that face. */
+	/** The sections of {@link #sections}, then of {@link #adopted}, by the face they are in. */
+	@SuppressWarnings("unchecked")
+	private static final List<SeamSection>[][] byFace = new List[2][SeamLayout.SPACE + 1];
+
+	private static void groupByFace(SeamLayout layout, Long2ObjectMap<SeamSection> store, List<SeamSection>[] out) {
+		for (int face = 0; face < out.length; face++) {
+			if (out[face] == null) {
+				out[face] = new ArrayList<>();
+			}
+			out[face].clear();
+		}
+		for (SeamSection section : store.values()) {
+			out[layout.regionOfX(section.storageOrigin.getX())].add(section);
+		}
+	}
+
+	/**
+	 * The box of a section where it shows in the camera face, for the motion {@code m} into that face: its corners moved
+	 * as {@link SeamInteraction#move} moves them, without the vectors between.
+	 */
 	private static AABB shownBox(int[] m, BlockPos origin) {
-		Vec3 min = Vec3.atLowerCornerOf(origin);
-		return new AABB(SeamInteraction.move(m, min), SeamInteraction.move(m, min.add(16.0, 16.0, 16.0)));
+		double x = origin.getX(), y = origin.getY(), z = origin.getZ();
+		double ax = m[0] * x + m[1] * y + m[2] * z + m[9];
+		double ay = m[3] * x + m[4] * y + m[5] * z + m[10];
+		double az = m[6] * x + m[7] * y + m[8] * z + m[11];
+		return new AABB(ax, ay, az, ax + 16.0 * (m[0] + m[1] + m[2]), ay + 16.0 * (m[3] + m[4] + m[5]), az + 16.0 * (m[6] + m[7] + m[8]));
 	}
 
 	/**
