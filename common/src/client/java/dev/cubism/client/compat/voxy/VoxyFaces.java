@@ -199,7 +199,9 @@ public final class VoxyFaces {
 		}
 		if (path.endsWith("lod/gl46/quads.frag")) {
 			source = replaceOnce(path, source, "#import <voxy:lod/lighting.glsl>", "#import <voxy:lod/lighting.glsl>\n" + LIGHT_BLEND);
-			source = replaceOnce(path, source, "    return (colour * uint2vec4RGBA(interData.y)) +", "    vec4 cubismTint = uint2vec4RGBA(interData.y);\n    cubismTint.rgb *= cubismLight(interData.w >> 16).rgb;\n    if (((interData.w >> 12) & 1u) == 1u) {\n        cubismTint.rgb *= cubismShade(getFace());\n    }\n    return (colour * cubismTint) +");
+			// Voxy 0.2.21 moved the tint out of computeColour, so the patch matches only the part both versions share.
+			source = replaceOnce(path, source, "vec4 computeColour(", "vec4 cubismTint() {\n    vec4 tint = uint2vec4RGBA(interData.y);\n    tint.rgb *= cubismLight(interData.w >> 16).rgb;\n    if (((interData.w >> 12) & 1u) == 1u) {\n        tint.rgb *= cubismShade(getFace());\n    }\n    return tint;\n}\n\nvec4 computeColour(");
+			source = replaceOnce(path, source, "uint2vec4RGBA(interData.y)) +", "cubismTint()) +");
 			// The block of a fragment lies just behind its face, against the direction that the face points to.
 			return replaceOnce(path, source, "    if (any(notEqual(clamp(tile,", """
 				    {
