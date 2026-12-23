@@ -100,8 +100,6 @@ public class CustomizeCubismScreen extends Screen {
 	private static final int PATTERN_WIDTH = 82;
 	private static final int ARROW_WIDTH = 14;
 	private static final int SEARCH_WIDTH = 52;
-	/** Searches pick seeds below this, so that they fit in the seed box: at most 7 digits. */
-	private static final int SEARCH_SEED_BOUND = 10_000_000;
 	private static final int HISTORY_SIZE = 50;
 	/** A search leaves two cores to the game, and no more than 8 threads work on it. */
 	private static final int SEARCH_THREADS = Math.max(1, Math.min(8, Runtime.getRuntime().availableProcessors() - 2));
@@ -260,8 +258,7 @@ public class CustomizeCubismScreen extends Screen {
 		this.structureCandidates = CubeStructureMap.candidates(this.structureSets, this.biomeSource);
 		// An empty seed field gives the world the random seed that the options already hold.
 		String text = parent.getUiState().getSeed();
-		// A seed that fits the box, so that the player can read and type it. The random seed of the options does not.
-		this.seed = text.isBlank() ? ThreadLocalRandom.current().nextInt(SEARCH_SEED_BOUND) : context.options().seed();
+		this.seed = context.options().seed();
 		this.seedText = text.isBlank() ? Long.toString(this.seed) : text;
 	}
 
@@ -593,7 +590,9 @@ public class CustomizeCubismScreen extends Screen {
 	) {
 		Random random = ThreadLocalRandom.current();
 		while (!halt.getAsBoolean()) {
-			long seed = random.nextInt(SEARCH_SEED_BOUND);
+			// Any seed: with only short seeds, a search for rare items can run out of seeds that have them, and a rerun
+			// tries the same seeds again.
+			long seed = random.nextLong();
 			CubeBiomeMap.Sampler sampler = this.sampler(settings, seed);
 			CubeBiomeMap quick = sampler.sample(SEARCH_CELLS, wantedBiomes.isEmpty() ? null : wantedBiomes, halt);
 			if (quick == null) {
