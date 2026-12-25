@@ -81,7 +81,7 @@ Obey these rules:
 
 `IrisFaceUniforms` gives every shader pack the turned matrices of each folded face. Without more work, a pack draws the faces correctly but lights them with a tilted sun.
 
-`CubeShaderPatch` edits the source of Complementary Unbound r5.10.1 as Iris reads it. It adds the sun, sky and clouds of the cube. Each edit replaces an exact piece of text. If a pack does not contain that text, the edit does nothing.
+`CubeShaderPatch` edits the source of Complementary Unbound r5.10.1 as Iris reads it. It adds the sun, sky and clouds of the cube. Each edit replaces an exact piece of text. If a pack does not contain that text, the edit does nothing. An edit that every supported version of the pack must take goes through `need`: if a pack takes the sun but misses such an edit, the log names the file and the text.
 
 To support another pack:
 
