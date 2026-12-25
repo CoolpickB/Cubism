@@ -5,7 +5,11 @@ import dev.cubism.client.compat.sodium.SeamFaces;
 import dev.cubism.client.SeamClient;
 import dev.cubism.client.render.CubeSky;
 import dev.cubism.cube.SeamLayout;
+import dev.cubism.CubismMod;
 import java.nio.file.Path;
+import java.util.LinkedHashSet;
+import java.util.Set;
+import java.util.function.UnaryOperator;
 import net.minecraft.client.Minecraft;
 import net.irisshaders.iris.api.v0.IrisApi;
 import net.irisshaders.iris.gl.uniform.UniformHolder;
@@ -16,12 +20,14 @@ import org.joml.Matrix4f;
 import org.joml.Vector2f;
 import org.joml.Vector3f;
 import org.joml.Vector4f;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Edits the source of Complementary Unbound r5.10.1 as Iris reads it, so that it lights with the one real sun of the cube,
  * takes the sky up from the rounded surface under the camera, and puts its volumetric clouds on a shell around the cube.
- * Every edit replaces an exact piece of text. If a pack does not hold that text, the edit does nothing, and the pack
- * keeps the tilted sun that every pack gets.
+ * Every edit replaces an exact piece of text. If a pack does not hold that text, the edit does nothing, and a pack that
+ * takes none of them keeps the tilted sun that every pack gets. A pack that takes only some is logged, see {@link #need}.
  */
 public final class CubeShaderPatch {
 	private static final String COMMON = "/lib/util/commonFunctions.glsl";
@@ -537,8 +543,15 @@ public final class CubeShaderPatch {
 	 */
 	private static final String VOXEL_FALLBACK = "\n#ifndef cubismTurn\n#define cubismTurn(v) (v)\n#define cubismFolded() false\n#endif\n";
 
+	private static final Logger LOGGER = LoggerFactory.getLogger(CubismMod.MOD_ID);
+
 	private static boolean pending;
+	/** Whether the pack took {@link #HELPERS}, which every other edit reads. */
+	private static boolean helped;
 	private static boolean active;
+	/** The file of the pack that {@link #patch} edits now, and the edits of {@link #need} that found no text so far. */
+	private static String file = "";
+	private static final Set<String> MISSED = new LinkedHashSet<>();
 
 	private CubeShaderPatch() {}
 
@@ -553,12 +566,20 @@ public final class CubeShaderPatch {
 
 	/** Called when Iris has read all the files of a pack. */
 	public static void finishPack() {
-		active = pending;
+		// Other packs miss every edit, and they are meant to.
+		if (pending && !MISSED.isEmpty()) {
+			LOGGER.warn("Cubism could not make {} of its edits to this shader pack, so parts of it may not follow the cube or may not compile. No match for: {}",
+				MISSED.size(), String.join("; ", MISSED));
+		}
+		active = pending && helped;
 		pending = false;
+		helped = false;
+		MISSED.clear();
 	}
 
 	public static String patch(Path path, String source) {
 		String name = path.toString().replace('\\', '/');
+		file = name.substring(name.lastIndexOf('/') + 1);
 		// The pack is written with Windows line ends, and the edits match on whole lines.
 		source = source.replace("\r\n", "\n");
 		if (name.endsWith(COMMON)) {
@@ -573,21 +594,23 @@ public final class CubeShaderPatch {
 			return source.replace(SUN_DEFINE, sun);
 		}
 		if (name.endsWith(COMMON_ROOT)) {
+			helped = source.contains(TIME_ANCHOR);
 			// The helpers go after the uniforms of the pack and before the time of day, which they replace.
 			// Without a shadow map the pack takes the time of the world. On the cube it takes the local sun as with one.
-			return source.replace(TIME_ANCHOR, HELPERS + TIME_ANCHOR.replace("#if SHADOW_QUALITY == -1", "#if SHADOW_QUALITY == -1 && !defined CUBISM"))
-				.replace(SUN_ANGLE, "float tAmin     = fract(cubismSunAngle() - 0.033333333);");
+			return source.transform(need(TIME_ANCHOR, HELPERS + TIME_ANCHOR.replace("#if SHADOW_QUALITY == -1", "#if SHADOW_QUALITY == -1 && !defined CUBISM")))
+				.transform(need(SUN_ANGLE, "float tAmin     = fract(cubismSunAngle() - 0.033333333);"));
 		}
 		if (name.endsWith(AURORA)) {
 			String header = "vec3 GetAuroraBorealis(vec3 viewPos, float VdotU, float dither) {";
 			if (!source.contains(header)) {
+				missed(header);
 				return source;
 			}
 			return source.replace(header, "vec3 GetAuroraBorealisFlat(vec3 viewPos, float VdotU, float dither) {") + CUBE_AURORA;
 		}
 		if (name.endsWith("/lib/atmospherics/sky.glsl")) {
 			// Above the air the sky is black. The fog toward the sky and the sky in reflections take this color too.
-			source = source.replace("        return finalSky;\n", "        finalSky *= 1.0 - cubismSpace();\n        return finalSky;\n");
+			source = source.transform(need("        return finalSky;\n", "        finalSky *= 1.0 - cubismSpace();\n        return finalSky;\n"));
 		}
 		if (name.endsWith("/lib/atmospherics/nightNebula.glsl")) {
 			source = source.replace("float nebulaFactor = pow2(max0(VdotU) * min1(nightFactor * 2.0))",
@@ -598,7 +621,7 @@ public final class CubeShaderPatch {
 		}
 		if (name.endsWith(STARS)) {
 			// In orbit the stars show by day and below the horizon of the ground under the camera. The planet hides them.
-			source = source.replace("    if (VdotU < 0.0) return vec3(0.0);\n", "    if (VdotU < 0.0 && cubismSpace() == 0.0) return vec3(0.0);\n")
+			source = source.transform(need("    if (VdotU < 0.0) return vec3(0.0);\n", "    if (VdotU < 0.0 && cubismSpace() == 0.0) return vec3(0.0);\n"))
 				.replace("    star *= min1(VdotU * 3.0) * max0(", "    star *= mix(min1(max0(VdotU) * 3.0), 1.0, cubismSpace()) * max0(")
 				.replace("    star *= invRainFactor * pow2(pow2(invNoonFactor2)) * (1.0 - 0.5 * sunVisibility);\n",
 					"    star *= mix(invRainFactor * pow2(pow2(invNoonFactor2)) * (1.0 - 0.5 * sunVisibility), 1.0, cubismSpace());\n")
@@ -609,7 +632,7 @@ public final class CubeShaderPatch {
 				.replace("        star *= invRainFactorDynamic;\n", "        star *= mix(invRainFactorDynamic, 1.0, cubismSpace());\n");
 			// The stars keep their place on the sky, which turns with the sun. Its pole is the axis of the sun, and the
 			// half of the sky past the equator shows the mirror of the other half, as the projection needs y above 0.
-			return source.replace(
+			return source.transform(need(
 				"    vec3 wpos = normalize((gbufferModelViewInverse * vec4(viewPos * 1000.0, 1.0)).xyz);\n",
 				"""
 				    vec3 wpos = normalize((gbufferModelViewInverse * vec4(viewPos * 1000.0, 1.0)).xyz);
@@ -617,7 +640,7 @@ public final class CubeShaderPatch {
 				        wpos = normalize(cubism_celestialFrame * viewPos);
 				        wpos.y = abs(wpos.y);
 				    }
-				""");
+				"""));
 		}
 		if (name.endsWith("/lib/atmospherics/netherNoise.glsl")) {
 			// The Nether haze of Euphoria Patches lies on a flat plane over the camera. The cube has no sun there, so the cube
@@ -646,14 +669,14 @@ public final class CubeShaderPatch {
 			// The storm is a 3D noise at the x, y and z of the face storage, stretched along y into streaks. The ray goes on
 			// past the diagonal in the frame of the camera face, so the storm of that face went on over the edge, and changed
 			// at once at a crossing. Each point takes the storm of the face it is over, as the clouds and the rain do.
-			source = source.replace("    for (int i = 0; i < sampleCount; i++) {\n        tracePos += traceAdd;\n\n        vec3 tracedPlayerPos = tracePos - cameraPosition;\n", """
+			source = source.transform(need("    for (int i = 0; i < sampleCount; i++) {\n        tracePos += traceAdd;\n\n        vec3 tracedPlayerPos = tracePos - cameraPosition;\n", """
 				    vec3 cubismRay = tracePos;
 				    for (int i = 0; i < sampleCount; i++) {
 				        cubismRay += traceAdd;
 				        vec3 tracePos = cubismFold(cubismRay);
 
 				        vec3 tracedPlayerPos = cubismRay - cameraPosition;
-				""")
+				"""))
 				.replace("getLightningPos(tracePos - cameraPosition,", "getLightningPos(cubismRay - cameraPosition,");
 		}
 		if (name.endsWith("/lib/atmospherics/overworldBeams.glsl")) {
@@ -666,69 +689,69 @@ public final class CubeShaderPatch {
 			// The light volume of colored lighting, and the block volume of the reflections, are laid out in the frame of the
 			// camera face. A folded face draws, and writes its blocks in the shadow pass, in its own frame, so its positions
 			// are turned into the one of the camera face. The volumes stay one grid, since the turn takes blocks to blocks.
-			return source.replace("return scenePos + cameraPositionBestFract", VOXEL_FALLBACK + "return cubismTurn(scenePos) + cameraPositionBestFract");
+			return source.transform(need("return scenePos + cameraPositionBestFract", VOXEL_FALLBACK + "return cubismTurn(scenePos) + cameraPositionBestFract"));
 		}
 		if (name.endsWith("/program/shadowcomp.glsl")) {
 			// The flood fill of colored lighting spreads the light of the last frame. At a crossing that volume is laid out in the
 			// frame of the old face, so its cells are found with the turn back, about the center of each cell. Without it the
 			// light builds up from nothing over the next frames.
-			return source.replace("\tivec3 previousPos = pos - ivec3(posOffset);\n", """
-					\tivec3 previousPos = pos - ivec3(posOffset);
+			return source.transform(need("\tivec3 previousPos = pos - posOffset;\n", """
+					\tivec3 previousPos = pos - posOffset;
 					#ifdef CUBISM
 					\tpreviousPos = ivec3(floor(cubism_crossTurn * (vec3(previousPos - voxelVolumeSize / 2) + 0.5))) + voxelVolumeSize / 2;
 					#endif
-					""");
+					"""));
 		}
 		if (name.endsWith("/lib/voxelization/reflectionVoxelization.glsl")) {
-			return source.replace("return playerPos + cameraPositionBestFract", VOXEL_FALLBACK + "return cubismTurn(playerPos) + cameraPositionBestFract")
-				.replace("return previousPlayerPos + previousCameraPositionBestFract", VOXEL_FALLBACK + "return cubismTurn(previousPlayerPos) + previousCameraPositionBestFract");
+			return source.transform(need("return playerPos + cameraPositionBestFract", VOXEL_FALLBACK + "return cubismTurn(playerPos) + cameraPositionBestFract"))
+				.transform(need("return previousPlayerPos + previousCameraPositionBestFract", VOXEL_FALLBACK + "return cubismTurn(previousPlayerPos) + previousCameraPositionBestFract"));
 		}
 		if (name.endsWith("/lib/voxelization/puddleVoxelization.glsl")) {
 			// The puddle map is a map of columns, and a folded face stands on its side in it. Its puddles skip the map.
-			return source.replace("return scenePos + fract(cameraPosition)", VOXEL_FALLBACK + "if (cubismFolded()) return vec3(-1.0);\n\treturn scenePos + fract(cameraPosition)");
+			return source.transform(need("return scenePos + fract(cameraPosition)", VOXEL_FALLBACK + "if (cubismFolded()) return vec3(-1.0);\n\treturn scenePos + fract(cameraPosition)"));
 		}
 		if (name.endsWith("/program/shadow.glsl")) {
 			// The faces of the blocks for the reflections are stored by their normal in the frame of the camera face. The
 			// normal matrix of Iris lacks the fold of a folded face, which the matrix of the draw has.
-			source = source.replace("vec3 normal = mat3(shadowModelViewInverse) * gl_NormalMatrix * gl_Normal;\n                UpdateSceneVoxelMap",
-				VOXEL_FALLBACK + "vec3 normal = cubismTurn(mat3(shadowModelViewInverse) * mat3(gl_ModelViewMatrix) * gl_Normal);\n                UpdateSceneVoxelMap");
+			source = source.transform(need("vec3 normal = mat3(shadowModelViewInverse) * gl_NormalMatrix * gl_Normal;\n",
+				VOXEL_FALLBACK + "vec3 normal = cubismTurn(mat3(shadowModelViewInverse) * mat3(gl_ModelViewMatrix) * gl_Normal);\n"));
 		}
 		if (name.endsWith("/lib/colors/lightAndAmbientColors.glsl")) {
 			// The light of the sky on the ground. Seen from a face at night, the ground of a face in day would get the dark
 			// sky of the camera, and all of it out of the sun would be black.
-			source = source.replace("vec3 noonClearAmbientColor = pow(skyColor, vec3(0.75)) * 0.85;",
-				"\n#ifndef cubismSkyColor\n#define cubismSkyColor() skyColor\n#endif\n        vec3 noonClearAmbientColor = pow(cubismSkyColor(), vec3(0.75)) * 0.85;");
+			source = source.transform(need("vec3 noonClearAmbientColor = pow(skyColor, vec3(0.75)) * 0.85;",
+				"\n#ifndef cubismSkyColor\n#define cubismSkyColor() skyColor\n#endif\n        vec3 noonClearAmbientColor = pow(cubismSkyColor(), vec3(0.75)) * 0.85;"));
 		}
 		if (name.endsWith(MAIN_LIGHTING)) {
-			source = source.replace("voxelPos = voxelPos + worldGeoNormal * 0.55;", VOXEL_FALLBACK + "voxelPos = voxelPos + cubismTurn(worldGeoNormal) * 0.55;");
+			source = source.transform(need("voxelPos = voxelPos + worldGeoNormal * 0.55;", VOXEL_FALLBACK + "voxelPos = voxelPos + cubismTurn(worldGeoNormal) * 0.55;"));
 			// There is one shadow map, cast from the sun or the moon after the time at the camera. A point lit by the
 			// other one would read the shadows of the wrong side, so it takes the light of the pack past the shadow
 			// distance. At the line where the light turns over, the shadows are faded out in any case.
-			source = source.replace("    float NdotL = dot(normalM, lightVec);\n", """
+			source = source.transform(need("    float NdotL = dot(normalM, lightVec);\n", """
 				#ifdef CUBISM
 				    vec3 cubismLightBent = cubismBendLight(lightVec, viewPos);
 				#else
 				    vec3 cubismLightBent = lightVec;
 				#endif
 				    float NdotL = dot(normalM, cubismLightBent);
-				""").replace("float geoNdotL = dot(geoNormal, lightVec);", "float geoNdotL = dot(geoNormal, cubismLightBent);");
-			return source.replace(
+				""")).transform(need("float geoNdotL = dot(geoNormal, lightVec);", "float geoNdotL = dot(geoNormal, cubismLightBent);"));
+			return source.transform(need(
 				"float shadowLength = shadowDistance * 0.9166667 - lViewPos;",
 				"""
 				float shadowLength = shadowDistance * 0.9166667 - lViewPos;
 				                    #ifdef CUBISM
 				                        if (cubism_active != 0 && dot(lightVec, cubism_shadowLight) < 0.0) shadowLength = 0.0;
-				                    #endif""");
+				                    #endif"""));
 		}
 		if (name.endsWith("/program/gbuffers_skybasic.glsl")) {
 			// Iris draws the sky after the DH terrain, and the sky only tests the depth of the vanilla terrain. On the cube the
 			// next faces rise above the horizon, and the sky would cover their LODs.
-			source = source.replace("    vec4 color = vec4(glColor.rgb, 1.0);\n", """
+			source = source.transform(need("    vec4 color = vec4(glColor.rgb, 1.0);\n", """
 				    vec4 color = vec4(glColor.rgb, 1.0);
 				    #ifdef DISTANT_HORIZONS
 				        if (cubism_active != 0 && texelFetch(dhDepthTex, ivec2(gl_FragCoord.xy), 0).r < 1.0) discard;
 				    #endif
-				""");
+				"""));
 		}
 		if (name.endsWith("/program/gbuffers_skybasic.glsl") || name.endsWith("/program/gbuffers_skytextured.glsl")) {
 			source = source.replace("GetHorizonFactor(SdotU)", "cubismSunHorizon(GetHorizonFactor(SdotU), nViewPos)")
@@ -738,37 +761,37 @@ public final class CubeShaderPatch {
 		if (name.endsWith("/lib/atmospherics/volumetricLight/volumetricLight.glsl")) {
 			// The light shafts are traced from the camera through the air around it, and past the shadow map they count all
 			// of it as lit. In orbit there is no air around the camera, and the planet counts as sky to them.
-			source = source.replace("    if (vlMult < 0.0001) return vec4(0.0);\n", "    vlMult *= 1.0 - cubismSpace();\n    if (vlMult < 0.0001) return vec4(0.0);\n");
+			source = source.transform(need("    if (vlMult < 0.0001) return vec4(0.0);\n", "    vlMult *= 1.0 - cubismSpace();\n    if (vlMult < 0.0001) return vec4(0.0);\n"));
 		}
 		if (name.endsWith(MAIN_FOG)) {
 			// From orbit the planet is seen through little air, and the far ground ends at the edge of the planet, not in
 			// the sky. Without this the haze and the fog at the end of the view cover the whole planet.
-			source = source.replace("        fog *= altitudeFactor;\n", "        fog *= altitudeFactor * (1.0 - cubismSpace());\n")
-				.replace("        #ifdef IRIS_FEATURE_FADE_VARIABLE\n", "        fog *= 1.0 - cubismSpace();\n\n        #ifdef IRIS_FEATURE_FADE_VARIABLE\n");
+			source = source.transform(need("        fog *= altitudeFactor;\n", "        fog *= altitudeFactor * (1.0 - cubismSpace());\n"))
+				.transform(need("        #ifdef IRIS_FEATURE_FADE_VARIABLE\n", "        fog *= 1.0 - cubismSpace();\n\n        #ifdef IRIS_FEATURE_FADE_VARIABLE\n"));
 		}
 		if (name.endsWith(MAIN_FOG) || name.endsWith("/program/gbuffers_terrain.glsl") || name.endsWith("/program/gbuffers_water.glsl")) {
-			source = source.replace("max(length(playerPos.xz), abs(playerPos.y))", "cubismBorderDist(playerPos)");
+			source = source.transform(need("max(length(playerPos.xz), abs(playerPos.y))", "cubismBorderDist(playerPos)"));
 		}
 		if (name.endsWith(MAIN_FOG) || name.endsWith("/program/deferred1.glsl")) {
 			// The fog thickens toward the ground. Its height must follow the cube, or the ground of the camera face
 			// cuts the sky along a plane that turns at each crossing.
-			source = source.replace("GetAtmFogAltitudeFactor(playerPos.y + cameraPosition.y)", "GetAtmFogAltitudeFactor(cubismFeetAlt(playerPos))")
+			source = source.transform(need("GetAtmFogAltitudeFactor(playerPos.y + cameraPosition.y)", "GetAtmFogAltitudeFactor(cubismFeetAlt(playerPos))"))
 				.replace("GetAtmFogAltitudeFactor(cameraPosition.y + ", "GetAtmFogAltitudeFactor(cubismCameraAlt() + ");
 		}
 		if (name.endsWith("/program/deferred1.glsl")) {
 			// The aurora also shows in front of the ground, up to the ground that the ray meets. A camera over the band sees it
 			// below, over the ground, before it is in orbit.
-			source = source.replace("DoFog(color, skyFade, lViewPos, playerPos, VdotU, VdotS, dither, false, 0.0);\n",
+			source = source.transform(need("DoFog(color, skyFade, lViewPos, playerPos, VdotU, VdotS, dither, false, 0.0);\n",
 				"""
 				DoFog(color, skyFade, lViewPos, playerPos, VdotU, VdotS, dither, false, 0.0);
 				        #if AURORA_STYLE > 0 && defined OVERWORLD && defined CUBISM_CUBE_AURORA
 				            if (cubism_active != 0) color.rgb += GetAuroraBorealisCube(viewPos.xyz, VdotU, dither, lViewPos);
 				        #endif
-				""");
+				"""));
 		}
 		if (name.endsWith("/lib/lighting/cloudShadows.glsl")) {
-			source = source.replace("    float GetCloudShadow(vec3 playerPos) {\n", CLOUD_SHADOW_LAYER + "    float GetCloudShadow(vec3 playerPos) {\n")
-				.replace("        vec3 worldPos = playerPos + cameraPosition;\n", "        vec3 worldPos = playerPos + cameraPosition;\n" + CLOUD_SHADOW_CUBE);
+			source = source.transform(need("    float GetCloudShadow(", CLOUD_SHADOW_LAYER + "    float GetCloudShadow("))
+				.transform(need("        vec3 worldPos = playerPos + cameraPosition;\n", "        vec3 worldPos = playerPos + cameraPosition;\n" + CLOUD_SHADOW_CUBE));
 		}
 		if (name.endsWith(MAIN_CLOUDS)) {
 			return patchMainClouds(source);
@@ -783,15 +806,15 @@ public final class CubeShaderPatch {
 			// The clouds in a reflection are traced from the feet of the camera face. A folded face draws its water with
 			// its own matrices, so the directions and the position must be turned into the frame of the camera face first.
 			source = source
-				.replace("normalize(mat3(gbufferModelViewInverse) * normalMR)", "normalize(cubism_normalOut(normalMR))")
-				.replace("dot(playerPos, worldNormalMR)", "dot(cubism_normalOut(mat3(gbufferModelView) * playerPos), worldNormalMR)")
-				.replace("normalize(mat3(gbufferModelViewInverse) * nViewPosR)", "normalize(cubism_normalOut(nViewPosR))");
+				.transform(need("normalize(mat3(gbufferModelViewInverse) * normalMR)", "normalize(cubism_normalOut(normalMR))"))
+				.transform(need("dot(playerPos, worldNormalMR)", "dot(cubism_normalOut(mat3(gbufferModelView) * playerPos), worldNormalMR)"))
+				.transform(need("normalize(mat3(gbufferModelViewInverse) * nViewPosR)", "normalize(cubism_normalOut(nViewPosR))"));
 		}
 		if (name.endsWith("/lib/materials/materialMethods/refraction.glsl")) {
 			// The refraction is drawn once for the whole view, in the frame of the camera face. There the water of a folded
 			// face stands on edge, so its noise stretched into streaks and changed at a crossing. The noise lies on the face
 			// that the point of the cube is on, which does not depend on the face of the camera.
-			source = source.replace("    vec3 worldPos = playerPos.xyz + cameraPosition.xyz;\n",
+			source = source.transform(need("    vec3 worldPos = playerPos.xyz + cameraPosition.xyz;\n",
 				"""
 				    vec3 worldPos = playerPos.xyz + cameraPosition.xyz;
 				    #ifdef CUBISM
@@ -801,43 +824,43 @@ public final class CubeShaderPatch {
 				            worldPos = a.y >= a.x && a.y >= a.z ? cubePos.xyz : a.x >= a.z ? cubePos.zxy : cubePos.xzy;
 				        }
 				    #endif
-				""");
+				"""));
 		}
 		if (name.endsWith("/lib/materials/materialMethods/reflections.glsl")) {
 			// Water is flat, so its sky reflection is measured from the up of its own face. The rounded up of the pack is
 			// tilted near an edge, and a folded face has to use the matrix it draws with.
-			source = source.replace("    float RVdotU = dot(nViewPosR, upVec);",
+			source = source.transform(need("    float RVdotU = dot(nViewPosR, upVec);",
 				"""
 				    #if defined GBUFFERS_WATER && defined CUBISM
 				        float RVdotU = dot(nViewPosR, cubism_active != 0 ? normalize(gbufferModelView[1].xyz) : upVec);
 				    #else
 				        float RVdotU = dot(nViewPosR, upVec);
-				    #endif""");
+				    #endif"""));
 		}
 		if (name.endsWith("/program/dh_terrain.glsl") || name.endsWith("/program/dh_water.glsl")) {
 			// The DH programs pass one up from the vertex shader for a whole face of a LOD, which can be wider than the light
 			// turns over an edge. The fragment shader takes the up of each point instead, as the terrain programs do.
-			source = source.replace("flat in vec3 upVec, sunVec, northVec, eastVec;", "flat in vec3 sunVec, northVec, eastVec;\nvec3 upVec = cubismPointUp();")
-				.replace(UP, UP + "\n    cubismDhView = (gl_ModelViewMatrix * gl_Vertex).xyz;");
+			source = source.transform(need("flat in vec3 upVec, sunVec, northVec, eastVec;", "flat in vec3 sunVec, northVec, eastVec;\nvec3 upVec = cubismPointUp();"))
+				.transform(need(UP, UP + "\n    cubismDhView = (gl_ModelViewMatrix * gl_Vertex).xyz;"));
 		}
 		if (name.endsWith("/program/gbuffers_water.glsl") || name.endsWith("/program/gbuffers_terrain.glsl")) {
 			// The normal matrix of the pack comes from the global model view matrix of Iris, which is the one of the camera
 			// face. The model view matrix of the draw carries the fold of a face next to it, so the normals follow it.
-			source = source.replace("gl_NormalMatrix", "mat3(gl_ModelViewMatrix)");
+			source = source.transform(need("gl_NormalMatrix", "mat3(gl_ModelViewMatrix)"));
 		}
 		if (name.endsWith("/program/gbuffers_water.glsl")) {
 			// The up of the face in view space, from the matrix of the draw. The foam on the edge of the water needs the
 			// flat up of the face it is on, not the rounded up of the pack that tilts near an edge.
-			source = source.replace("\nin vec3 playerPos;\n", "\nin vec3 playerPos;\nflat in vec3 cwFaceUp;\n")
-				.replace("\nout vec3 playerPos;\n", "\nout vec3 playerPos;\nflat out vec3 cwFaceUp;\n")
-				.replace("    normal = normalize(mat3(gl_ModelViewMatrix) * gl_Normal);\n",
-					"    normal = normalize(mat3(gl_ModelViewMatrix) * gl_Normal);\n    cwFaceUp = normalize(mat3(gl_ModelViewMatrix) * vec3(0.0, 1.0, 0.0));\n");
+			source = source.transform(need("\nin vec3 playerPos;\n", "\nin vec3 playerPos;\nflat in vec3 cwFaceUp;\n"))
+				.transform(need("\nout vec3 playerPos;\n", "\nout vec3 playerPos;\nflat out vec3 cwFaceUp;\n"))
+				.transform(need("    normal = normalize(mat3(gl_ModelViewMatrix) * gl_Normal);\n",
+					"    normal = normalize(mat3(gl_ModelViewMatrix) * gl_Normal);\n    cwFaceUp = normalize(mat3(gl_ModelViewMatrix) * vec3(0.0, 1.0, 0.0));\n"));
 		}
 		if (name.endsWith("/lib/materials/specificMaterials/translucents/water.glsl")) {
 			// The height of the world of a folded face is not the one of the camera face, so its fraction says nothing.
-			source = source.replace("foam *= clamp((fract(worldPos.y) - 0.7) * 10.0, 0.0, 1.0);", "if (cubism_active == 0) foam *= clamp((fract(worldPos.y) - 0.7) * 10.0, 0.0, 1.0);");
-			source = source.replace("                if (NdotU > 0.99) {", "                if (dot(normal, cwFaceUp) > 0.99) {")
-				.replace("""
+			source = source.transform(need("foam *= clamp((fract(worldPos.y) - 0.7) * 10.0, 0.0, 1.0);", "if (cubism_active == 0) foam *= clamp((fract(worldPos.y) - 0.7) * 10.0, 0.0, 1.0);"));
+			source = source.transform(need("                if (NdotU > 0.99) {", "                if (dot(normal, cwFaceUp) > 0.99) {"))
+				.transform(need("""
                     vec3 matrixM = vec3(
                         gbufferModelViewInverse[0].y,
                         gbufferModelViewInverse[1].y,
@@ -845,58 +868,58 @@ public final class CubeShaderPatch {
                     );
                     float playerPosTY = dot(matrixM, viewPosT) + gbufferModelViewInverse[3].y;
                     float yPosDif = playerPosTY - playerPos.y;
-""", "                    float yPosDif = dot(viewPosT - viewPos, cwFaceUp);\n");
+""", "                    float yPosDif = dot(viewPosT - viewPos, cwFaceUp);\n"));
 		}
 		if (name.contains("/program/")) {
 			source = source.replace("mat3(gbufferModelViewInverse) * normalM", "cubism_normalOut(normalM)");
 		}
 		if (name.endsWith("/program/voxy.json")) {
 			// The uniforms of the cube that the helpers read in the program of Voxy, which declares only the listed ones.
-			source = source.replace("        \"shadowProjectionInverse\",\n", """
+			source = source.transform(need("        \"shadowProjectionInverse\",\n", """
 				        "shadowProjectionInverse",
 				        "cubism_active", "cubism_sunPosition", "cubism_upPosition", "cubism_cubeFromFeet", "cubism_cubeFromView",
 				        "cubism_core", "cubism_centerY", "cubism_shadowLight", "cubism_daySkyColor", "cubism_orbit",
 				        "cubism_voxyTurn0", "cubism_voxyTurn1", "cubism_voxyTurn2", "cubism_voxyTurn3", "cubism_voxyTurn4", "cubism_voxyTurn5",
-				""");
+				"""));
 		}
 		if (name.endsWith("/program/voxy_opaque.glsl") || name.endsWith("/program/voxy_translucent.glsl")) {
-			source = source.replace("mat4 gbufferPreviousProjection = vxProjPrev;\n", "mat4 gbufferPreviousProjection = vxProjPrev;\n" + VOXY_FACE_VALUES)
-				.replace("void voxy_emitFragment(VoxyFragmentParameters parameters) {\n",
-					VOXY_FACE_SETUP + "void voxy_emitFragment(VoxyFragmentParameters parameters) {\n    cubismVoxyFace();\n");
+			source = source.transform(need("mat4 gbufferPreviousProjection = vxProjPrev;\n", "mat4 gbufferPreviousProjection = vxProjPrev;\n" + VOXY_FACE_VALUES))
+				.transform(need("void voxy_emitFragment(VoxyFragmentParameters parameters) {\n",
+					VOXY_FACE_SETUP + "void voxy_emitFragment(VoxyFragmentParameters parameters) {\n    cubismVoxyFace();\n"));
 		}
 		for (String program : POINT_UP_PROGRAMS) {
 			if (name.endsWith("/program/" + program + ".glsl")) {
-				return "#define CUBISM_POINT_UP\n" + source.replace(UP, "upVec = cubismPointUp();");
+				return "#define CUBISM_POINT_UP\n" + source.transform(need(UP, "upVec = cubismPointUp();"));
 			}
 		}
 		for (String program : CAMERA_UP_PROGRAMS) {
 			if (name.endsWith("/program/" + program + ".glsl")) {
-				return "#define CUBISM_CAMERA_UP\n" + source.replace(UP, "upVec = CUBISM_UP_VEC;");
+				return "#define CUBISM_CAMERA_UP\n" + source.transform(need(UP, "upVec = CUBISM_UP_VEC;"));
 			}
 		}
 		return source;
 	}
 
 	private static String patchMainClouds(String source) {
-		source = source.replace(
+		source = source.transform(need(
 			"vec3 wpos = PlayerToShadow(tracePos - cameraPos);",
 			"""
 			#if defined CLOUDS_UNBOUND || defined CLOUDS_REIMAGINED
 			        vec3 wpos = PlayerToShadow(cubismToFeet(tracePos - cameraPos));
 			#else
 			        vec3 wpos = PlayerToShadow(tracePos - cameraPos);
-			#endif""");
+			#endif"""));
 		// The two layers of the reimagined clouds: the one nearer to the camera is traced first.
-		source = source.replace("if (abs(cameraPos.y - minCloudAlt) < abs(cameraPos.y - maxCloudAlt)) {",
-			"if (abs(cubismAlt(cameraPos) - minCloudAlt) < abs(cubismAlt(cameraPos) - maxCloudAlt)) {");
-		return source.replace(
+		source = source.transform(need("if (abs(cameraPos.y - minCloudAlt) < abs(cameraPos.y - maxCloudAlt)) {",
+			"if (abs(cubismAlt(cameraPos) - minCloudAlt) < abs(cubismAlt(cameraPos) - maxCloudAlt)) {"));
+		return source.transform(need(
 			"    cameraPos += cameraPosOffset;\n",
 			"""
 			    cameraPos += cameraPosOffset;
 			#if defined CLOUDS_UNBOUND || defined CLOUDS_REIMAGINED
 			    if (cubism_active != 0) cameraPos = (cubism_cubeFromFeet * vec4(cameraPosOffset, 1.0)).xyz;
 			#endif
-			""");
+			"""));
 	}
 
 	/**
@@ -1010,13 +1033,13 @@ public final class CubeShaderPatch {
 
 	private static String patchReimaginedClouds(String source) {
 		source = source.replace("const float cloudRoundness = 0.125;\n", "const float cloudRoundness = 0.125;\n" + CLOUD_PLANE)
-			.replace("tracePosM = ModifyTracePos(tracePos, cloudAltitude);",
-				"tracePosM = ModifyTracePos(cubism_active != 0 ? vec3(cubismPlanar(tracePos, tracePos).x, cubismAlt(tracePos), cubismPlanar(tracePos, tracePos).z) : tracePos, cloudAltitude);")
+			.transform(need("tracePosM = ModifyTracePos(tracePos, cloudAltitude);",
+				"tracePosM = ModifyTracePos(cubism_active != 0 ? vec3(cubismPlanar(tracePos, tracePos).x, cubismAlt(tracePos), cubismPlanar(tracePos, tracePos).z) : tracePos, cloudAltitude);"))
 			.replace("vec3 cLightPosAdd = normalize(ViewToPlayer(lightVec * 1000000000.0)) * vec3(0.08);",
 				"vec3 cLightPosAdd = normalize(ViewToPlayer(lightVec * 1000000000.0)) * vec3(0.08);\n"
 					+ "                if (cubism_active != 0) cLightPosAdd = cubismPlanar(mat3(cubism_cubeFromFeet) * cLightPosAdd, tracePos);")
-			.replace("float aboveClouds = clamp01((cameraPos.y - lowerPlaneAltitude) * 0.05);",
-				"float aboveClouds = clamp01((cubismAlt(cameraPos) - lowerPlaneAltitude) * 0.05);");
+			.transform(need("float aboveClouds = clamp01((cameraPos.y - lowerPlaneAltitude) * 0.05);",
+				"float aboveClouds = clamp01((cubismAlt(cameraPos) - lowerPlaneAltitude) * 0.05);"));
 		// Euphoria Patches writes these lines in other forms. In the plain pack the edits find nothing.
 		source = source.replace("const float cloudRoundness = CLOUD_ROUNDNESS;\n", "const float cloudRoundness = CLOUD_ROUNDNESS;\n" + CLOUD_PLANE)
 			.replace("float threshold = clamp(abs(cloudAltitude - tracePos.y) / cloudStretchParam,",
@@ -1036,7 +1059,7 @@ public final class CubeShaderPatch {
 		// read the map anyway, and above the band it lit the cloud by more than full light, the bright spots along the rim of
 		// the planet. A ray that leaves the band looks for the next entry, past an edge or on the far side of the planet,
 		// and marches the band again from there.
-		source = source.replace("    for (int i = 0; i < sampleCount; i++) {\n        tracePos += traceAdd;\n\n        vec3 cloudPlayerPos = tracePos - cameraPos;\n", """
+		source = source.transform(need("    for (int i = 0; i < sampleCount; i++) {\n        tracePos += traceAdd;\n\n        vec3 cloudPlayerPos = tracePos - cameraPos;\n", """
 			    int cubismCount = cubism_active != 0 ? sampleCount * 3 : sampleCount;
 			    for (int i = 0; i < cubismCount; i++) {
 			        tracePos += traceAdd;
@@ -1050,12 +1073,12 @@ public final class CubeShaderPatch {
 			        }
 
 			        vec3 cloudPlayerPos = tracePos - cameraPos;
-			""");
-		source = source.replace(
+			"""));
+		source = source.transform(need(
 			"            vec3 colorSample = cloudAmbientColor * 0.95 * (1.0 - 0.35 * cloudShading) + cloudLightColor * 0.9 * (0.1 + cloudShading);\n",
-			"            vec3 colorSample = cubismCloudColor(cloudAmbientColor * 0.95 * (1.0 - 0.35 * cloudShading) + cloudLightColor * 0.9 * (0.1 + cloudShading), tracePos, cloudShading);\n")
-			.replace("            colorSample = mix(cloudSkyColor, colorSample, cloudFogFactor * 0.707);\n",
-				"            colorSample = mix(cloudSkyColor, colorSample, mix(cloudFogFactor * 0.707, 1.0, cubismSpace()));\n");
+			"            vec3 colorSample = cubismCloudColor(cloudAmbientColor * 0.95 * (1.0 - 0.35 * cloudShading) + cloudLightColor * 0.9 * (0.1 + cloudShading), tracePos, cloudShading);\n"))
+			.transform(need("            colorSample = mix(cloudSkyColor, colorSample, cloudFogFactor * 0.707);\n",
+				"            colorSample = mix(cloudSkyColor, colorSample, mix(cloudFogFactor * 0.707, 1.0, cubismSpace()));\n"));
 		return source;
 	}
 
@@ -1088,12 +1111,12 @@ public final class CubeShaderPatch {
 				    } else {
 				""".replace("LENGTH", length) + original.replace("    float minPlaneDistance = ", "    minPlaneDistance = ")
 					.replace("    float planeDistanceDif = ", "    planeDistanceDif = ") + "    }\n");
-		source = source.replace(
+		source = source.transform(need(
 			"    tracePos.y -= traceAdd.y;\n",
-			"    if (cubism_active != 0) tracePos -= traceAdd; else tracePos.y -= traceAdd.y;\n");
+			"    if (cubism_active != 0) tracePos -= traceAdd; else tracePos.y -= traceAdd.y;\n"));
 		// The haze and the end of the march read the distance on the ground. A ray that bends over an edge covers little of it
 		// while it travels far, so on the cube they read the true distance.
-		source = source.replace("float lTracePosXZ = length(cloudPlayerPos.xz);", "float lTracePosXZ = cubism_active != 0 ? lTracePos : length(cloudPlayerPos.xz);");
+		source = source.transform(need("float lTracePosXZ = length(cloudPlayerPos.xz);", "float lTracePosXZ = cubism_active != 0 ? lTracePos : length(cloudPlayerPos.xz);"));
 		// The glow of Euphoria Patches about the point of the clouds under the sun or the moon, in the face frame of the camera.
 		source = source.replace("(cameraPos.y - cloudAltitude) / (cloudTallness * 3.0)", "(cubismAlt(cameraPos) - cloudAltitude) / (cloudTallness * 3.0)")
 			.replace("smoothstep(-20.0, 0.0, cameraPos.y - cloudAltitude)", "smoothstep(-20.0, 0.0, cubismAlt(cameraPos) - cloudAltitude)")
@@ -1101,7 +1124,7 @@ public final class CubeShaderPatch {
 				"float sunPlaneIntersect = (cloudAltitude - cubismAlt(cameraPos)) / worldLightVec.y;")
 			.replace("vec2 posVector = cameraPos.xz + worldLightVec.xz * sunPlaneIntersect - tracePos.xz;",
 				"vec2 posVector = worldLightVec.xz * sunPlaneIntersect - cubismToFeet(tracePos - cameraPos).xz;");
-		source = source.replace("if (lTracePosXZ > distanceThreshold) break;", "if (lTracePosXZ > distanceThreshold || (cubism_active != 0 && lTracePos > cubismStop)) break;");
+		source = source.transform(need("if (lTracePosXZ > distanceThreshold) break;", "if (lTracePosXZ > distanceThreshold || (cubism_active != 0 && lTracePos > cubismStop)) break;"));
 		return source.replace(
 			"float cloudShading = 1.0 - (higherPlaneAltitude - tracePos.y) / cloudTallness;",
 			"float cloudShading = 1.0 - (higherPlaneAltitude - cubismAlt(tracePos)) / cloudTallness;");
@@ -1114,27 +1137,27 @@ public final class CubeShaderPatch {
 		// The low cloud quality reads a flat map of noise.
 		source = source.replace("noise += texture2DLod(noisetex, tracePosM.xz - vec2(0.0, wind), 0.0).b * currentPersist;",
 			"noise += texture2DLod(noisetex, cubismPlanar(tracePosM, tracePos).xz - vec2(0.0, wind), 0.0).b * currentPersist;")
-			.replace("const float cloudTallness = cloudStretch * 2.0;\n", "const float cloudTallness = cloudStretch * 2.0;\n" + CLOUD_PLANE)
+			.transform(need("const float cloudTallness = cloudStretch * 2.0;\n", "const float cloudTallness = cloudStretch * 2.0;\n" + CLOUD_PLANE))
 			// Euphoria Patches sets that line only where the second layer is off. This place is outside the condition.
 			.replace("#if CLOUD_QUALITY_INTERNAL > 1\n    const float cloudNarrowness", CLOUD_PLANE + "#if CLOUD_QUALITY_INTERNAL > 1\n    const float cloudNarrowness");
 		// The closed area check reads the shadow map at points far from the camera. On the cube the body of the planet shades
 		// the far side from the sun, so the check would remove the clouds there.
-		source = source.replace("if (shadowLength < lTracePos)", "if (cubism_active == 0 && shadowLength < lTracePos)");
-		source = source.replace(
+		source = source.transform(need("if (shadowLength < lTracePos)", "if (cubism_active == 0 && shadowLength < lTracePos)"));
+		source = source.transform(need(
 			"float aboveClouds = clamp01((cameraPos.y - lowerPlaneAltitude) * 0.01);",
-			"float aboveClouds = clamp01((cubismAlt(cameraPos) - lowerPlaneAltitude) * 0.01);");
-		source = source.replace(
+			"float aboveClouds = clamp01((cubismAlt(cameraPos) - lowerPlaneAltitude) * 0.01);"));
+		source = source.transform(need(
 			"if (abs(tracePos.y - cloudAltitude) > cloudStretch) break;",
-			"if (abs(cubismAlt(tracePos) - cloudAltitude) > cloudStretch) {\n    if (cubism_active == 0) break;\n    // Over the edge of the cube the ray can come back into the shell farther on, so look for the next entry.\n    float cubismT2 = cubismBandEntry(cameraPos, nPlayerPos, length(tracePos - cameraPos), float(cloudAltitude), cubismFloor, cubismStop, 64);\n    if (cubismT2 < 0.0) break;\n    // The offset by the dither of each pixel keeps the slices of neighbouring pixels apart, as at the first entry.\n    tracePos = cameraPos + (cubismT2 + stepMult * (dither - 1.0)) * nPlayerPos;\n}\n");
+			"if (abs(cubismAlt(tracePos) - cloudAltitude) > cloudStretch) {\n    if (cubism_active == 0) break;\n    // Over the edge of the cube the ray can come back into the shell farther on, so look for the next entry.\n    float cubismT2 = cubismBandEntry(cameraPos, nPlayerPos, length(tracePos - cameraPos), float(cloudAltitude), cubismFloor, cubismStop, 64);\n    if (cubismT2 < 0.0) break;\n    // The offset by the dither of each pixel keeps the slices of neighbouring pixels apart, as at the first entry.\n    tracePos = cameraPos + (cubismT2 + stepMult * (dither - 1.0)) * nPlayerPos;\n}\n"));
 		// The light at the place of each cloud, and in orbit no fade toward the sky, which is black there.
-		source = source.replace(
+		source = source.transform(need(
 			"            vec3 colorSample = cloudAmbientColor * (0.4 + 0.6 * cloudShading) + cloudLightColor * cloudShading;\n",
-			"            vec3 colorSample = cubismCloudColor(cloudAmbientColor * (0.4 + 0.6 * cloudShading) + cloudLightColor * cloudShading, tracePos, cloudShading);\n")
-			.replace("            colorSample = mix(cloudSkyColor, colorSample, cloudFogFactor * 0.69);\n",
-				"            colorSample = mix(cloudSkyColor, colorSample, mix(cloudFogFactor * 0.69, 1.0, cubismSpace()));\n");
-		source = source.replace(
+			"            vec3 colorSample = cubismCloudColor(cloudAmbientColor * (0.4 + 0.6 * cloudShading) + cloudLightColor * cloudShading, tracePos, cloudShading);\n"))
+			.transform(need("            colorSample = mix(cloudSkyColor, colorSample, cloudFogFactor * 0.69);\n",
+				"            colorSample = mix(cloudSkyColor, colorSample, mix(cloudFogFactor * 0.69, 1.0, cubismSpace()));\n"));
+		source = source.transform(need(
 			"GetCloudNoise(tracePos, cloudAltitude, lTracePosXZ, cloudPlayerPos.y)",
-			"GetCloudNoise(tracePos, cloudAltitude, lTracePosXZ, cubismAlt(tracePos) - cubismAlt(cameraPos))");
+			"GetCloudNoise(tracePos, cloudAltitude, lTracePosXZ, cubismAlt(tracePos) - cubismAlt(cameraPos))"));
 		// Euphoria Patches writes these lines in other forms. In the plain pack the edits find nothing. The shading took the
 		// y of the cube coordinates, which is not a height, and made the clouds dark.
 		return source.replace("float cloudSampleY = tracePos.y;", "float cloudSampleY = cubismAlt(tracePos);")
@@ -1148,10 +1171,28 @@ public final class CubeShaderPatch {
 				"noise += texture2DLod(noisetex, cubismPlanar(pos, tracePos).xz, 0.0).b * currentPersist;");
 	}
 
-	private static String replaceBetween(String source, String start, String end, java.util.function.UnaryOperator<String> edit) {
+	/**
+	 * An edit that every supported version of the pack takes, so a miss is logged. An edit for only one of Complementary
+	 * and Euphoria Patches, or for only some of the files that it runs on, is a plain replace.
+	 */
+	private static UnaryOperator<String> need(String find, String replacement) {
+		return source -> {
+			if (!source.contains(find)) {
+				missed(find);
+			}
+			return source.replace(find, replacement);
+		};
+	}
+
+	private static void missed(String find) {
+		MISSED.add(file + " \"" + find.strip().lines().findFirst().orElse("") + "\"");
+	}
+
+	private static String replaceBetween(String source, String start, String end, UnaryOperator<String> edit) {
 		int from = source.indexOf(start);
 		int to = from < 0 ? -1 : source.indexOf(end, from);
 		if (to < 0) {
+			missed(start);
 			return source;
 		}
 		to += end.length();
