@@ -37,7 +37,6 @@
 		"render.EntityRenderDispatcherMixin",
 		"render.EntityRendererMixin",
 		"render.FeatureRenderDispatcherMixin",
-		"render.GlCommandEncoderMixin",
 		"render.GlobalSettingsUniformMixin",
 		"render.LevelExtractorAccessor",
 		"render.LevelExtractorMixin",
