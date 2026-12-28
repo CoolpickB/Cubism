@@ -2,6 +2,11 @@ package dev.cubism.client.render;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.GpuFormat;
+import com.mojang.renderpearl.api.commands.RenderPass;
+import com.mojang.renderpearl.api.pipeline.ColorTargetState;
+import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
+import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.renderpearl.api.textures.FilterMode;
 import com.mojang.renderpearl.api.textures.GpuTexture;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
 import dev.cubism.client.SeamClient;
@@ -10,10 +15,14 @@ import dev.cubism.client.compat.sodium.FaceLightBlend;
 import dev.cubism.client.compat.sodium.SeamFaces;
 import dev.cubism.cube.SeamLayout;
 import java.util.Arrays;
+import java.util.Optional;
 import java.util.function.BiConsumer;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.renderer.BindGroupLayouts;
 import net.minecraft.client.renderer.Lightmap;
+import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.state.LightmapRenderState;
+import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 import net.minecraft.world.attribute.EnvironmentAttributeProbe;
 import net.minecraft.world.phys.Vec3;
@@ -30,12 +39,28 @@ import org.jspecify.annotations.Nullable;
  */
 public final class FaceLightmaps {
 	private static final int FACES = SeamLayout.FACES.length;
+	/**
+	 * Draws a lightmap into rows of {@link #stacked}. A texture copy did this before, and on an Intel UHD 600 under
+	 * Windows the rows stayed empty with no error: everything was black, and leaves were cut out by their alpha (#114).
+	 */
+	private static final RenderPipeline STACK = RenderPipelines.register(
+		RenderPipeline.builder()
+			.withLocation(Identifier.fromNamespaceAndPath("cubism", "pipeline/stack_lightmap"))
+			.withVertexShader(Identifier.withDefaultNamespace("core/screenquad"))
+			.withFragmentShader(Identifier.fromNamespaceAndPath("cubism", "core/stack_lightmap"))
+			.withBindGroupLayout(BindGroupLayouts.GLOBALS)
+			.withBindGroupLayout(BindGroupLayouts.IN_SAMPLER)
+			.withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
+			.withCull(false)
+			.withColorTargetState(ColorTargetState.DEFAULT)
+			.build()
+	);
 	private static final Lightmap[] MAPS = new Lightmap[FACES];
 	private static final LightmapRenderState[] STATES = new LightmapRenderState[FACES];
 	private static final EnvironmentAttributeProbe[] PROBES = new EnvironmentAttributeProbe[FACES];
 	private static final boolean[] PENDING = new boolean[FACES];
 	/**
-	 * The state that each lightmap of a face last drew with. All six drew and were copied into {@link #stacked} on every
+	 * The state that each lightmap of a face last drew with. All six drew and went into {@link #stacked} on every
 	 * frame, 31 copies, which took a twentieth of the frame on a Mac; on most frames their light is the same as before.
 	 */
 	private static final float[][] DRAWN = new float[FACES][];
@@ -121,26 +146,30 @@ public final class FaceLightmaps {
 	}
 
 	/**
-	 * Called after a lightmap drew: copies it into its rows of {@link #stacked}, and after the one of the camera draws
+	 * Called after a lightmap drew: draws it into its rows of {@link #stacked}, and after the one of the camera draws
 	 * the lightmaps of the faces.
 	 */
-	public static void rendered(GpuTexture texture) {
+	public static void rendered(GpuTextureView lightmap) {
 		if (!ready) {
 			return;
 		}
 		var device = RenderSystem.getDevice();
 		if (stacked == null) {
-			stacked = device.createTexture("Cubism face lightmaps", GpuTexture.USAGE_COPY_DST | GpuTexture.USAGE_TEXTURE_BINDING,
+			stacked = device.createTexture("Cubism face lightmaps", GpuTexture.USAGE_RENDER_ATTACHMENT | GpuTexture.USAGE_TEXTURE_BINDING,
 				GpuFormat.RGBA8_UNORM, Lightmap.TEXTURE_SIZE, Lightmap.TEXTURE_SIZE * slot(FACES, 0), 1, 1);
 			stackedView = device.createTextureView(stacked);
 			// The new rows are empty until every face draws again.
 			Arrays.fill(DRAWN, null);
 		}
-		// The copy needs GlCommandEncoderMixin under OpenGL, which vanilla otherwise draws to a wrong place at an offset.
-		if (rendering) {
-			copyFace(texture, drawing);
-		} else {
-			copy(texture, 0);
+		try (RenderPass pass = device.createCommandEncoder().createRenderPass(() -> "Cubism face lightmaps", stackedView, Optional.empty())) {
+			pass.setPipeline(RenderSystem.getCompiledPipeline(STACK));
+			RenderSystem.bindDefaultUniforms(pass);
+			pass.setUniform("InSampler", lightmap, RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST));
+			if (rendering) {
+				stackFace(pass, drawing);
+			} else {
+				stack(pass, 0);
+			}
 		}
 		render();
 	}
@@ -184,16 +213,16 @@ public final class FaceLightmaps {
 	}
 
 	/** The rows of {@link #stacked} where the lightmap of a face goes: its own, and the side of each face it is across. */
-	private static void copyFace(GpuTexture texture, int face) {
+	private static void stackFace(RenderPass pass, int face) {
 		SeamLayout layout = SeamClient.layout;
-		copy(texture, slot(face, 0));
+		stack(pass, slot(face, 0));
 		if (layout == null) {
 			return;
 		}
 		for (int other = 0; other < FACES; other++) {
 			for (int side = 0; side < 4; side++) {
 				if (neighbor(layout, other, side) == face) {
-					copy(texture, slot(other, side + 1));
+					stack(pass, slot(other, side + 1));
 				}
 			}
 		}
@@ -204,9 +233,11 @@ public final class FaceLightmaps {
 		return 1 + face * 5 + part;
 	}
 
-	private static void copy(GpuTexture texture, int slot) {
+	/** Draws the bound lightmap into one slot: the triangle covers every row, and the scissor keeps those of the slot. */
+	private static void stack(RenderPass pass, int slot) {
 		int size = Lightmap.TEXTURE_SIZE;
-		RenderSystem.getDevice().createCommandEncoder().copyTextureToTexture(texture, stacked, 0, 0, slot * size, 0, 0, size, size);
+		pass.enableScissor(0, slot * size, size, size);
+		pass.draw(3, 1, 0, 0);
 	}
 
 	private static boolean tagging() {
